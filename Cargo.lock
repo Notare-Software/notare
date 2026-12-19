@@ -2079,6 +2079,8 @@ dependencies = [
  "notare-model",
  "png 0.18.1",
  "pollster",
+ "serde",
+ "serde_json",
  "skrifa 0.40.0",
  "thiserror 2.0.21",
  "vello",

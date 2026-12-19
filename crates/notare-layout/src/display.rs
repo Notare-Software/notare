@@ -2,8 +2,8 @@
 //!
 //! Coordinates are in staff spaces (the distance between two staff lines), with
 //! x to the right and y down. Renderers multiply by their staff space in pixels.
-//! Glyphs use SMuFL code points; one font em is 4 staff spaces, and a glyph's
-//! origin sits on the baseline at `(x, y)`.
+//! Glyphs use SMuFL code points; one font em is 4 staff spaces (times the
+//! glyph's `scale`), and a glyph's origin sits on the baseline at `(x, y)`.
 
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +22,7 @@ pub struct DisplayList {
 }
 
 /// The display list format version written by this crate.
-pub const DISPLAY_LIST_VERSION: u32 = 1;
+pub const DISPLAY_LIST_VERSION: u32 = 2;
 
 /// One thing to paint.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -36,6 +36,10 @@ pub enum Item {
         x: f32,
         /// Baseline origin y.
         y: f32,
+        /// Size relative to the normal music font size (grace notes, clef
+        /// changes, braces). Omitted when 1.
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        scale: f32,
     },
     /// A straight line with square caps.
     Line {
@@ -48,6 +52,17 @@ pub enum Item {
         /// End y.
         y2: f32,
         /// Stroke width.
+        thickness: f32,
+    },
+    /// A path of straight and curved segments: beams, slurs, ties. Filled
+    /// with the ink colour, or stroked at `thickness` when `fill` is false.
+    Path {
+        /// The segments.
+        ops: Vec<PathOp>,
+        /// Fill (true) or stroke (false).
+        fill: bool,
+        /// Stroke width when not filled.
+        #[serde(default, skip_serializing_if = "is_zero")]
         thickness: f32,
     },
     /// Plain text in the UI font (section names, Chord Symbols, lyrics).
@@ -67,6 +82,55 @@ pub enum Item {
     },
 }
 
+/// One segment of a [`Item::Path`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum PathOp {
+    /// Start a new subpath.
+    MoveTo {
+        /// x.
+        x: f32,
+        /// y.
+        y: f32,
+    },
+    /// Straight line to a point.
+    LineTo {
+        /// x.
+        x: f32,
+        /// y.
+        y: f32,
+    },
+    /// Cubic Bézier curve to `(x, y)` through two control points.
+    CubicTo {
+        /// First control point x.
+        x1: f32,
+        /// First control point y.
+        y1: f32,
+        /// Second control point x.
+        x2: f32,
+        /// Second control point y.
+        y2: f32,
+        /// End x.
+        x: f32,
+        /// End y.
+        y: f32,
+    },
+    /// Close the subpath.
+    Close,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
 /// Horizontal alignment of text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,7 +141,8 @@ pub enum Align {
     End,
 }
 
-/// The role of a piece of text, which decides its typeface.
+/// The role of a piece of text, which decides its typeface. Bold styles:
+/// section names, tempo text and Rehearsal Marks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[allow(missing_docs)]
@@ -86,6 +151,22 @@ pub enum TextStyle {
     ChordSymbol,
     Lyric,
     InstrumentName,
+    Tempo,
+    RehearsalMark,
+    Expression,
+    Technique,
+    Plain,
+    BarNumber,
+}
+
+impl TextStyle {
+    /// True for the styles set in bold.
+    pub fn is_bold(self) -> bool {
+        matches!(
+            self,
+            TextStyle::SectionName | TextStyle::Tempo | TextStyle::RehearsalMark
+        )
+    }
 }
 
 impl DisplayList {

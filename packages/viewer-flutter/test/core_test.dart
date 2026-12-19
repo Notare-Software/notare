@@ -15,19 +15,43 @@ void main() {
   });
 
   for (final score in fixtureScores()) {
-    final name = score.uri.pathSegments.last;
-    test('lays out $name exactly like the native core', () {
-      final json = api.layoutPanorama(
-        scoreJson: score.readAsStringSync(),
-        optionsJson: '{}',
-      );
-      expect(
-        jsonDecode(json),
-        jsonDecode(snapshotFor(score).readAsStringSync()),
-      );
-      expect(NotareCore.layout(score.readAsStringSync()).items, isNotEmpty);
-    });
+    for (final device in devices()) {
+      final name = '${fixtureName(score)} on ${device.name}';
+      test('lays out $name exactly like the native core', () {
+        final json = api.layout(
+          scoreJson: score.readAsStringSync(),
+          optionsJson: jsonEncode({
+            'viewport': {
+              'width': device.viewport.width,
+              'height': device.viewport.height,
+            },
+          }),
+        );
+        expect(
+          jsonDecode(json),
+          jsonDecode(snapshotFor(score, device).readAsStringSync()),
+        );
+        final layout = NotareCore.layout(
+          score.readAsStringSync(),
+          viewport: device.viewport,
+        );
+        expect(layout.displayList.items, isNotEmpty);
+        expect(layout.timeline.points, isNotEmpty);
+      });
+    }
   }
+
+  test('portrait wraps and landscape stays on one line', () {
+    final score = fixtureScores()
+        .firstWhere((f) => f.path.endsWith('harbor-lights.notare.json'))
+        .readAsStringSync();
+    final phone = NotareCore.layout(score, viewport: (width: 390, height: 844));
+    final wide = NotareCore.layout(score, viewport: (width: 1280, height: 800));
+    expect(phone.mode, LayoutMode.wrapped);
+    expect(phone.timeline.lines.length, greaterThan(1));
+    expect(wide.mode, LayoutMode.panorama);
+    expect(wide.timeline.lines.length, 1);
+  });
 
   test('reports a bad score', () {
     expect(
@@ -40,8 +64,8 @@ void main() {
     final score = fixtureScores()
         .firstWhere((f) => f.path.endsWith('morning-song.notare.json'))
         .readAsStringSync();
-    final full = NotareCore.layout(score);
-    final brass = NotareCore.layout(score, target: 'v-brass');
+    final full = NotareCore.layoutPanorama(score);
+    final brass = NotareCore.layoutPanorama(score, target: 'v-brass');
     expect(brass.height, lessThan(full.height));
   });
 }

@@ -18,8 +18,15 @@ pub fn schema_version() -> u32 {
     notare_model::CURRENT_SCHEMA_VERSION
 }
 
-/// Lays out a score (`score.json` text) as one Panorama line and returns the
-/// display list as JSON. Pass `"{}"` as `options_json` for the defaults.
+/// Lays out a score (`score.json` text) and returns the layout (staff size,
+/// mode, display list and timeline) as JSON. Pass `"{}"` as `options_json`
+/// for the defaults.
+#[flutter_rust_bridge::frb(sync)]
+pub fn layout(score_json: String, options_json: String) -> Result<String, String> {
+    notare_layout::layout_json(&score_json, &options_json)
+}
+
+/// Lays out a score as one Panorama line and returns only the display list as JSON.
 #[flutter_rust_bridge::frb(sync)]
 pub fn layout_panorama(score_json: String, options_json: String) -> Result<String, String> {
     notare_layout::layout_panorama_json(&score_json, &options_json)
@@ -30,8 +37,9 @@ mod tests {
     #[test]
     fn lays_out_a_fixture() {
         let score = include_str!("../../../../fixtures/c-major-scale.notare.json");
-        let json = super::layout_panorama(score.into(), "{}".into()).unwrap();
+        let json = super::layout(score.into(), "{}".into()).unwrap();
         assert!(json.contains("\"kind\":\"glyph\""));
-        assert!(super::layout_panorama("{}".into(), "{}".into()).is_err());
+        assert!(json.contains("\"timeline\""));
+        assert!(super::layout("{}".into(), "{}".into()).is_err());
     }
 }

@@ -22,3 +22,5 @@ workspace = true
 
 [dev-dependencies]
 notare-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true

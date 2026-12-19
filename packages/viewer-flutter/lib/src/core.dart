@@ -4,6 +4,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary;
 
 import 'display_list.dart';
+import 'layout.dart';
 import 'rust/api.dart' as api;
 import 'rust/frb_generated.dart';
 
@@ -26,26 +27,52 @@ abstract final class NotareCore {
   /// The newest score schema version the core reads.
   static int get schemaVersion => api.schemaVersion();
 
-  /// Lays a score (`score.json` text) out as one Panorama line.
+  /// Lays a score (`score.json` text) out.
   ///
   /// [target] is a view id or an instrument id; `null` shows the full score.
-  /// [instrumentPitch] `false` shows Concert Pitch. Throws a [FormatException]
-  /// when the score cannot be read.
-  static DisplayList layout(
+  /// [instrumentPitch] `false` shows Concert Pitch. [transpose] moves the
+  /// whole piece by half steps. [viewport] is the viewer's size in logical
+  /// pixels: it picks Panorama (landscape) or Wrapped (portrait), the staff
+  /// size and the line width, unless [mode] or [staffSpace] say otherwise.
+  /// Throws a [FormatException] when the score cannot be read.
+  static NotareLayout layout(
     String scoreJson, {
     String? target,
     bool instrumentPitch = true,
+    int transpose = 0,
+    LayoutMode mode = LayoutMode.auto,
+    ({double width, double height})? viewport,
+    double? zoom,
+    double? staffSpace,
   }) {
     final options = jsonEncode({
       'target': ?target,
       'instrumentPitch': instrumentPitch,
+      'transpose': transpose,
+      'layout': mode.name,
+      if (viewport != null)
+        'viewport': {'width': viewport.width, 'height': viewport.height},
+      'zoom': ?zoom,
+      'staffSpace': ?staffSpace,
     });
     final String json;
     try {
-      json = api.layoutPanorama(scoreJson: scoreJson, optionsJson: options);
+      json = api.layout(scoreJson: scoreJson, optionsJson: options);
     } on Object catch (error) {
       throw FormatException('Could not lay out the score: $error');
     }
-    return DisplayList.fromJson(jsonDecode(json) as Map<String, dynamic>);
+    return NotareLayout.fromJson(jsonDecode(json) as Map<String, dynamic>);
   }
+
+  /// Lays a score out as one Panorama line and returns its display list.
+  static DisplayList layoutPanorama(
+    String scoreJson, {
+    String? target,
+    bool instrumentPitch = true,
+  }) => layout(
+    scoreJson,
+    target: target,
+    instrumentPitch: instrumentPitch,
+    mode: LayoutMode.panorama,
+  ).displayList;
 }

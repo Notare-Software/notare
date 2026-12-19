@@ -1,5 +1,6 @@
-//! Lays out every fixture score and renders it with Vello at 10 pixels per staff
-//! space, as `<out dir>/<name>.png`.
+//! Lays out every fixture score for every device in
+//! `fixtures/goldens/devices.json` and renders it with Vello, as
+//! `<out dir>/<fixture>-<device>.png`.
 //!
 //! `cargo run -p notare-vello --example render-goldens -- <out dir>`
 //!
@@ -8,8 +9,20 @@
 
 use std::path::PathBuf;
 
-/// Pixels per staff space for every golden image.
-const STAFF_SPACE: f64 = 10.0;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Presets {
+    devices: Vec<Device>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Device {
+    name: String,
+    viewport: notare_layout::Viewport,
+    pixel_ratio: f32,
+}
 
 fn main() {
     let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| {
@@ -18,6 +31,10 @@ fn main() {
     }));
     std::fs::create_dir_all(&out).expect("create the output folder");
     let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let presets: Presets = serde_json::from_str(
+        &std::fs::read_to_string(fixtures.join("goldens/devices.json")).expect("read devices.json"),
+    )
+    .expect("parse devices.json");
     let mut scores: Vec<_> = std::fs::read_dir(&fixtures)
         .expect("read fixtures/")
         .map(|e| e.expect("fixture entry").path())
@@ -33,12 +50,21 @@ fn main() {
         let score = notare_model::load_str(&std::fs::read_to_string(&path).expect("read score"))
             .expect("load score")
             .score;
-        let list = notare_layout::layout_panorama(&score, &notare_layout::Options::default());
-        let image = notare_vello::render_image(&list, STAFF_SPACE).unwrap_or_else(|e| {
-            eprintln!("{e}");
-            std::process::exit(1);
-        });
-        std::fs::write(out.join(format!("{name}.png")), image.to_png()).expect("write PNG");
-        println!("rendered {name}.png ({}x{})", image.width, image.height);
+        for device in &presets.devices {
+            let options = notare_layout::Options {
+                viewport: Some(device.viewport),
+                ..notare_layout::Options::default()
+            };
+            let layout = notare_layout::layout(&score, &options);
+            let staff_space = f64::from(layout.staff_space * device.pixel_ratio);
+            let image = notare_vello::render_image(&layout.display_list, staff_space)
+                .unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                });
+            let file = format!("{name}-{}.png", device.name);
+            std::fs::write(out.join(&file), image.to_png()).expect("write PNG");
+            println!("rendered {file} ({}x{})", image.width, image.height);
+        }
     }
 }

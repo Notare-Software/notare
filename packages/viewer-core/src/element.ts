@@ -75,7 +75,7 @@ export class NotareViewerElement extends HTMLElement {
       this.#list = null;
     } else {
       try {
-        const list = await layoutScore(this.#score, this.#options);
+        const list = (await layoutScore(this.#score, this.#options)).displayList;
         if (request !== this.#request) return;
         this.#list = list;
       } catch (error) {

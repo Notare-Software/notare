@@ -1,0 +1,8 @@
+{
+  "comment": "Golden image presets. Every renderer lays out each fixture for each device and paints it at staffSpace * pixelRatio pixels per staff space, into <fixture>-<device>.png.",
+  "devices": [
+    { "name": "phone", "viewport": { "width": 390, "height": 844 }, "pixelRatio": 2 },
+    { "name": "tablet", "viewport": { "width": 820, "height": 1180 }, "pixelRatio": 2 },
+    { "name": "desktop", "viewport": { "width": 1280, "height": 800 }, "pixelRatio": 2 }
+  ]
+}

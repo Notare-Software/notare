@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -13,10 +14,38 @@ List<File> fixtureScores() =>
         .toList()
       ..sort((a, b) => a.path.compareTo(b.path));
 
-/// The display list the native core produced for a fixture.
-File snapshotFor(File score) => File(
-  '../../fixtures/display-lists/'
-  '${score.uri.pathSegments.last.replaceAll('.notare.json', '.json')}',
+/// A golden device preset from `fixtures/goldens/devices.json`.
+typedef Device = ({
+  String name,
+  ({double width, double height}) viewport,
+  double pixelRatio,
+});
+
+/// The golden device presets: phone, tablet and desktop.
+List<Device> devices() {
+  final json =
+      jsonDecode(File('../../fixtures/goldens/devices.json').readAsStringSync())
+          as Map<String, dynamic>;
+  return [
+    for (final d in (json['devices'] as List).cast<Map<String, dynamic>>())
+      (
+        name: d['name'] as String,
+        viewport: (
+          width: ((d['viewport'] as Map)['width'] as num).toDouble(),
+          height: ((d['viewport'] as Map)['height'] as num).toDouble(),
+        ),
+        pixelRatio: (d['pixelRatio'] as num).toDouble(),
+      ),
+  ];
+}
+
+/// The fixture's name without `.notare.json`.
+String fixtureName(File score) =>
+    score.uri.pathSegments.last.replaceAll('.notare.json', '');
+
+/// The layout the native core produced for a fixture on a device.
+File snapshotFor(File score, Device device) => File(
+  '../../fixtures/display-lists/${fixtureName(score)}-${device.name}.json',
 );
 
 /// Loads the core from the library built by `cargo build -p notare-ffi`.

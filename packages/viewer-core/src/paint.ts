@@ -1,4 +1,4 @@
-import { DISPLAY_LIST_VERSION, type DisplayList } from './display-list.js';
+import { BOLD_STYLES, DISPLAY_LIST_VERSION, type DisplayList } from './display-list.js';
 import { MUSIC_FONT, TEXT_FONT } from './fonts.js';
 
 /** The parts of `CanvasRenderingContext2D` the painter uses. */
@@ -10,6 +10,9 @@ export type PaintContext = Pick<
   | 'moveTo'
   | 'lineTo'
   | 'stroke'
+  | 'fill'
+  | 'bezierCurveTo'
+  | 'closePath'
   | 'fillText'
   | 'font'
   | 'fillStyle'
@@ -39,7 +42,8 @@ export function paintDisplayList(ctx: PaintContext, list: DisplayList, options: 
   }
   const s = options.staffSpace;
   const color = options.color ?? '#000';
-  const musicFont = `${4 * s}px ${options.musicFont ?? MUSIC_FONT}`;
+  const musicFamily = options.musicFont ?? MUSIC_FONT;
+  const musicFont = `${4 * s}px ${musicFamily}`;
   const textFont = options.textFont ?? TEXT_FONT;
 
   ctx.save();
@@ -58,13 +62,38 @@ export function paintDisplayList(ctx: PaintContext, list: DisplayList, options: 
         ctx.lineTo(item.x2 * s, item.y2 * s);
         ctx.stroke();
         break;
+      case 'path':
+        ctx.beginPath();
+        for (const op of item.ops) {
+          switch (op.op) {
+            case 'moveTo':
+              ctx.moveTo(op.x * s, op.y * s);
+              break;
+            case 'lineTo':
+              ctx.lineTo(op.x * s, op.y * s);
+              break;
+            case 'cubicTo':
+              ctx.bezierCurveTo(op.x1 * s, op.y1 * s, op.x2 * s, op.y2 * s, op.x * s, op.y * s);
+              break;
+            case 'close':
+              ctx.closePath();
+              break;
+          }
+        }
+        if (item.fill) {
+          ctx.fill();
+        } else {
+          ctx.lineWidth = (item.thickness ?? 0) * s;
+          ctx.stroke();
+        }
+        break;
       case 'glyph':
-        ctx.font = musicFont;
+        ctx.font = item.scale === undefined || item.scale === 1 ? musicFont : `${4 * s * item.scale}px ${musicFamily}`;
         ctx.textAlign = 'left';
         ctx.fillText(String.fromCodePoint(item.codepoint), item.x * s, item.y * s);
         break;
       case 'text': {
-        const weight = item.style === 'sectionName' ? 'bold ' : '';
+        const weight = BOLD_STYLES.has(item.style) ? 'bold ' : '';
         ctx.font = `${weight}${item.size * s}px ${textFont}`;
         ctx.textAlign = item.align === 'start' ? 'left' : item.align === 'end' ? 'right' : 'center';
         ctx.fillText(item.text, item.x * s, item.y * s);

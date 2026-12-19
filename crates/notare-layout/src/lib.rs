@@ -1,21 +1,63 @@
-//! Notare layout: turns a score into a [`DisplayList`] that every renderer paints.
+//! Notare layout: turns a score into a [`DisplayList`] that every renderer
+//! paints, plus a [`Timeline`] that maps playback time to positions for
+//! auto-scroll.
 //!
-//! **Phase 0 status:** this is the spike layout. It draws staves, clefs, key and
-//! time signatures, barlines, noteheads, stems, flags, rests, accidentals, ledger
-//! lines, section names, Chord Symbols and lyrics in one Panorama line, with
-//! spacing proportional to time. Beaming, collision avoidance, ties and slurs,
-//! tuplet brackets and Wrapped layout come in Phase 1.
+//! Two modes share one engine: **Panorama** lays the whole song out as one
+//! endless line, **Wrapped** breaks it into justified lines to fit a width.
+//! The viewer joins every arrangement entry in performance order, so linked
+//! repeats and alternate endings are written out in place.
 
 pub mod display;
+mod engrave;
+pub mod metrics;
+mod out;
+mod prepare;
 pub mod smufl;
+pub mod text;
 
-use notare_engine::transpose::{transpose_fifths, transpose_pitch, written_interval};
-use notare_model::{Clef, Event, Fraction, Instrument, Pitch, Score, Staff, Step, Transposition};
+use notare_engine::tempo::TempoMap;
+use notare_model::{Fraction, Score, Syllabic, TextType};
 use serde::{Deserialize, Serialize};
 
-pub use display::{Align, DISPLAY_LIST_VERSION, DisplayList, Item, TextStyle};
+pub use display::{Align, DISPLAY_LIST_VERSION, DisplayList, Item, PathOp, TextStyle};
 
-/// What to draw, matching the renderer inputs in the product spec.
+use engrave::{EvGeom, GeomMap, LinePlan, Seq};
+use out::Out;
+use prepare::{BarPlan, CHORD_SIZE, LYRIC_SIZE, StaffRef};
+
+/// Panorama, Wrapped, or chosen from the viewport's orientation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LayoutMode {
+    /// Landscape gets Panorama, portrait gets Wrapped.
+    #[default]
+    Auto,
+    /// One endless line of music, scrolled sideways.
+    Panorama,
+    /// Lines that fit the viewport width, scrolled down.
+    Wrapped,
+}
+
+/// The size class of the screen, which sets the starting staff size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub enum DeviceClass {
+    Phone,
+    Tablet,
+    Desktop,
+}
+
+/// The viewer's size in logical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Viewport {
+    /// Width in logical pixels.
+    pub width: f32,
+    /// Height in logical pixels.
+    pub height: f32,
+}
+
+/// What to draw and how, matching the renderer inputs in the product spec.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Options {
@@ -23,6 +65,20 @@ pub struct Options {
     pub target: Option<String>,
     /// `true` shows each instrument at the pitch its player reads; `false` shows Concert Pitch.
     pub instrument_pitch: bool,
+    /// Half steps up (+) or down (-) for the whole piece. Keys and Chord
+    /// Symbols are respelled to the key with fewer accidentals.
+    pub transpose: i32,
+    /// Panorama, Wrapped or automatic.
+    pub layout: LayoutMode,
+    /// The viewer's size. Sets the orientation, the device class and the
+    /// Wrapped line width.
+    pub viewport: Option<Viewport>,
+    /// The size class; worked out from the viewport when omitted.
+    pub device: Option<DeviceClass>,
+    /// Staff size multiplier on top of the automatic size (pinch zoom).
+    pub zoom: Option<f32>,
+    /// Pixels per staff space, overriding the automatic size and zoom.
+    pub staff_space: Option<f32>,
 }
 
 impl Default for Options {
@@ -30,173 +86,215 @@ impl Default for Options {
         Options {
             target: None,
             instrument_pitch: true,
+            transpose: 0,
+            layout: LayoutMode::Auto,
+            viewport: None,
+            device: None,
+            zoom: None,
+            staff_space: None,
         }
     }
 }
 
-const STAFF_DISTANCE: f32 = 12.0;
-const TOP_MARGIN: f32 = 6.0;
-const SPACE_PER_WHOLE: f32 = 16.0;
-const LINE: f32 = 0.13;
+/// A laid-out score.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Layout {
+    /// Pixels per staff space the renderer should use.
+    pub staff_space: f32,
+    /// The mode used: never `Auto`.
+    pub mode: LayoutMode,
+    /// What to paint, in staff spaces.
+    pub display_list: DisplayList,
+    /// Where each moment of the song is, for auto-scroll and jumps.
+    pub timeline: Timeline,
+}
+
+/// Maps playback time to positions in the display list (staff spaces).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Timeline {
+    /// Length of the song at the written tempo.
+    pub total_ms: f64,
+    /// One point at every rhythmic position, in time order. Interpolate
+    /// linearly between neighbours on the same line.
+    pub points: Vec<TimePoint>,
+    /// The lines, top to bottom (one in Panorama).
+    pub lines: Vec<LineBox>,
+    /// Arrangement entries in performance order: jump targets.
+    pub entries: Vec<EntryMark>,
+    /// Bars by global number: jump targets.
+    pub bars: Vec<BarMark>,
+    /// Rehearsal Marks: jump targets.
+    pub rehearsal_marks: Vec<RehearsalMarkPoint>,
+}
+
+/// A moment of the song and where it is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimePoint {
+    /// Milliseconds from the start at the written tempo.
+    pub ms: f64,
+    /// x in staff spaces.
+    pub x: f32,
+    /// Index into [`Timeline::lines`].
+    pub line: usize,
+    /// Index into [`Timeline::entries`].
+    pub entry: usize,
+    /// Global bar number.
+    pub bar: u32,
+    /// Beat in the bar, from 1.
+    pub beat: f64,
+}
+
+/// The vertical extent of one line, in staff spaces.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineBox {
+    /// Top of everything drawn for the line.
+    pub top: f32,
+    /// Bottom of everything drawn for the line.
+    pub bottom: f32,
+    /// Left edge of the staves.
+    pub left: f32,
+    /// Right edge of the staves.
+    pub right: f32,
+}
+
+/// An arrangement entry on the time axis.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryMark {
+    /// The entry id.
+    pub id: String,
+    /// The section it plays.
+    pub section_id: String,
+    /// The section name.
+    pub name: String,
+    /// Start time.
+    pub ms: f64,
+    /// End time.
+    pub end_ms: f64,
+    /// First bar number.
+    pub bar: u32,
+}
+
+/// A bar on the time axis.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BarMark {
+    /// Global bar number.
+    pub number: u32,
+    /// Start time.
+    pub ms: f64,
+}
+
+/// A Rehearsal Mark on the time axis.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RehearsalMarkPoint {
+    /// The mark, for example `"A"`.
+    pub text: String,
+    /// Its time; the first occurrence when its section repeats.
+    pub ms: f64,
+}
+
+/// Starting staff size in pixels for a device class.
+fn base_staff_space(device: DeviceClass) -> f32 {
+    match device {
+        DeviceClass::Phone => 6.0,
+        DeviceClass::Tablet => 8.0,
+        DeviceClass::Desktop => 9.0,
+    }
+}
+
+/// The device class for a viewport: by its shorter side.
+pub fn device_for(viewport: Viewport) -> DeviceClass {
+    let short = viewport.width.min(viewport.height);
+    if short < 600.0 {
+        DeviceClass::Phone
+    } else if short < 1000.0 {
+        DeviceClass::Tablet
+    } else {
+        DeviceClass::Desktop
+    }
+}
+
+const TOP_MARGIN: f32 = 1.0;
+const LINE_GAP: f32 = 2.5;
+const STAFF_GAP: f32 = 1.5;
+const MIN_STAFF_DISTANCE: f32 = 8.0;
+
+/// Lays a score out for the given options.
+pub fn layout(score: &Score, options: &Options) -> Layout {
+    let staves = prepare::target_staves(score, options);
+    let device = options
+        .device
+        .or(options.viewport.map(device_for))
+        .unwrap_or(DeviceClass::Desktop);
+    let mode = match options.layout {
+        LayoutMode::Auto => match options.viewport {
+            Some(v) if v.height > v.width => LayoutMode::Wrapped,
+            _ => LayoutMode::Panorama,
+        },
+        m => m,
+    };
+    let crowd = match staves.len() {
+        0..=2 => 1.0,
+        3..=4 => 0.9,
+        _ => 0.8,
+    };
+    let staff_space = options
+        .staff_space
+        .unwrap_or_else(|| base_staff_space(device) * crowd * options.zoom.unwrap_or(1.0))
+        .max(1.0);
+
+    let order = notare_engine::performance_order(score);
+    let tempo = TempoMap::new(&order);
+    let bars = prepare::plan(&order, &staves, options);
+
+    let mut engraver = Engraver {
+        score,
+        options,
+        staves: &staves,
+        bars: &bars,
+        order: &order,
+        tempo: &tempo,
+        mode,
+    };
+    let width = options.viewport.map_or(110.0, |v| v.width / staff_space);
+    let lines = engraver.break_lines(width);
+    let (display_list, timeline) = engraver.draw(&lines);
+    Layout {
+        staff_space,
+        mode,
+        display_list,
+        timeline,
+    }
+}
 
 /// Lays the whole arrangement out as one Panorama line.
 pub fn layout_panorama(score: &Score, options: &Options) -> DisplayList {
-    let staves = target_staves(score, options);
-    let mut out = Out::default();
-    let order = notare_engine::performance_order(score);
-    let bottom = TOP_MARGIN + STAFF_DISTANCE * staves.len().saturating_sub(1) as f32 + 4.0;
-
-    let mut x = 1.0;
-    let mut previous: Option<(i8, notare_model::TimeSignature)> = None;
-    for performed in &order {
-        let section = performed.section;
-        let section_start = x;
-        out.text(
-            &section.name,
-            x,
-            TOP_MARGIN - 4.0,
-            1.6,
-            Align::Start,
-            TextStyle::SectionName,
-        );
-
-        // Clef, key and time signature: always at the start, and when they change.
-        let changes = previous != Some((section.key.fifths, section.time));
-        let mut header = 0.5f32;
-        if previous.is_some() && changes {
-            for y in staff_tops(&staves) {
-                out.line(x + 0.6, y, x + 0.6, y + 4.0, LINE * 2.0);
-            }
-            header += 1.0;
-        }
-        let first = previous.is_none();
-        let mut widest = header;
-        for (s, (inst, staff)) in staves.iter().enumerate() {
-            let top = TOP_MARGIN + STAFF_DISTANCE * s as f32;
-            let mut sx = x + header;
-            if first {
-                sx = draw_clef(&mut out, staff.clef, sx, top) + 1.0;
-            }
-            if first || changes {
-                let fifths = displayed_fifths(section.key.fifths, inst, options);
-                sx = draw_key(&mut out, fifths, staff.clef, sx, top);
-                sx = draw_time(&mut out, section.time, sx + 0.5, top) + 1.0;
-            }
-            widest = widest.max(sx - x);
-        }
-        let music_x = x + widest + 1.0;
-        previous = Some((section.key.fifths, section.time));
-
-        // Events, spaced by time.
-        let at_x = |at: Fraction| music_x + at.to_f64() as f32 * SPACE_PER_WHOLE;
-        let mut end = Fraction::ZERO;
-        for (s, (inst, staff)) in staves.iter().enumerate() {
-            let top = TOP_MARGIN + STAFF_DISTANCE * s as f32;
-            let fifths = displayed_fifths(section.key.fifths, inst, options);
-            let Some(content) = section.staves.get(&staff.id) else {
-                continue;
-            };
-            for voice in &content.voices {
-                for event in voice {
-                    draw_event(
-                        &mut out,
-                        event,
-                        inst,
-                        staff.clef,
-                        fifths,
-                        at_x(event.at),
-                        top,
-                        options,
-                    );
-                    end = end.max(event.at + event.dur);
-                }
-            }
-            if inst.show_chord_symbols {
-                for chord in &section.chord_symbols {
-                    let mut label =
-                        format!("{}{}", chord.root, smufl::chord_quality(&chord.quality));
-                    label.push_str(&chord.extensions.concat());
-                    if let Some(bass) = &chord.bass {
-                        label.push('/');
-                        label.push_str(bass);
-                    }
-                    out.text(
-                        &label,
-                        at_x(chord.at),
-                        top - 2.5,
-                        1.4,
-                        Align::Start,
-                        TextStyle::ChordSymbol,
-                    );
-                }
-            }
-            let lyrics = performed.entry.lyrics.as_ref().unwrap_or(&section.lyrics);
-            for lyric in lyrics {
-                if let Some(event) = find_event(content, &lyric.event) {
-                    let text = match lyric.syllabic {
-                        Some(notare_model::Syllabic::Begin | notare_model::Syllabic::Middle) => {
-                            format!("{} -", lyric.text)
-                        }
-                        _ => lyric.text.clone(),
-                    };
-                    out.text(
-                        &text,
-                        at_x(event.at) + 0.6,
-                        top + 7.5,
-                        1.4,
-                        Align::Center,
-                        TextStyle::Lyric,
-                    );
-                }
-            }
-        }
-
-        // Bars: computed from the time signature, never stored.
-        let pickup = section.pickup.unwrap_or(Fraction::ZERO);
-        let bar = section.time.bar_length();
-        let length = if end > pickup {
-            let bars = ((end - pickup).to_f64() / bar.to_f64()).ceil() as i64;
-            pickup + bar * bars.max(1)
-        } else {
-            pickup.max(bar)
-        };
-        let mut barline = if pickup.is_zero() { bar } else { pickup };
-        while barline < length {
-            let bx = at_x(barline) - 1.0;
-            for y in staff_tops(&staves) {
-                out.line(bx, y, bx, y + 4.0, LINE * 1.2);
-            }
-            barline = barline + bar;
-        }
-        x = at_x(length) - 1.0;
-        for y in staff_tops(&staves) {
-            out.line(x, y, x, y + 4.0, LINE * 1.2);
-        }
-        for top in staff_tops(&staves) {
-            for line in 0..5 {
-                let y = top + line as f32;
-                out.line(section_start, y, x, y, LINE);
-            }
-        }
-    }
-
-    // Final barline.
-    for y in staff_tops(&staves) {
-        out.line(x - 0.6, y, x - 0.6, y + 4.0, LINE);
-        out.line(x - 0.25, y, x - 0.25, y + 4.0, 0.5);
-    }
-
-    DisplayList {
-        version: DISPLAY_LIST_VERSION,
-        width: x + 1.0,
-        height: bottom + TOP_MARGIN + 4.0,
-        items: out.items,
-    }
+    let options = Options {
+        layout: LayoutMode::Panorama,
+        ..options.clone()
+    };
+    layout(score, &options).display_list
 }
 
-/// [`layout_panorama`] over JSON: takes `score.json` text and [`Options`] JSON
-/// (`"{}"` for the defaults) and returns the display list as JSON. This is the
-/// API the WebAssembly and Dart bindings expose.
+/// [`layout`] over JSON: takes `score.json` text and [`Options`] JSON (`"{}"`
+/// for the defaults) and returns the [`Layout`] as JSON. This is the API the
+/// WebAssembly and Dart bindings expose.
+pub fn layout_json(score_json: &str, options_json: &str) -> Result<String, String> {
+    let score = notare_model::load_str(score_json)
+        .map_err(|e| e.to_string())?
+        .score;
+    let options: Options =
+        serde_json::from_str(options_json).map_err(|e| format!("invalid options: {e}"))?;
+    Ok(serde_json::to_string(&layout(&score, &options)).expect("a layout always serializes"))
+}
+
+/// [`layout_panorama`] over JSON, returning only the display list.
 pub fn layout_panorama_json(score_json: &str, options_json: &str) -> Result<String, String> {
     let score = notare_model::load_str(score_json)
         .map_err(|e| e.to_string())?
@@ -207,349 +305,1114 @@ pub fn layout_panorama_json(score_json: &str, options_json: &str) -> Result<Stri
     Ok(serde_json::to_string(&list).expect("a display list always serializes"))
 }
 
-fn target_staves<'a>(score: &'a Score, options: &Options) -> Vec<(&'a Instrument, &'a Staff)> {
-    let wanted: Option<Vec<&str>> = options.target.as_deref().map(|target| {
-        score
-            .views
+struct Engraver<'a, 'b> {
+    score: &'a Score,
+    options: &'b Options,
+    staves: &'b [StaffRef<'a>],
+    bars: &'b [BarPlan<'a>],
+    order: &'b [notare_engine::PerformedEntry<'a>],
+    tempo: &'b TempoMap,
+    mode: LayoutMode,
+}
+
+/// Width of a bar when it is not the first on its line.
+fn bar_width(bar: &BarPlan<'_>) -> f32 {
+    bar.lead + bar.content
+}
+
+impl Engraver<'_, '_> {
+    fn names_width(&self, short: bool) -> f32 {
+        self.staves
             .iter()
-            .find(|v| v.id == target)
-            .map(|v| v.instruments.iter().map(String::as_str).collect())
-            .unwrap_or_else(|| vec![target])
-    });
-    score
-        .instruments
-        .iter()
-        .filter(|i| wanted.as_ref().is_none_or(|w| w.contains(&i.id.as_str())))
-        .flat_map(|i| i.staves.iter().map(move |s| (i, s)))
-        .collect()
-}
-
-fn staff_tops(staves: &[(&Instrument, &Staff)]) -> impl Iterator<Item = f32> + use<> {
-    (0..staves.len()).map(|s| TOP_MARGIN + STAFF_DISTANCE * s as f32)
-}
-
-fn find_event<'a>(content: &'a notare_model::StaffContent, id: &str) -> Option<&'a Event> {
-    content.voices.iter().flatten().find(|e| e.id == id)
-}
-
-fn written(inst: &Instrument, options: &Options) -> Option<Transposition> {
-    if options.instrument_pitch {
-        inst.transposition.map(written_interval)
-    } else {
-        None
+            .filter(|s| s.first_of_inst)
+            .map(|s| {
+                let name = if short {
+                    s.inst.short_name.as_deref().unwrap_or("")
+                } else {
+                    &s.inst.name
+                };
+                text::text_width(name, NAME_SIZE, false)
+            })
+            .fold(0.0, f32::max)
     }
-}
 
-fn displayed_fifths(fifths: i8, inst: &Instrument, options: &Options) -> i8 {
-    match written(inst, options) {
-        Some(interval) => {
-            let f = transpose_fifths(fifths, interval);
-            // Pick the enharmonic key with fewer accidentals.
-            (if f > 6 {
-                f - 12
-            } else if f < -6 {
-                f + 12
+    fn has_brackets(&self) -> bool {
+        !self.score.brackets.is_empty() || self.staves.iter().any(|s| s.inst_staves > 1)
+    }
+
+    fn left_margin(&self, first: bool) -> f32 {
+        let names = self.names_width(!first || self.mode == LayoutMode::Wrapped && !first);
+        let bracket = if self.has_brackets() { 1.6 } else { 0.6 };
+        if names > 0.0 {
+            names + 1.0 + bracket
+        } else {
+            bracket
+        }
+    }
+
+    fn header_width(&self, bar: &BarPlan<'_>, with_time: bool) -> f32 {
+        let key = bar
+            .staff_keys
+            .iter()
+            .map(|k| prepare::key_width(*k))
+            .fold(0.0, f32::max);
+        let mut w = 0.6 + 2.7 + 0.6;
+        if key > 0.0 {
+            w += key + 0.4;
+        }
+        if with_time {
+            w += prepare::time_width(bar.time) + 0.6;
+        }
+        w + 0.4
+    }
+
+    fn break_lines(&mut self, width: f32) -> Vec<LinePlan> {
+        let n = self.bars.len();
+        let all_staves: Vec<usize> = (0..self.staves.len()).collect();
+        if n == 0 {
+            return Vec::new();
+        }
+        if self.mode != LayoutMode::Wrapped {
+            return vec![self.place(0, n, f32::INFINITY, all_staves, true)];
+        }
+        let mut lines = Vec::new();
+        let mut from = 0;
+        while from < n {
+            let first = lines.is_empty();
+            let left = self.left_margin(first);
+            let header_time = first || self.bars[from].show_time;
+            let avail = width - left - self.header_width(&self.bars[from], header_time) - 1.0;
+            let mut to = from;
+            let mut used = 0.0;
+            loop {
+                let w = if to == from {
+                    self.bars[to].content
+                } else {
+                    bar_width(&self.bars[to])
+                };
+                // Keep a merged pick-up with the bar it completes.
+                let mut group_end = to + 1;
+                let mut group_w = w;
+                while group_end < n && self.bars[group_end - 1].join_next {
+                    group_w += bar_width(&self.bars[group_end]);
+                    group_end += 1;
+                }
+                if to > from && used + group_w > avail {
+                    break;
+                }
+                used += group_w;
+                to = group_end;
+                if to >= n {
+                    break;
+                }
+            }
+            let last = to >= n;
+            let target = if last && used < avail * 0.75 {
+                f32::INFINITY
             } else {
-                f
-            }) as i8
+                avail
+            };
+            let staves = self.shown_staves(from, to);
+            let mut line = self.place(from, to, target, staves, first);
+            line.header_time = header_time;
+            lines.push(line);
+            from = to;
         }
-        None => fifths,
+        lines
     }
-}
 
-/// Diatonic index of the bottom staff line for a clef.
-fn bottom_line(clef: Clef) -> i32 {
-    match clef {
-        Clef::Treble | Clef::Percussion | Clef::Tab => 4 * 7 + 2, // E4
-        Clef::Treble8vb => 3 * 7 + 2,                             // E3
-        Clef::Bass => 2 * 7 + 4,                                  // G2
-        Clef::Alto => 3 * 7 + 3,                                  // F3
-        Clef::Tenor => 3 * 7 + 1,                                 // D3
-    }
-}
-
-/// Staff position in half spaces above the bottom line.
-fn position(pitch: Pitch, clef: Clef) -> i32 {
-    pitch.diatonic_index() - bottom_line(clef)
-}
-
-fn y_of(position: i32, top: f32) -> f32 {
-    top + 4.0 - position as f32 * 0.5
-}
-
-fn draw_clef(out: &mut Out, clef: Clef, x: f32, top: f32) -> f32 {
-    let (glyph, line) = match clef {
-        Clef::Treble => (smufl::G_CLEF, 1),
-        Clef::Treble8vb => (smufl::G_CLEF_8VB, 1),
-        Clef::Bass => (smufl::F_CLEF, 3),
-        Clef::Alto => (smufl::C_CLEF, 2),
-        Clef::Tenor => (smufl::C_CLEF, 3),
-        Clef::Percussion | Clef::Tab => (smufl::PERCUSSION_CLEF, 2),
-    };
-    // `line` counts staff lines from the bottom, from 0.
-    out.glyph(glyph, x, top + 4.0 - line as f32);
-    x + 2.7
-}
-
-fn draw_key(out: &mut Out, fifths: i8, clef: Clef, mut x: f32, top: f32) -> f32 {
-    // Treble clef positions (half spaces above the bottom line) for each sharp and flat.
-    const SHARPS: [i32; 7] = [8, 5, 9, 6, 3, 7, 4];
-    const FLATS: [i32; 7] = [4, 7, 3, 6, 2, 5, 1];
-    let shift = match clef {
-        Clef::Bass => -2,
-        Clef::Alto => -1,
-        Clef::Tenor => 1,
-        _ => 0,
-    };
-    let (glyph, places) = if fifths >= 0 {
-        (smufl::SHARP, &SHARPS)
-    } else {
-        (smufl::FLAT, &FLATS)
-    };
-    for &pos in places.iter().take(fifths.unsigned_abs() as usize) {
-        let mut pos = pos + shift;
-        if clef == Clef::Tenor && fifths > 0 && pos > 8 {
-            pos -= 7;
+    /// Staves to show on a Wrapped line: empty ones are hidden.
+    fn shown_staves(&self, from: usize, to: usize) -> Vec<usize> {
+        let shown: Vec<usize> = (0..self.staves.len())
+            .filter(|&s| !(from..to).all(|b| self.bars[b].staff_empty(s)))
+            .collect();
+        if shown.is_empty() {
+            (0..self.staves.len()).collect()
+        } else {
+            shown
         }
-        out.glyph(glyph, x, y_of(pos, top));
-        x += 1.0;
     }
-    x
-}
 
-fn draw_time(out: &mut Out, time: notare_model::TimeSignature, x: f32, top: f32) -> f32 {
-    let draw_number = |out: &mut Out, n: u32, y: f32| {
-        let digits = n.to_string();
-        let width = digits.len() as f32 * 1.8;
-        for (i, d) in digits.bytes().enumerate() {
-            out.glyph(
-                smufl::TIME_SIG_0 + u32::from(d - b'0'),
-                x + i as f32 * 1.8,
-                y,
+    /// Places bars `from..to` on a line, stretched to fill `target` music
+    /// width (not stretched when infinite).
+    fn place(
+        &self,
+        from: usize,
+        to: usize,
+        target: f32,
+        staves: Vec<usize>,
+        first: bool,
+    ) -> LinePlan {
+        let left = self.left_margin(first);
+        let header_time = first || self.bars[from].show_time;
+        let header = self.header_width(&self.bars[from], header_time);
+        let leads: f32 = (from + 1..to).map(|b| self.bars[b].lead).sum();
+        let content: f32 = (from..to).map(|b| self.bars[b].content).sum();
+        let k = if target.is_finite() && content > 0.0 {
+            ((target - leads) / content).clamp(0.6, 3.0)
+        } else {
+            1.0
+        };
+        let mut bar_x = Vec::with_capacity(to - from);
+        let mut x = left + header;
+        for b in from..to {
+            bar_x.push(x);
+            let lead = if b == from { 0.0 } else { self.bars[b].lead };
+            x += lead + self.bars[b].content * k;
+        }
+        LinePlan {
+            from,
+            to,
+            left,
+            header,
+            header_time,
+            bar_x,
+            stretch: vec![k; to - from],
+            right: x,
+            staves,
+        }
+    }
+
+    fn draw(&mut self, lines: &[LinePlan]) -> (DisplayList, Timeline) {
+        let ns = self.staves.len();
+        // Pass 1: the music of every staff on every line.
+        let mut outs: Vec<Vec<Out>> = Vec::with_capacity(lines.len());
+        let mut geoms: Vec<GeomMap> = vec![GeomMap::new(); ns];
+        let mut seqs: Vec<[Vec<Seq>; 4]> = (0..ns).map(|_| Default::default()).collect();
+        for (li, line) in lines.iter().enumerate() {
+            let mut row = Vec::new();
+            for s in 0..ns {
+                let mut out = Out::default();
+                engrave::engrave_staff(
+                    &mut out,
+                    self.bars,
+                    line,
+                    li,
+                    s,
+                    &self.staves[s],
+                    &mut geoms[s],
+                    &mut seqs[s],
+                    self.options,
+                );
+                row.push(out);
+            }
+            outs.push(row);
+        }
+        // Pass 2: ties, slurs, and everything above and below the staves.
+        for s in 0..ns {
+            self.ties(&mut outs, lines, s, &seqs[s]);
+            self.slurs(&mut outs, lines, s, &geoms[s]);
+        }
+        for (li, line) in lines.iter().enumerate() {
+            for s in 0..ns {
+                if !line.staves.contains(&s) {
+                    continue;
+                }
+                let out = &mut outs[li][s];
+                self.rows(out, lines, li, s, &geoms[s], &seqs[s][0]);
+            }
+            if let Some(&top) = line.staves.first() {
+                self.system_rows(&mut outs[li][top], line, li, lines.len());
+            }
+        }
+
+        // Stack staves and lines.
+        let mut items = Vec::new();
+        let mut list_out = Out::default();
+        let mut y = TOP_MARGIN;
+        let mut boxes = Vec::new();
+        let mut staff_tops: Vec<Vec<(usize, f32)>> = Vec::new();
+        for (li, line) in lines.iter().enumerate() {
+            let mut tops = Vec::new();
+            let mut line_top = f32::INFINITY;
+            let mut line_bottom: f32 = y;
+            let mut prev: Option<(f32, f32)> = None; // (staff top, bottom bound)
+            for &s in &line.staves {
+                let out = &outs[li][s];
+                let t = out.top.unwrap_or(0.0).min(0.0);
+                let b = out.bottom.unwrap_or(4.0).max(4.0);
+                let top = match prev {
+                    None => y - t,
+                    Some((ptop, pbottom)) => {
+                        (pbottom + STAFF_GAP - t).max(ptop + MIN_STAFF_DISTANCE)
+                    }
+                };
+                line_top = line_top.min(top + t);
+                line_bottom = line_bottom.max(top + b);
+                prev = Some((top, top + b));
+                tops.push((s, top));
+            }
+            for &(s, top) in &tops {
+                std::mem::take(&mut outs[li][s]).append_to(&mut list_out, 0.0, top);
+            }
+            self.connect(&mut list_out, line, &tops);
+            boxes.push(LineBox {
+                top: line_top,
+                bottom: line_bottom,
+                left: line.left,
+                right: line.right,
+            });
+            staff_tops.push(tops);
+            y = line_bottom + LINE_GAP;
+        }
+        items.append(&mut list_out.items);
+        let width = lines.iter().map(|l| l.right).fold(0.0, f32::max) + 0.5;
+        let height = y - LINE_GAP + TOP_MARGIN;
+        let timeline = self.timeline(lines, boxes);
+        (
+            DisplayList {
+                version: DISPLAY_LIST_VERSION,
+                width,
+                height,
+                items,
+            },
+            timeline,
+        )
+    }
+
+    /// Brackets, braces, names, the opening line and barlines joined across grouped staves.
+    fn connect(&self, out: &mut Out, line: &LinePlan, tops: &[(usize, f32)]) {
+        if tops.is_empty() {
+            return;
+        }
+        let first_top = tops[0].1;
+        let last_top = tops[tops.len() - 1].1;
+        if tops.len() > 1 {
+            out.line(line.left, first_top, line.left, last_top + 4.0, 0.16);
+        }
+        // Groups joined by barlines: multi-staff instruments and brackets.
+        let mut groups: Vec<(usize, usize, bool)> = Vec::new(); // (first, last index in tops, brace)
+        let pos_of = |s: usize| tops.iter().position(|t| t.0 == s);
+        let mut i = 0;
+        while i < tops.len() {
+            let st = &self.staves[tops[i].0];
+            let mut j = i;
+            while j + 1 < tops.len() && std::ptr::eq(self.staves[tops[j + 1].0].inst, st.inst) {
+                j += 1;
+            }
+            if j > i {
+                groups.push((i, j, true));
+            }
+            i = j + 1;
+        }
+        for bracket in &self.score.brackets {
+            let idx: Vec<usize> = tops
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| bracket.instruments.contains(&self.staves[t.0].inst.id))
+                .map(|(i, _)| i)
+                .collect();
+            if let (Some(&a), Some(&b)) = (idx.first(), idx.last()) {
+                groups.push((
+                    a,
+                    b,
+                    bracket.bracket_type == notare_model::BracketType::Brace,
+                ));
+            }
+        }
+        let _ = pos_of;
+        for &(a, b, brace) in &groups {
+            let (ya, yb) = (tops[a].1, tops[b].1 + 4.0);
+            if brace {
+                let scale = (yb - ya) / 4.0;
+                out.glyph_scaled(
+                    metrics::BRACE,
+                    line.left - 0.4 - metrics::BRACE.advance * scale,
+                    yb,
+                    scale,
+                );
+            } else {
+                let x = line.left - 0.9;
+                out.line(x, ya - 0.2, x, yb + 0.2, 0.5);
+                out.glyph(metrics::BRACKET_TOP, x - 0.25, ya - 0.2);
+                out.glyph(metrics::BRACKET_BOTTOM, x - 0.25, yb + 0.2);
+            }
+            // Barlines through the gaps.
+            for k in a..b {
+                let (y1, y2) = (tops[k].1 + 4.0, tops[k + 1].1);
+                for bi in line.from..line.to {
+                    let bar = &self.bars[bi];
+                    if bar.join_next {
+                        continue;
+                    }
+                    let x = line.end_x(self.bars, bi);
+                    match bar.end_barline {
+                        notare_model::BarlineType::Final => {
+                            out.line(x - 0.95, y1, x - 0.95, y2, 0.16);
+                            out.line(x - 0.25, y1, x - 0.25, y2, 0.5);
+                        }
+                        notare_model::BarlineType::Double => {
+                            out.line(x - 0.55, y1, x - 0.55, y2, 0.16);
+                            out.line(x, y1, x, y2, 0.16);
+                        }
+                        notare_model::BarlineType::Dashed => out.dashed(x, y1, x, y2, 0.5, 0.25),
+                        notare_model::BarlineType::Single => out.line(x, y1, x, y2, 0.16),
+                    }
+                }
+            }
+        }
+        // Instrument names.
+        let first_line = line.from == 0;
+        for &(s, top) in tops {
+            let st = &self.staves[s];
+            if !st.first_of_inst {
+                continue;
+            }
+            let name = if first_line {
+                Some(st.inst.name.as_str())
+            } else {
+                st.inst.short_name.as_deref()
+            };
+            let Some(name) = name else { continue };
+            let span = if st.inst_staves > 1 {
+                tops.iter()
+                    .filter(|t| std::ptr::eq(self.staves[t.0].inst, st.inst))
+                    .map(|t| t.1)
+                    .fold(top, f32::max)
+                    + 4.0
+                    - top
+            } else {
+                4.0
+            };
+            let x = line.left - if self.has_brackets() { 1.6 } else { 0.6 } - 0.4;
+            out.text(
+                name,
+                x,
+                top + span / 2.0 + NAME_SIZE * 0.35,
+                NAME_SIZE,
+                Align::End,
+                TextStyle::InstrumentName,
             );
         }
-        width
-    };
-    let w1 = draw_number(out, time.beats, top + 1.0);
-    let w2 = draw_number(out, time.beat_type, top + 3.0);
-    x + w1.max(w2)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_event(
-    out: &mut Out,
-    event: &Event,
-    inst: &Instrument,
-    clef: Clef,
-    fifths: i8,
-    x: f32,
-    top: f32,
-    options: &Options,
-) {
-    let dur = event.dur.to_f64();
-    if event.is_rest() {
-        let (glyph, y) = match dur {
-            d if d >= 1.0 => (smufl::REST_WHOLE, top + 1.0),
-            d if d >= 0.5 => (smufl::REST_HALF, top + 2.0),
-            d if d >= 0.25 => (smufl::REST_QUARTER, top + 2.0),
-            d if d >= 0.125 => (smufl::REST_8TH, top + 2.0),
-            _ => (smufl::REST_16TH, top + 2.0),
-        };
-        out.glyph(glyph, x, y);
-        return;
     }
 
-    let interval = written(inst, options);
-    let positions: Vec<(i32, Pitch)> = event
-        .notes
-        .iter()
-        .map(|n| {
-            let p = interval.map_or(n.pitch, |i| transpose_pitch(n.pitch, i));
-            (position(p, clef), p)
-        })
-        .collect();
+    fn bar_of(&self, entry: usize, at: Fraction) -> Option<usize> {
+        let mut found = None;
+        for (i, bar) in self.bars.iter().enumerate() {
+            if bar.entry_index == entry && bar.start() <= at && (at < bar.end() || found.is_none())
+            {
+                found = Some(i);
+                if at < bar.end() {
+                    break;
+                }
+            }
+        }
+        found
+    }
 
-    // The written value: tuplet notes look like the next longer plain value.
-    let dotted = is_dotted(event.dur);
-    let dur = if dotted {
-        dur * 2.0 / 3.0
-    } else {
-        written_value(dur)
-    };
-    let head = match dur {
-        d if d >= 1.0 => smufl::NOTEHEAD_WHOLE,
-        d if d >= 0.5 => smufl::NOTEHEAD_HALF,
-        _ => smufl::NOTEHEAD_BLACK,
-    };
-    let head_width = if head == smufl::NOTEHEAD_WHOLE {
-        1.7
-    } else {
-        1.18
-    };
-    for &(pos, pitch) in &positions {
-        let y = y_of(pos, top);
-        out.glyph(head, x, y);
-        if pitch.alter != key_alter(fifths, pitch.step) {
-            let glyph = match pitch.alter {
-                -2 => smufl::DOUBLE_FLAT,
-                -1 => smufl::FLAT,
-                0 => smufl::NATURAL,
-                1 => smufl::SHARP,
-                _ => smufl::DOUBLE_SHARP,
+    fn ties(&self, outs: &mut [Vec<Out>], lines: &[LinePlan], s: usize, seqs: &[Vec<Seq>; 4]) {
+        for voice in seqs {
+            for (i, a) in voice.iter().enumerate() {
+                if a.tied.is_empty() {
+                    continue;
+                }
+                let next = voice.get(i + 1);
+                for pitch in &a.tied {
+                    let Some(&(_, y)) = a.pitches.iter().find(|p| p.0 == *pitch) else {
+                        continue;
+                    };
+                    let below = a.geom.stem_up && a.geom.stem_end.is_some()
+                        || a.geom.stem_end.is_none() && y > 2.0;
+                    let dy = if below { 0.6 } else { -0.6 };
+                    let h = if below { 0.9 } else { -0.9 };
+                    let x1 = a.geom.x + a.geom.head_w + 0.15;
+                    match next.filter(|b| b.pitches.iter().any(|p| p.0 == *pitch)) {
+                        Some(b) if b.geom.line == a.geom.line => {
+                            let x2 = b.geom.x - 0.15;
+                            outs[a.geom.line][s].arc(x1, y + dy, x2.max(x1 + 0.8), y + dy, h, 0.18);
+                        }
+                        Some(b) => {
+                            let la = &lines[a.geom.line];
+                            outs[a.geom.line][s].arc(x1, y + dy, la.right - 0.3, y + dy, h, 0.18);
+                            let lb = &lines[b.geom.line];
+                            let start = lb.left + lb.header - 0.6;
+                            outs[b.geom.line][s].arc(
+                                start,
+                                y + dy,
+                                b.geom.x - 0.15,
+                                y + dy,
+                                h,
+                                0.18,
+                            );
+                        }
+                        None => {
+                            outs[a.geom.line][s].arc(x1, y + dy, x1 + 1.8, y + dy, h, 0.18);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn slurs(&self, outs: &mut [Vec<Out>], lines: &[LinePlan], s: usize, geoms: &GeomMap) {
+        for (entry, performed) in self.order.iter().enumerate() {
+            for line in &performed.section.lines {
+                if line.line_type != "slur" {
+                    continue;
+                }
+                let (Some(a), Some(b)) = (
+                    geoms.get(&(entry, line.from.clone())),
+                    geoms.get(&(entry, line.to.clone())),
+                ) else {
+                    continue;
+                };
+                let above = match line.placement {
+                    Some(notare_model::Placement::Above) => true,
+                    Some(notare_model::Placement::Below) => false,
+                    None => !(a.stem_up && a.stem_end.is_some()),
+                };
+                let end_y = |g: &EvGeom| {
+                    if above {
+                        if !g.stem_up {
+                            g.stem_end.unwrap_or(g.top).min(g.top) - 0.6
+                        } else {
+                            g.top - 0.9
+                        }
+                    } else if g.stem_up {
+                        g.bottom + 0.9
+                    } else {
+                        g.stem_end.unwrap_or(g.bottom).max(g.bottom) + 0.6
+                    }
+                };
+                let segment = |out: &mut Out, x1: f32, y1: f32, x2: f32, y2: f32| {
+                    let w = (x2 - x1).max(1.0);
+                    let h = (0.5 + w * 0.06).min(2.0);
+                    out.arc(x1, y1, x2, y2, if above { -h } else { h }, 0.2);
+                };
+                let (xa, ya) = (a.x + a.head_w / 2.0, end_y(a));
+                let (xb, yb) = (b.x + b.head_w / 2.0, end_y(b));
+                if a.line == b.line {
+                    // Clear notes in between.
+                    segment(&mut outs[a.line][s], xa, ya, xb, yb);
+                } else {
+                    let la = &lines[a.line];
+                    segment(&mut outs[a.line][s], xa, ya, la.right - 0.5, ya);
+                    let lb = &lines[b.line];
+                    segment(&mut outs[b.line][s], lb.left + lb.header - 0.5, yb, xb, yb);
+                }
+            }
+        }
+    }
+
+    /// Ottavas, Technique and plain text and Chord Symbols above the staff;
+    /// Expression text, hairpins and lyrics below it.
+    fn rows(
+        &self,
+        out: &mut Out,
+        lines: &[LinePlan],
+        li: usize,
+        s: usize,
+        geoms: &GeomMap,
+        voice0: &[Seq],
+    ) {
+        let line = &lines[li];
+        let staff = &self.staves[s];
+        let music_top = out.top.unwrap_or(0.0).min(0.0);
+        let music_bottom = out.bottom.unwrap_or(4.0).max(4.0);
+        let in_line = |g: &EvGeom| g.line == li;
+
+        // Ottavas.
+        let mut top = music_top;
+        let mut any_ottava = false;
+        let entries: Vec<usize> = {
+            let mut e: Vec<usize> = (line.from..line.to)
+                .map(|b| self.bars[b].entry_index)
+                .collect();
+            e.dedup();
+            e
+        };
+        let ottava_y = top - 1.0;
+        for &entry in &entries {
+            let section = self.order[entry].section;
+            for l in &section.lines {
+                let glyph = match l.line_type.as_str() {
+                    "ottava.8va" => metrics::OTTAVA_ALTA,
+                    "ottava.8vb" => metrics::OTTAVA_BASSA_BA,
+                    "ottava.15ma" => metrics::QUINDICESIMA_ALTA,
+                    "ottava.15mb" => metrics::QUINDICESIMA_BASSA,
+                    _ => continue,
+                };
+                let (Some(a), Some(b)) = (
+                    geoms.get(&(entry, l.from.clone())),
+                    geoms.get(&(entry, l.to.clone())),
+                ) else {
+                    continue;
+                };
+                if a.line > li || b.line < li {
+                    continue;
+                }
+                let below = l.line_type.ends_with('b');
+                let y = if below { music_bottom + 2.5 } else { ottava_y };
+                let x1 = if a.line == li {
+                    a.x
+                } else {
+                    line.left + line.header
+                };
+                let x2 = if b.line == li {
+                    b.x + b.head_w
+                } else {
+                    line.right - 0.5
+                };
+                let gx = x1;
+                if a.line == li {
+                    out.glyph(glyph, gx, y);
+                }
+                let start = gx
+                    + if a.line == li {
+                        glyph.advance + 0.3
+                    } else {
+                        0.0
+                    };
+                out.dashed(start, y - 0.6, x2, y - 0.6, 0.5, 0.4);
+                if b.line == li {
+                    let hook = if below { -1.0 } else { 1.0 };
+                    out.line(x2, y - 0.6, x2, y - 0.6 + hook, 0.16);
+                }
+                any_ottava = true;
+            }
+        }
+        if any_ottava {
+            top = out.top.unwrap_or(top).min(top) - 0.4;
+        }
+
+        // Technique and plain text above, Expression text below.
+        let mut expr_y = music_bottom + 2.6;
+        let mut above_items: Vec<(f32, String, TextStyle)> = Vec::new();
+        let mut below_items: Vec<(f32, String)> = Vec::new();
+        for &entry in &entries {
+            let section = self.order[entry].section;
+            for t in &section.texts {
+                if t.system {
+                    continue;
+                }
+                let x = if let Some(ev) = &t.event {
+                    match geoms.get(&(entry, ev.clone())) {
+                        Some(g) if in_line(g) => g.x,
+                        _ => continue,
+                    }
+                } else if t.staff.as_deref() == Some(staff.staff.id.as_str()) {
+                    let Some(at) = t.at else { continue };
+                    let Some(b) = self.bar_of(entry, at) else {
+                        continue;
+                    };
+                    if b < line.from || b >= line.to {
+                        continue;
+                    }
+                    line.x(self.bars, b, at)
+                } else {
+                    continue;
+                };
+                let dx = t.offset.map_or(0.0, |o| o.x as f32);
+                let below = match t.placement {
+                    Some(notare_model::Placement::Below) => true,
+                    Some(notare_model::Placement::Above) => false,
+                    None => t.text_type == TextType::Expression,
+                };
+                if below {
+                    below_items.push((x + dx, t.text.clone()));
+                } else {
+                    let style = if t.text_type == TextType::Technique {
+                        TextStyle::Technique
+                    } else {
+                        TextStyle::Plain
+                    };
+                    above_items.push((x + dx, t.text.clone(), style));
+                }
+            }
+        }
+        if !above_items.is_empty() {
+            let y = top - 0.8;
+            for (x, text, style) in above_items {
+                out.text(&text, x, y, 1.4, Align::Start, style);
+            }
+            top = y - 1.4;
+        }
+        let has_hairpins = entries.iter().any(|&e| {
+            self.order[e]
+                .section
+                .lines
+                .iter()
+                .any(|l| l.line_type.starts_with("hairpin"))
+        });
+        let mut used_below = false;
+        for (x, text) in below_items {
+            draw_expression(out, &text, x, expr_y);
+            used_below = true;
+        }
+        // Hairpins.
+        for &entry in &entries {
+            let section = self.order[entry].section;
+            for l in &section.lines {
+                let cresc = match l.line_type.as_str() {
+                    "hairpin.cresc" => true,
+                    "hairpin.dim" => false,
+                    _ => continue,
+                };
+                let (Some(a), Some(b)) = (
+                    geoms.get(&(entry, l.from.clone())),
+                    geoms.get(&(entry, l.to.clone())),
+                ) else {
+                    continue;
+                };
+                if a.line > li || b.line < li {
+                    continue;
+                }
+                let has_dyn_at_start = section.texts.iter().any(|t| {
+                    t.event.as_deref() == Some(l.from.as_str())
+                        && t.text_type == TextType::Expression
+                });
+                let mut x1 = if a.line == li {
+                    a.x + if has_dyn_at_start { 2.4 } else { 0.0 }
+                } else {
+                    line.left + line.header
+                };
+                let x2 = if b.line == li {
+                    b.x + b.head_w
+                } else {
+                    line.right - 0.5
+                };
+                if x2 - x1 < 2.0 {
+                    x1 = x2 - 2.0;
+                }
+                let y = expr_y - 0.5;
+                let open = 0.6;
+                let (wide, narrow) = if cresc { (x2, x1) } else { (x1, x2) };
+                out.line(narrow, y, wide, y - open, 0.16);
+                out.line(narrow, y, wide, y + open, 0.16);
+                if l.niente {
+                    out.circle(narrow + if cresc { -0.25 } else { 0.25 }, y, 0.25, 0.16);
+                }
+                used_below = true;
+            }
+        }
+        if used_below || has_hairpins {
+            expr_y += 1.0;
+        } else {
+            expr_y = music_bottom + 0.4;
+        }
+
+        // Chord Symbols.
+        if staff.inst.show_chord_symbols {
+            let mut any = false;
+            let y = top - 1.0;
+            for b in line.from..line.to {
+                let bar = &self.bars[b];
+                for chord in &bar.section.chord_symbols {
+                    if chord.at >= bar.start() && chord.at < bar.end() {
+                        let label =
+                            prepare::chord_label(chord, self.options, bar.section, staff.inst);
+                        let x = line.x(self.bars, b, chord.at)
+                            + chord.offset.map_or(0.0, |o| o.x as f32);
+                        out.text(
+                            &label,
+                            x,
+                            y,
+                            CHORD_SIZE,
+                            Align::Start,
+                            TextStyle::ChordSymbol,
+                        );
+                        any = true;
+                    }
+                }
+            }
+            if any {
+                let _ = y;
+            }
+        }
+
+        // Lyrics.
+        let lyric_y = expr_y.max(music_bottom) + 2.2;
+        for &entry in &entries {
+            let performed = &self.order[entry];
+            let lyrics = performed
+                .entry
+                .lyrics
+                .as_ref()
+                .unwrap_or(&performed.section.lyrics);
+            let mut placed: Vec<(&notare_model::Lyric, EvGeom, usize)> = lyrics
+                .iter()
+                .filter_map(|l| {
+                    let g = geoms.get(&(entry, l.event.clone()))?;
+                    let idx = voice0.iter().position(|q| {
+                        q.entry == entry && q.id.as_deref() == Some(l.event.as_str())
+                    })?;
+                    Some((l, *g, idx))
+                })
+                .collect();
+            placed.sort_by_key(|p| p.2);
+            for (k, (lyric, g, idx)) in placed.iter().enumerate() {
+                let next = placed.get(k + 1);
+                let cx = g.x + g.head_w / 2.0;
+                let w = text::text_width(&lyric.text, LYRIC_SIZE, false);
+                if g.line == li {
+                    out.text(
+                        &lyric.text,
+                        cx,
+                        lyric_y,
+                        LYRIC_SIZE,
+                        Align::Center,
+                        TextStyle::Lyric,
+                    );
+                }
+                let hyphen = matches!(lyric.syllabic, Some(Syllabic::Begin | Syllabic::Middle));
+                let end_x = cx + w / 2.0;
+                if hyphen {
+                    if let Some((nl, ng, _)) = next {
+                        let nw = text::text_width(&nl.text, LYRIC_SIZE, false);
+                        let start = ng.x + ng.head_w / 2.0 - nw / 2.0;
+                        if g.line == li && ng.line == li {
+                            let mid = (end_x + start) / 2.0;
+                            out.line(mid - 0.35, lyric_y - 0.5, mid + 0.35, lyric_y - 0.5, 0.14);
+                        } else if g.line == li {
+                            out.line(end_x + 0.4, lyric_y - 0.5, end_x + 1.1, lyric_y - 0.5, 0.14);
+                        }
+                    }
+                } else if lyric.extend && g.line == li {
+                    // Through the following notes up to the next syllable.
+                    let stop = next.map_or(voice0.len(), |n| n.2);
+                    let last = voice0[*idx..stop]
+                        .iter()
+                        .take_while(|q| q.entry == entry)
+                        .filter(|q| !q.geom.is_rest && q.geom.line == li)
+                        .last();
+                    if let Some(last) = last {
+                        let x2 = last.geom.x + last.geom.head_w;
+                        if x2 > end_x + 0.5 {
+                            out.line(end_x + 0.2, lyric_y + 0.1, x2, lyric_y + 0.1, 0.16);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Section names, Rehearsal Marks, tempo marks, system text and bar numbers above the top staff.
+    fn system_rows(&self, out: &mut Out, line: &LinePlan, li: usize, _lines: usize) {
+        let top = out.top.unwrap_or(0.0).min(-1.0);
+        let row1 = top - 1.0;
+        let mut items: Vec<(f32, SystemItem)> = Vec::new();
+        for b in line.from..line.to {
+            let bar = &self.bars[b];
+            let section = bar.section;
+            if bar.section_start
+                && let Some(t) = &section.tempo
+            {
+                items.push((
+                    line.x(self.bars, b, bar.start()) - 1.0,
+                    SystemItem::Tempo(t),
+                ));
+            }
+            for change in &section.tempo_changes {
+                if change.at >= bar.start() && change.at < bar.end() {
+                    items.push((
+                        line.x(self.bars, b, change.at) - 1.0,
+                        SystemItem::Tempo(&change.tempo),
+                    ));
+                }
+            }
+            for mark in &section.rehearsal_marks {
+                if mark.at >= bar.start() && mark.at < bar.end() {
+                    items.push((
+                        line.x(self.bars, b, mark.at) - 1.2,
+                        SystemItem::Mark(&mark.text),
+                    ));
+                }
+            }
+            for t in &section.texts {
+                if let (true, Some(at)) = (t.system, t.at)
+                    && at >= bar.start()
+                    && at < bar.end()
+                {
+                    items.push((line.x(self.bars, b, at), SystemItem::Text(&t.text)));
+                }
+            }
+        }
+        items.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut cursor = f32::NEG_INFINITY;
+        for (x, item) in items {
+            let x = x.max(cursor + 1.0);
+            let w = match item {
+                SystemItem::Mark(text) => {
+                    out.boxed_text(text, x, row1, 1.6, TextStyle::RehearsalMark);
+                    text::text_width(text, 1.6, true) + 0.8
+                }
+                SystemItem::Text(text) => {
+                    out.text(text, x, row1, 1.4, Align::Start, TextStyle::Plain);
+                    text::text_width(text, 1.4, false)
+                }
+                SystemItem::Tempo(t) => draw_tempo(out, t, x, row1),
             };
-            out.glyph(glyph, x - 1.3, y);
+            cursor = x + w;
         }
-        // Ledger lines.
-        let mut ledger = |p: i32| {
-            let ly = y_of(p, top);
-            out.line(x - 0.4, ly, x + head_width + 0.4, ly, 0.16);
-        };
-        // Lines sit on even positions: 0 is the bottom line, 8 the top line.
-        for p in (pos..=-2).filter(|p| p % 2 == 0) {
-            ledger(p);
+        // Section names, above the first row.
+        let row2 = out.top.unwrap_or(row1).min(row1 - 1.6) - 0.8;
+        for b in line.from..line.to {
+            let bar = &self.bars[b];
+            if bar.section_start {
+                let x = if b == line.from {
+                    line.left
+                } else {
+                    line.bar_x[b - line.from] + 0.3
+                };
+                out.text(
+                    &bar.section.name,
+                    x,
+                    row2,
+                    1.6,
+                    Align::Start,
+                    TextStyle::SectionName,
+                );
+            }
         }
-        for p in (10..=pos).step_by(2) {
-            ledger(p);
+        // Bar number at the start of each Wrapped line after the first.
+        if self.mode == LayoutMode::Wrapped && li > 0 {
+            let bar = &self.bars[line.from];
+            let number = bar.perf.number;
+            out.text(
+                &number.to_string(),
+                line.left,
+                -1.6,
+                1.2,
+                Align::Start,
+                TextStyle::BarNumber,
+            );
         }
     }
 
-    if dur < 1.0 {
-        let lowest = positions.iter().map(|p| p.0).min().unwrap_or(4);
-        let highest = positions.iter().map(|p| p.0).max().unwrap_or(4);
-        let up = lowest + highest < 8;
-        let (stem_x, from, to) = if up {
-            (
-                x + head_width - 0.06,
-                y_of(lowest, top),
-                y_of(highest, top) - 3.5,
-            )
+    fn timeline(&self, lines: &[LinePlan], boxes: Vec<LineBox>) -> Timeline {
+        let mut points = Vec::new();
+        let mut bars_out: Vec<BarMark> = Vec::new();
+        for (li, line) in lines.iter().enumerate() {
+            for b in line.from..line.to {
+                let bar = &self.bars[b];
+                let entry = bar.entry_index;
+                let beat_len = Fraction::new(1, i64::from(bar.time.beat_type));
+                let offset = if bar.perf.bar.pickup || bar.perf.merged {
+                    bar.time.bar_length() - bar.perf.bar.length
+                } else {
+                    Fraction::ZERO
+                };
+                let start_ms = self.tempo.ms_at(entry, bar.start());
+                if bars_out.last().is_none_or(|m| m.number != bar.perf.number) {
+                    bars_out.push(BarMark {
+                        number: bar.perf.number,
+                        ms: start_ms,
+                    });
+                }
+                let n = bar.cols.len();
+                for (i, &(at, _)) in bar.cols.iter().enumerate() {
+                    if i + 1 == n && !(b + 1 == line.to) && !(b + 1 == self.bars.len()) {
+                        // The bar end is the next bar's start, except at a line end.
+                        continue;
+                    }
+                    let x = if i + 1 == n {
+                        line.end_x(self.bars, b)
+                    } else {
+                        line.x(self.bars, b, at)
+                    };
+                    let beat = ((at - bar.start() + offset).to_f64() / beat_len.to_f64()) + 1.0;
+                    points.push(TimePoint {
+                        ms: self.tempo.ms_at(entry, at),
+                        x,
+                        line: li,
+                        entry,
+                        bar: bar.perf.number,
+                        beat,
+                    });
+                }
+            }
+        }
+        let entries = self
+            .order
+            .iter()
+            .enumerate()
+            .map(|(i, p)| EntryMark {
+                id: p.entry.id.clone(),
+                section_id: p.entry.section_id.clone(),
+                name: p.section.name.clone(),
+                ms: self.tempo.entries[i].start_ms,
+                end_ms: self.tempo.entries[i].end_ms,
+                bar: self
+                    .bars
+                    .iter()
+                    .find(|b| b.entry_index == i)
+                    .map_or(0, |b| b.perf.number),
+            })
+            .collect();
+        let mut marks: Vec<RehearsalMarkPoint> = Vec::new();
+        for (i, p) in self.order.iter().enumerate() {
+            for mark in &p.section.rehearsal_marks {
+                if !marks.iter().any(|m| m.text == mark.text) {
+                    marks.push(RehearsalMarkPoint {
+                        text: mark.text.clone(),
+                        ms: self.tempo.ms_at(i, mark.at),
+                    });
+                }
+            }
+        }
+        Timeline {
+            total_ms: self.tempo.total_ms(),
+            points,
+            lines: boxes,
+            entries,
+            bars: bars_out,
+            rehearsal_marks: marks,
+        }
+    }
+}
+
+const NAME_SIZE: f32 = 1.5;
+
+enum SystemItem<'a> {
+    Tempo(&'a notare_model::Tempo),
+    Mark(&'a str),
+    Text(&'a str),
+}
+
+/// Tempo text in bold, then the metronome mark. Returns the width.
+fn draw_tempo(out: &mut Out, tempo: &notare_model::Tempo, x: f32, y: f32) -> f32 {
+    let mut cx = x;
+    if let Some(text) = &tempo.text {
+        out.text(text, cx, y, 1.5, Align::Start, TextStyle::Tempo);
+        cx += text::text_width(text, 1.5, true) + 0.6;
+    }
+    if tempo.metronome.unwrap_or(true) {
+        let (note, dotted) = match prepare::note_value(tempo.beat_unit) {
+            (v, d) if v >= Fraction::new(1, 1) => (metrics::MET_NOTE_WHOLE, d),
+            (v, d) if v >= Fraction::new(1, 2) => (metrics::MET_NOTE_HALF_UP, d),
+            (v, d) if v >= Fraction::new(1, 4) => (metrics::MET_NOTE_QUARTER_UP, d),
+            (_, d) => (metrics::MET_NOTE_8TH_UP, d),
+        };
+        let scale = 0.7;
+        out.glyph_scaled(note, cx, y, scale);
+        cx += note.advance * scale + 0.2;
+        if dotted > 0 {
+            out.glyph_scaled(metrics::MET_AUGMENTATION_DOT, cx, y, scale);
+            cx += 0.6;
+        }
+        let bpm = if tempo.bpm.fract() == 0.0 {
+            format!("= {}", tempo.bpm as i64)
         } else {
-            (x + 0.06, y_of(highest, top), y_of(lowest, top) + 3.5)
+            format!("= {}", tempo.bpm)
         };
-        out.line(stem_x, from, stem_x, to, 0.12);
-        let flag = match dur {
-            d if d >= 0.25 => None,
-            d if d >= 0.125 => Some(if up {
-                smufl::FLAG_8TH_UP
-            } else {
-                smufl::FLAG_8TH_DOWN
-            }),
-            _ => Some(if up {
-                smufl::FLAG_16TH_UP
-            } else {
-                smufl::FLAG_16TH_DOWN
-            }),
-        };
-        if let Some(flag) = flag {
-            out.glyph(flag, stem_x - 0.06, to);
+        out.text(&bpm, cx + 0.2, y, 1.5, Align::Start, TextStyle::Tempo);
+        cx += 0.2 + text::text_width(&bpm, 1.5, true);
+    }
+    cx - x
+}
+
+/// Expression text: dynamic letters in the music font, other words as text.
+fn draw_expression(out: &mut Out, text: &str, x: f32, y: f32) {
+    let mut cx = x;
+    for (i, word) in text.split_whitespace().enumerate() {
+        if i > 0 {
+            cx += 0.5;
+        }
+        if let Some(glyphs) = smufl::dynamic_glyphs(word) {
+            for g in glyphs {
+                out.glyph(g, cx, y);
+                cx += g.advance;
+            }
+        } else {
+            out.text(word, cx, y, 1.4, Align::Start, TextStyle::Expression);
+            cx += text::text_width(word, 1.4, false);
         }
     }
-
-    if dotted {
-        let top_pos = positions.iter().map(|p| p.0).max().unwrap_or(4);
-        let dot_pos = if top_pos % 2 == 0 {
-            top_pos + 1
-        } else {
-            top_pos
-        };
-        out.glyph(
-            smufl::AUGMENTATION_DOT,
-            x + head_width + 0.4,
-            y_of(dot_pos, top),
-        );
-    }
 }
 
-/// The shortest plain (power of two) note value at least as long as `dur`.
-fn written_value(dur: f64) -> f64 {
-    let mut value = 4.0;
-    while value / 2.0 >= dur {
-        value /= 2.0;
-    }
-    value
-}
-
-/// True for durations of 3/2^n, which take one rhythm dot.
-fn is_dotted(dur: Fraction) -> bool {
-    let d = dur.reduced();
-    d.num() == 3 && (d.den() as u64).is_power_of_two() && d.den() >= 2
-}
-
-/// The alteration the key signature gives a letter name.
-fn key_alter(fifths: i8, step: Step) -> i8 {
-    const SHARP_ORDER: [Step; 7] = [
-        Step::F,
-        Step::C,
-        Step::G,
-        Step::D,
-        Step::A,
-        Step::E,
-        Step::B,
-    ];
-    let n = fifths.unsigned_abs() as usize;
-    if fifths > 0 && SHARP_ORDER[..n].contains(&step) {
-        1
-    } else if fifths < 0 && SHARP_ORDER.iter().rev().take(n).any(|s| *s == step) {
-        -1
-    } else {
-        0
-    }
-}
-
-#[derive(Default)]
-struct Out {
-    items: Vec<Item>,
-}
-
-impl Out {
-    fn glyph(&mut self, codepoint: u32, x: f32, y: f32) {
-        self.items.push(Item::Glyph { codepoint, x, y });
-    }
-
-    fn line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, thickness: f32) {
-        self.items.push(Item::Line {
-            x1,
-            y1,
-            x2,
-            y2,
-            thickness,
-        });
-    }
-
-    fn text(&mut self, text: &str, x: f32, y: f32, size: f32, align: Align, style: TextStyle) {
-        self.items.push(Item::Text {
-            text: text.to_owned(),
-            x,
-            y,
-            size,
-            align,
-            style,
-        });
-    }
+/// Every display list item's y bound helper for tests.
+#[cfg(test)]
+fn texts(list: &DisplayList) -> Vec<&str> {
+    list.items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn load(text: &str) -> Score {
+        notare_model::load_str(text).unwrap().score
+    }
+
     fn morning_song() -> Score {
-        notare_model::load_str(include_str!("../../../fixtures/morning-song.notare.json"))
-            .unwrap()
-            .score
+        load(include_str!("../../../fixtures/morning-song.notare.json"))
+    }
+
+    fn harbor_lights() -> Score {
+        load(include_str!("../../../fixtures/harbor-lights.notare.json"))
     }
 
     #[test]
-    fn lays_out_every_fixture() {
+    fn lays_out_every_fixture_both_ways() {
         for text in [
             include_str!("../../../fixtures/morning-song.notare.json"),
             include_str!("../../../fixtures/c-major-scale.notare.json"),
             include_str!("../../../fixtures/two-endings.notare.json"),
+            include_str!("../../../fixtures/harbor-lights.notare.json"),
         ] {
-            let score = notare_model::load_str(text).unwrap().score;
-            let list = layout_panorama(&score, &Options::default());
-            assert!(list.width > 10.0);
-            assert!(list.items.iter().any(|i| matches!(i, Item::Glyph { .. })));
+            let score = load(text);
+            for layout_mode in [LayoutMode::Panorama, LayoutMode::Wrapped] {
+                let l = layout(
+                    &score,
+                    &Options {
+                        layout: layout_mode,
+                        viewport: Some(Viewport {
+                            width: 400.0,
+                            height: 800.0,
+                        }),
+                        ..Options::default()
+                    },
+                );
+                assert!(l.display_list.width > 10.0);
+                assert!(l.timeline.points.windows(2).all(|w| w[0].ms <= w[1].ms));
+                if layout_mode == LayoutMode::Panorama {
+                    assert_eq!(l.timeline.lines.len(), 1);
+                }
+            }
         }
+    }
+
+    #[test]
+    fn auto_mode_follows_orientation() {
+        let score = morning_song();
+        let portrait = layout(
+            &score,
+            &Options {
+                viewport: Some(Viewport {
+                    width: 390.0,
+                    height: 844.0,
+                }),
+                ..Options::default()
+            },
+        );
+        assert_eq!(portrait.mode, LayoutMode::Wrapped);
+        assert!(portrait.timeline.lines.len() > 1);
+        assert!(portrait.display_list.width * portrait.staff_space <= 391.0);
+        let landscape = layout(
+            &score,
+            &Options {
+                viewport: Some(Viewport {
+                    width: 844.0,
+                    height: 390.0,
+                }),
+                ..Options::default()
+            },
+        );
+        assert_eq!(landscape.mode, LayoutMode::Panorama);
+        assert_eq!(
+            device_for(Viewport {
+                width: 844.0,
+                height: 390.0
+            }),
+            DeviceClass::Phone
+        );
+        assert_eq!(landscape.staff_space, 6.0);
     }
 
     #[test]
@@ -564,7 +1427,6 @@ mod tests {
             },
         );
         assert!(brass.height < full.height);
-        // The trumpet does not show chord symbols, the voice does.
         let chords = |l: &DisplayList| {
             l.items
                 .iter()
@@ -586,35 +1448,44 @@ mod tests {
     #[test]
     fn linked_repeat_uses_its_own_lyrics() {
         let list = layout_panorama(&morning_song(), &Options::default());
-        let has = |word: &str| {
-            list.items
-                .iter()
-                .any(|i| matches!(i, Item::Text { text, .. } if text.starts_with(word)))
-        };
-        assert!(has("Morn"));
-        assert!(has("Eve"));
+        let t = texts(&list);
+        assert!(t.contains(&"Morn"));
+        assert!(t.contains(&"Eve"));
     }
 
     #[test]
-    fn tuplet_notes_use_the_next_longer_value() {
-        assert_eq!(written_value(1.0 / 6.0), 0.25);
-        assert_eq!(written_value(0.25), 0.25);
-        assert_eq!(written_value(1.0 / 12.0), 0.125);
-        assert!(is_dotted(Fraction::new(3, 8)));
-        assert!(!is_dotted(Fraction::new(3, 4) - Fraction::new(1, 2)));
+    fn transpose_respells_chord_symbols() {
+        let score = morning_song();
+        let up = layout_panorama(
+            &score,
+            &Options {
+                transpose: 1,
+                instrument_pitch: false,
+                ..Options::default()
+            },
+        );
+        let t = texts(&up);
+        // F major up a half step is G-flat, not F-sharp.
+        assert!(t.contains(&"Gb/Bb"), "{t:?}");
+        assert!(!t.iter().any(|s| s.starts_with("F#")));
     }
 
     #[test]
-    fn key_signature_alterations() {
-        assert_eq!(key_alter(-1, Step::B), -1);
-        assert_eq!(key_alter(-1, Step::E), 0);
-        assert_eq!(key_alter(2, Step::C), 1);
-        assert_eq!(key_alter(2, Step::G), 0);
+    fn timeline_has_jump_targets() {
+        let l = layout(&harbor_lights(), &Options::default());
+        let tl = &l.timeline;
+        assert_eq!(tl.entries.len(), 4);
+        assert_eq!(tl.entries[1].id, "a-verse1");
+        assert!(tl.rehearsal_marks.iter().any(|m| m.text == "B"));
+        assert!(tl.total_ms > 10_000.0);
+        // The intro's short bar and the verse pick-up are one bar.
+        assert_eq!(tl.entries[1].bar, 2);
+        assert!(tl.bars.windows(2).all(|w| w[1].number == w[0].number + 1));
     }
 
     #[test]
     fn display_list_is_stable_json() {
-        let list = layout_panorama(&morning_song(), &Options::default());
+        let list = layout_panorama(&harbor_lights(), &Options::default());
         let json = serde_json::to_string(&list).unwrap();
         let back: DisplayList = serde_json::from_str(&json).unwrap();
         assert_eq!(list, back);

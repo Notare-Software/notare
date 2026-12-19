@@ -1,12 +1,13 @@
 /// The display list produced by the shared Rust core (`notare-layout`).
 ///
 /// Coordinates are in staff spaces, x to the right and y down. Glyphs are SMuFL
-/// code points; one font em is 4 staff spaces and a glyph's origin is on its
-/// baseline. Keep these types in step with `crates/notare-layout/src/display.rs`.
+/// code points; one font em is 4 staff spaces (times the glyph's scale) and a
+/// glyph's origin is on its baseline. Keep these types in step with
+/// `crates/notare-layout/src/display.rs`.
 library;
 
 /// The display list format version this package reads.
-const int displayListVersion = 1;
+const int displayListVersion = 2;
 
 /// Everything a renderer needs to paint one layout.
 class DisplayList {
@@ -62,6 +63,15 @@ sealed class DisplayItem {
         codepoint: json['codepoint'] as int,
         x: d('x'),
         y: d('y'),
+        scale: (json['scale'] as num?)?.toDouble() ?? 1,
+      ),
+      'path' => PathItem(
+        ops: [
+          for (final op in json['ops'] as List<dynamic>)
+            PathOp.fromJson(op as Map<String, dynamic>),
+        ],
+        fill: json['fill'] as bool,
+        thickness: (json['thickness'] as num?)?.toDouble() ?? 0,
       ),
       'line' => LineItem(
         x1: d('x1'),
@@ -86,7 +96,12 @@ sealed class DisplayItem {
 /// A music font glyph.
 class GlyphItem extends DisplayItem {
   /// Creates a glyph item.
-  const GlyphItem({required this.codepoint, required this.x, required this.y});
+  const GlyphItem({
+    required this.codepoint,
+    required this.x,
+    required this.y,
+    this.scale = 1,
+  });
 
   /// SMuFL code point.
   final int codepoint;
@@ -96,6 +111,74 @@ class GlyphItem extends DisplayItem {
 
   /// Baseline origin y.
   final double y;
+
+  /// Size relative to the normal music font size.
+  final double scale;
+}
+
+/// One segment of a [PathItem].
+sealed class PathOp {
+  const PathOp();
+
+  /// Parses one segment by its `op`.
+  factory PathOp.fromJson(Map<String, dynamic> json) {
+    double d(String key) => (json[key] as num).toDouble();
+    return switch (json['op']) {
+      'moveTo' => MoveTo(d('x'), d('y')),
+      'lineTo' => LineTo(d('x'), d('y')),
+      'cubicTo' => CubicTo(d('x1'), d('y1'), d('x2'), d('y2'), d('x'), d('y')),
+      'close' => const ClosePath(),
+      final op => throw FormatException('Unknown path op $op'),
+    };
+  }
+}
+
+/// Starts a subpath.
+class MoveTo extends PathOp {
+  /// Creates a move.
+  const MoveTo(this.x, this.y);
+
+  /// Point.
+  final double x, y;
+}
+
+/// A straight segment.
+class LineTo extends PathOp {
+  /// Creates a line segment.
+  const LineTo(this.x, this.y);
+
+  /// End point.
+  final double x, y;
+}
+
+/// A cubic Bézier segment.
+class CubicTo extends PathOp {
+  /// Creates a curve segment.
+  const CubicTo(this.x1, this.y1, this.x2, this.y2, this.x, this.y);
+
+  /// Control points and end point.
+  final double x1, y1, x2, y2, x, y;
+}
+
+/// Closes the subpath.
+class ClosePath extends PathOp {
+  /// Creates a close.
+  const ClosePath();
+}
+
+/// Beams, slurs and ties: filled, or stroked at [thickness].
+class PathItem extends DisplayItem {
+  /// Creates a path item.
+  const PathItem({required this.ops, required this.fill, this.thickness = 0});
+
+  /// The segments.
+  final List<PathOp> ops;
+
+  /// Fill (true) or stroke (false).
+  final bool fill;
+
+  /// Stroke width when not filled.
+  final double thickness;
 }
 
 /// A straight line.
@@ -150,6 +233,28 @@ enum TextItemStyle {
 
   /// An instrument name.
   instrumentName,
+
+  /// Tempo text and metronome marks (bold).
+  tempo,
+
+  /// A Rehearsal Mark (bold).
+  rehearsalMark,
+
+  /// Expression text that is not a dynamic.
+  expression,
+
+  /// Technique text.
+  technique,
+
+  /// Plain staff or system text.
+  plain,
+
+  /// A bar number.
+  barNumber;
+
+  /// Whether the style is set in bold.
+  bool get isBold =>
+      this == sectionName || this == tempo || this == rehearsalMark;
 }
 
 /// Plain text in the UI font.
