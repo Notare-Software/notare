@@ -10,8 +10,8 @@ portrait.
 > **Status: Phase 0 (foundations).** Nothing here is ready for real use yet.
 > The file format (schema version 1) is a draft until the end of Phase 1.
 
-The product spec, architecture, roadmap and decisions live in the
-[project wiki](https://github.com/Notare-Software/notare/wiki).
+The product spec, architecture, roadmap and decisions are in
+[`docs/`](docs/README.md).
 
 ## What's in this repository
 
@@ -32,6 +32,7 @@ The product spec, architecture, roadmap and decisions live in the
 | `schema/` | JSON Schema for each version of the `.notare` file format |
 | `fixtures/` | Test scores, the display list the core lays out for each, and reference images (`fixtures/goldens/`) |
 | `fonts/` | Bravura, the default SMuFL music font, and Inter for text (both SIL Open Font License) |
+| `docs/` | Product spec, architecture, roadmap and developer notes |
 
 One Rust core does all the music work. The desktop editor links it directly;
 the web and mobile viewers reach the same core through WebAssembly and
@@ -90,8 +91,8 @@ painter, render into `fixtures/goldens` and commit the new images.
 A `.notare` file is a ZIP holding `score.json`, a small `meta.json`, an
 optional `thumbnail.png` and an `assets/` folder. `.notare.json` is the same
 `score.json` uncompressed, which is what the fixtures use. The schema for each
-version is in [`schema/`](schema/); see the wiki for the rules on versioning and
-migrations.
+version is in [`schema/`](schema/); see [the spec](docs/spec.md#versioning)
+for the rules on versioning and migrations.
 
 ## Contributing
 

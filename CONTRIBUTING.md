@@ -6,11 +6,10 @@ the sign-off every commit needs.
 ## Before you start
 
 - For anything bigger than a small fix, open an issue first so we can agree on
-  the approach. The product spec and decisions in the
-  [wiki](https://github.com/Notare-Software/notare/wiki) describe where the
-  project is going.
+  the approach. The product spec and decisions in
+  [`docs/`](docs/README.md) describe where the project is going.
 - Notare uses Sibelius vocabulary wherever Sibelius has a term (Bar, not
-  Measure). New code, UI text and docs should use the glossary in the wiki.
+  Measure). New code, UI text and docs should use the [glossary](docs/spec.md#glossary).
 
 ## Developer Certificate of Origin (DCO)
 
