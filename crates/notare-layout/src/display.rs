@@ -87,3 +87,15 @@ pub enum TextStyle {
     Lyric,
     InstrumentName,
 }
+
+impl DisplayList {
+    /// Parses a display list from JSON.
+    pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(json)
+    }
+
+    /// Writes the display list as compact JSON.
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).expect("a display list always serializes")
+    }
+}

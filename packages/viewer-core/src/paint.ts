@@ -1,4 +1,5 @@
 import { DISPLAY_LIST_VERSION, type DisplayList } from './display-list.js';
+import { MUSIC_FONT, TEXT_FONT } from './fonts.js';
 
 /** The parts of `CanvasRenderingContext2D` the painter uses. */
 export type PaintContext = Pick<
@@ -17,6 +18,7 @@ export type PaintContext = Pick<
   | 'lineCap'
   | 'textAlign'
   | 'textBaseline'
+  | 'fontKerning'
 >;
 
 export interface PaintOptions {
@@ -26,7 +28,7 @@ export interface PaintOptions {
   color?: string;
   /** CSS font family of the SMuFL music font. Defaults to Bravura. */
   musicFont?: string;
-  /** CSS font family for section names, Chord Symbols and lyrics. */
+  /** CSS font family for section names, Chord Symbols and lyrics. Defaults to Inter. */
   textFont?: string;
 }
 
@@ -37,14 +39,16 @@ export function paintDisplayList(ctx: PaintContext, list: DisplayList, options: 
   }
   const s = options.staffSpace;
   const color = options.color ?? '#000';
-  const musicFont = `${4 * s}px ${options.musicFont ?? 'Bravura'}`;
-  const textFont = options.textFont ?? 'system-ui, sans-serif';
+  const musicFont = `${4 * s}px ${options.musicFont ?? MUSIC_FONT}`;
+  const textFont = options.textFont ?? TEXT_FONT;
 
   ctx.save();
   ctx.fillStyle = color;
   ctx.strokeStyle = color;
   ctx.lineCap = 'butt';
   ctx.textBaseline = 'alphabetic';
+  // Every renderer sets text glyph by glyph without kerning, so they all match.
+  ctx.fontKerning = 'none';
   for (const item of list.items) {
     switch (item.kind) {
       case 'line':

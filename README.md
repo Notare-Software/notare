@@ -24,13 +24,14 @@ The product spec, architecture, roadmap and decisions live in the
 | `crates/notare-playback` | MIDI sequencer and synth (Phase 3) |
 | `crates/notare-wasm` | WebAssembly bindings for the web viewer |
 | `crates/notare-ffi` | Dart bindings (flutter_rust_bridge) for the Flutter viewer |
+| `crates/notare-vello` | Paints the display list with Vello, for the desktop editor and golden images |
 | `apps/desktop` | The desktop editor: native Rust, Iced UI, Vello notation canvas |
 | `packages/viewer-core` | `@notare/viewer-core`: framework-free web viewer and `<notare-viewer>` Web Component |
 | `packages/viewer-angular` | `@notare/viewer-angular`: Angular component around the web viewer |
 | `packages/viewer-flutter` | `notare_viewer`: Flutter viewer for Android, iOS and web |
 | `schema/` | JSON Schema for each version of the `.notare` file format |
-| `fixtures/` | Test scores, and the display list the core lays out for each |
-| `fonts/bravura` | Bravura, the default SMuFL music font (SIL Open Font License) |
+| `fixtures/` | Test scores, the display list the core lays out for each, and reference images (`fixtures/goldens/`) |
+| `fonts/` | Bravura, the default SMuFL music font, and Inter for text (both SIL Open Font License) |
 
 One Rust core does all the music work. The desktop editor links it directly;
 the web and mobile viewers reach the same core through WebAssembly and
@@ -47,21 +48,42 @@ You need [Rust](https://rustup.rs) (the version is pinned in
 ```sh
 # Rust core (the desktop app is left out of the default build)
 cargo test
-cargo build -p notare-wasm --target wasm32-unknown-unknown
 
 # Desktop editor; pass a .notare.json file to open it
 cargo run -p notare-desktop -- fixtures/morning-song.notare.json
 
-# Web packages
+# Web packages. build:wasm needs wasm-bindgen-cli at the version in Cargo.lock:
+#   cargo install wasm-bindgen-cli --version <version> --locked
 pnpm install
+pnpm build:wasm
 pnpm build
 pnpm test
 pnpm validate:fixtures
 
-# Flutter package (a Dart pub workspace rooted at the repository)
+# Flutter package (a Dart pub workspace rooted at the repository). The tests
+# load the core from target/debug, so build it first.
+cargo build -p notare-ffi
 flutter pub get
 cd packages/viewer-flutter && flutter analyze && flutter test
 ```
+
+### Golden images
+
+Every renderer draws each fixture at 10 pixels per staff space and the result
+is compared with the reference images in `fixtures/goldens/`, which Vello
+renders. Small anti-aliasing differences are allowed; a missing, extra or
+moved symbol fails.
+
+```sh
+cargo run -p notare-vello --example render-goldens -- target/goldens/vello
+pnpm goldens:web            # Chromium, after pnpm build
+# flutter test writes packages/viewer-flutter/build/goldens/flutter
+pnpm goldens:compare target/goldens/vello target/goldens/web packages/viewer-flutter/build/goldens/flutter
+```
+
+Vello needs a GPU, or a software Vulkan driver such as Mesa's lavapipe
+(`mesa-vulkan-drivers` on Ubuntu). After an intended change to the layout or a
+painter, render into `fixtures/goldens` and commit the new images.
 
 ## The file format
 

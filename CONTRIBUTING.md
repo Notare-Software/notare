@@ -45,13 +45,16 @@ A CI check fails on pull requests that contain commits without a sign-off.
    | You changed | Run |
    | --- | --- |
    | `crates/`, `apps/desktop/` | `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
-   | `packages/viewer-core`, `packages/viewer-angular` | `pnpm build`, `pnpm test` |
-   | `packages/viewer-flutter` | `dart format .`, `flutter analyze`, `flutter test` |
+   | `packages/viewer-core`, `packages/viewer-angular` | `pnpm build:wasm`, `pnpm build`, `pnpm test` |
+   | `packages/viewer-flutter` | `cargo build -p notare-ffi`, then `dart format .`, `flutter analyze`, `flutter test` |
+   | `crates/notare-ffi/src/api` | `flutter_rust_bridge_codegen generate` in `packages/viewer-flutter`, and commit the generated files |
    | `schema/`, `fixtures/` | `pnpm validate:fixtures`, `cargo test -p notare-model` |
 
 3. If you changed the layout on purpose, refresh the display list snapshots
-   with `UPDATE_SNAPSHOTS=1 cargo test -p notare-layout` and commit them. The
-   web and Flutter tests read those snapshots.
+   with `UPDATE_SNAPSHOTS=1 cargo test -p notare-layout` and the reference
+   images with `cargo run -p notare-vello --example render-goldens -- fixtures/goldens`,
+   and commit both. The web and Flutter tests check against them (see the
+   README for the golden image checks).
 4. Open a pull request. CI runs only the jobs for the parts you touched.
 
 ## The file format

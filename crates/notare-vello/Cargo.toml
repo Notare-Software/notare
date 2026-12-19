@@ -1,0 +1,24 @@
+[package]
+name = "notare-vello"
+description = "Paints a Notare display list with Vello, for the desktop editor and golden images"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+notare-layout.workspace = true
+vello = "0.7"
+pollster = "0.4"
+png = "0.18"
+thiserror.workspace = true
+skrifa = "0.40"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+notare-model.workspace = true

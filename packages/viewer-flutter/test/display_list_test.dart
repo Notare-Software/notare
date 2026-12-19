@@ -61,7 +61,7 @@ void main() {
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
-        child: NotareViewer(displayList: list, staffSpace: 10),
+        child: NotareViewer.displayList(displayList: list, staffSpace: 10),
       ),
     );
     final paint = tester.widget<CustomPaint>(find.byType(CustomPaint).last);

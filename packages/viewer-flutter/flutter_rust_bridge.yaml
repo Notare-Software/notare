@@ -1,0 +1,6 @@
+# flutter_rust_bridge codegen settings. Regenerate after changing
+# crates/notare-ffi/src/api with:
+#   flutter_rust_bridge_codegen generate   (run in packages/viewer-flutter)
+rust_input: crate::api
+rust_root: ../../crates/notare-ffi/
+dart_output: lib/src/rust

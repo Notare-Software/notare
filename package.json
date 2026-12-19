@@ -8,14 +8,20 @@
     "node": ">=22"
   },
   "scripts": {
+    "build:wasm": "pnpm --filter @notare/viewer-core build:wasm",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "validate:fixtures": "node scripts/validate-fixtures.mjs"
+    "validate:fixtures": "node scripts/validate-fixtures.mjs",
+    "goldens:web": "node scripts/render-goldens-web.mjs",
+    "goldens:compare": "node scripts/compare-goldens.mjs"
   },
   "devDependencies": {
     "ajv": "^8.20.0",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "pixelmatch": "^7.1.0",
+    "playwright": "1.63.0",
+    "pngjs": "^7.0.0"
   }
 }

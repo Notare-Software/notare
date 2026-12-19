@@ -15,6 +15,13 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [dependencies]
 notare-model.workspace = true
 notare-layout.workspace = true
+flutter_rust_bridge = "=2.13.0"
 
-[lints]
-workspace = true
+# The generated bridge code needs `unsafe`, so this crate cannot use the
+# workspace's `unsafe_code = "forbid"`.
+[lints.rust]
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(frb_expand)"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
