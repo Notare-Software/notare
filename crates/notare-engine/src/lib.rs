@@ -1,12 +1,14 @@
 //! Notare editing engine.
 //!
-//! Will hold editing commands with undo and redo, transposition and respelling,
-//! bar computation and the tempo map. Phase 0 provides performance order and
-//! transposition by interval, which the viewers need first.
+//! Performance order, bar computation, the tempo map, and transposition with
+//! respelling. Editing commands with undo and redo arrive with the editor in
+//! Phase 2.
 
+pub mod bars;
+pub mod tempo;
 pub mod transpose;
 
-use notare_model::{ArrangementEntry, Score, Section};
+use notare_model::{ArrangementEntry, Meta, Score, Section};
 
 /// One arrangement entry resolved to the section it plays.
 #[derive(Debug, Clone, Copy)]
@@ -53,6 +55,19 @@ pub fn shelf(score: &Score) -> Vec<&str> {
         .collect()
 }
 
+/// The quick-read metadata for a `.notare` archive, with the bar count and
+/// the length at the written tempo.
+pub fn meta(score: &Score) -> Meta {
+    let order = performance_order(score);
+    let bars = bars::performed_bars(&order);
+    let distinct = bars.iter().filter(|b| !b.merged).count();
+    let mut meta = Meta::from_score(score);
+    meta.bars = Some(distinct as u32);
+    let ms = tempo::TempoMap::new(&order).total_ms();
+    meta.duration_seconds = Some((ms / 10.0).round() / 100.0);
+    meta
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,5 +82,17 @@ mod tests {
         let linked: Vec<_> = order.iter().map(|p| p.is_linked_repeat).collect();
         assert_eq!(linked, [false, false, true, false]);
         assert_eq!(shelf(&score), ["sec-sketch"]);
+    }
+
+    #[test]
+    fn meta_counts_bars_and_time() {
+        let text = include_str!("../../../fixtures/morning-song.notare.json");
+        let score = notare_model::load_str(text).unwrap().score;
+        let meta = meta(&score);
+        assert_eq!(meta.title.as_deref(), Some("Morning Song"));
+        assert_eq!(meta.instruments, ["Voice", "Trumpet in B-flat"]);
+        // Verse: pick-up + 2 bars; chorus: 2 bars; twice, then the final chorus.
+        assert_eq!(meta.bars, Some(3 + 2 + 3 + 2));
+        assert!(meta.duration_seconds.unwrap() > 0.0);
     }
 }
