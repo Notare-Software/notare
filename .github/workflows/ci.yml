@@ -64,6 +64,7 @@ jobs:
               - 'scripts/build-wasm.mjs'
               - 'scripts/copy-assets.mjs'
               - 'scripts/render-goldens-web.mjs'
+              - 'scripts/test-viewer-web.mjs'
               - 'packages/viewer-core/**'
               - 'packages/viewer-angular/**'
               - 'package.json'
@@ -159,6 +160,8 @@ jobs:
         run: pnpm goldens:web
       - name: Compare with the reference images
         run: pnpm goldens:compare target/goldens/web
+      - name: Drive <notare-viewer> in Chromium
+        run: pnpm test:browser
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

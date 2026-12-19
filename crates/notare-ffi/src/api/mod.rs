@@ -32,6 +32,19 @@ pub fn layout_panorama(score_json: String, options_json: String) -> Result<Strin
     notare_layout::layout_panorama_json(&score_json, &options_json)
 }
 
+/// Lays out a `.notare` package or `score.json` text given as bytes, like [`layout`].
+#[flutter_rust_bridge::frb(sync)]
+pub fn layout_bytes(bytes: Vec<u8>, options_json: String) -> Result<String, String> {
+    notare_layout::layout_bytes_json(&bytes, &options_json)
+}
+
+/// The title block, key (after `transpose` half steps), views and instruments
+/// of a `.notare` package or `score.json` text, as JSON.
+#[flutter_rust_bridge::frb(sync)]
+pub fn score_info(bytes: Vec<u8>, transpose: i32) -> Result<String, String> {
+    notare_layout::score_info_json(&bytes, transpose)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

@@ -177,6 +177,18 @@
           "type": "slur",
           "from": "e3",
           "to": "e4"
+        },
+        {
+          "id": "l2",
+          "type": "trill",
+          "from": "e2",
+          "to": "e2"
+        },
+        {
+          "id": "l3",
+          "type": "glissando",
+          "from": "e5",
+          "to": "e6"
         }
       ]
     },

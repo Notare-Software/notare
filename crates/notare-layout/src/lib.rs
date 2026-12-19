@@ -294,6 +294,92 @@ pub fn layout_json(score_json: &str, options_json: &str) -> Result<String, Strin
     Ok(serde_json::to_string(&layout(&score, &options)).expect("a layout always serializes"))
 }
 
+/// [`layout`] over the bytes of a `.notare` package or `score.json` text.
+pub fn layout_bytes_json(bytes: &[u8], options_json: &str) -> Result<String, String> {
+    let score = notare_model::load_bytes(bytes)
+        .map_err(|e| e.to_string())?
+        .score;
+    let options: Options =
+        serde_json::from_str(options_json).map_err(|e| format!("invalid options: {e}"))?;
+    Ok(serde_json::to_string(&layout(&score, &options)).expect("a layout always serializes"))
+}
+
+/// What a viewer shows around the music: the title block, the key, and the
+/// views and instruments a reader can pick.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScoreInfo {
+    /// Title, composer, bars, length and so on.
+    pub meta: notare_model::Meta,
+    /// The concert key of the first arrangement entry after `transpose`, as a
+    /// major key's tonic such as `"Bb"`.
+    pub key: String,
+    /// The views, in score order.
+    pub views: Vec<NamedItem>,
+    /// The instruments, in score order.
+    pub instruments: Vec<NamedItem>,
+}
+
+/// An id and its display name.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct NamedItem {
+    /// Stable id.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+}
+
+/// The tonic of the major key with `fifths` sharps (+) or flats (-).
+pub fn key_name(fifths: i8) -> &'static str {
+    const NAMES: [&str; 15] = [
+        "Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#",
+    ];
+    NAMES[(fifths.clamp(-7, 7) + 7) as usize]
+}
+
+/// The [`ScoreInfo`] of a score moved by `transpose` half steps.
+pub fn score_info(score: &Score, transpose: i32) -> ScoreInfo {
+    let order = notare_engine::performance_order(score);
+    let fifths = order.first().map_or(0, |e| e.section.key.fifths);
+    let fifths = if transpose == 0 {
+        fifths
+    } else {
+        let interval = notare_engine::transpose::respell_for_key(
+            fifths,
+            notare_engine::transpose::interval_from_semitones(transpose),
+        );
+        notare_engine::transpose::transposed_key(fifths, interval)
+    };
+    ScoreInfo {
+        meta: notare_engine::meta(score),
+        key: key_name(fifths).to_owned(),
+        views: score
+            .views
+            .iter()
+            .map(|v| NamedItem {
+                id: v.id.clone(),
+                name: v.name.clone(),
+            })
+            .collect(),
+        instruments: score
+            .instruments
+            .iter()
+            .map(|i| NamedItem {
+                id: i.id.clone(),
+                name: i.name.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// [`score_info`] over the bytes of a `.notare` package or `score.json` text.
+pub fn score_info_json(bytes: &[u8], transpose: i32) -> Result<String, String> {
+    let score = notare_model::load_bytes(bytes)
+        .map_err(|e| e.to_string())?
+        .score;
+    Ok(serde_json::to_string(&score_info(&score, transpose)).expect("info always serializes"))
+}
+
 /// [`layout_panorama`] over JSON, returning only the display list.
 pub fn layout_panorama_json(score_json: &str, options_json: &str) -> Result<String, String> {
     let score = notare_model::load_str(score_json)
@@ -875,6 +961,68 @@ impl Engraver<'_, '_> {
             top = out.top.unwrap_or(top).min(top) - 0.4;
         }
 
+        // Trills, rit. and accel. above the staff; glissandos between notes.
+        let above_y = top - 1.2;
+        let mut any_above = false;
+        for &entry in &entries {
+            let section = self.order[entry].section;
+            for l in &section.lines {
+                let kind = l.line_type.as_str();
+                if !matches!(kind, "trill" | "rit" | "accel" | "glissando") {
+                    continue;
+                }
+                let Some((a, b, x1, x2)) = self.span(geoms, entry, l, line, li) else {
+                    continue;
+                };
+                let starts = a.line == li;
+                let ends = b.line == li;
+                match kind {
+                    "trill" => {
+                        let mut x = x1;
+                        if starts {
+                            out.glyph(metrics::ORNAMENT_TRILL, x, above_y);
+                            x += metrics::ORNAMENT_TRILL.advance + 0.2;
+                        }
+                        let w = metrics::WIGGLE_TRILL.advance;
+                        let end = if ends { x2 + 1.0 } else { x2 };
+                        while x + w <= end {
+                            out.glyph(metrics::WIGGLE_TRILL, x, above_y - 0.3);
+                            x += w;
+                        }
+                        any_above = true;
+                    }
+                    "rit" | "accel" => {
+                        let mut x = x1;
+                        if starts {
+                            let label = if kind == "rit" { "rit." } else { "accel." };
+                            out.text(label, x, above_y, 1.4, Align::Start, TextStyle::Technique);
+                            x += text::text_width(label, 1.4, false) + 0.4;
+                        }
+                        if x2 > x + 0.5 {
+                            out.dashed(x, above_y - 0.4, x2, above_y - 0.4, 0.5, 0.4);
+                        }
+                        any_above = true;
+                    }
+                    _ => {
+                        let ya = (a.top + a.bottom) / 2.0;
+                        let yb = (b.top + b.bottom) / 2.0;
+                        let (sx, sy) = if starts {
+                            (a.x + a.head_w + 0.3, ya)
+                        } else {
+                            (line.left + line.header, yb)
+                        };
+                        let (ex, ey) = if ends { (b.x - 0.3, yb) } else { (x2, ya) };
+                        if ex > sx {
+                            out.line(sx, sy, ex, ey, 0.16);
+                        }
+                    }
+                }
+            }
+        }
+        if any_above {
+            top = out.top.unwrap_or(top).min(top) - 0.4;
+        }
+
         // Technique and plain text above, Expression text below.
         let mut expr_y = music_bottom + 2.6;
         let mut above_items: Vec<(f32, String, TextStyle)> = Vec::new();
@@ -1084,6 +1232,58 @@ impl Engraver<'_, '_> {
                 }
             }
         }
+
+        // Pedal lines below everything else.
+        let pedal_y = out.bottom.unwrap_or(music_bottom).max(music_bottom) + 2.6;
+        for &entry in &entries {
+            let section = self.order[entry].section;
+            for l in section.lines.iter().filter(|l| l.line_type == "pedal") {
+                let Some((a, b, x1, x2)) = self.span(geoms, entry, l, line, li) else {
+                    continue;
+                };
+                let mut x = x1;
+                if a.line == li {
+                    out.glyph(metrics::PEDAL_PED, x, pedal_y);
+                    x += metrics::PEDAL_PED.advance + 0.3;
+                }
+                let end = if b.line == li { x2 + 0.5 } else { x2 };
+                if end > x {
+                    out.line(x, pedal_y, end, pedal_y, 0.16);
+                }
+                if b.line == li {
+                    out.line(end, pedal_y, end, pedal_y - 1.0, 0.16);
+                }
+            }
+        }
+    }
+
+    /// Where a line runs on line `li`: its first and last events, and the x
+    /// range it covers there. `None` when it is not on this line or its
+    /// events are not on this staff.
+    fn span(
+        &self,
+        geoms: &GeomMap,
+        entry: usize,
+        l: &notare_model::Line,
+        line: &LinePlan,
+        li: usize,
+    ) -> Option<(EvGeom, EvGeom, f32, f32)> {
+        let a = *geoms.get(&(entry, l.from.clone()))?;
+        let b = *geoms.get(&(entry, l.to.clone()))?;
+        if a.line > li || b.line < li {
+            return None;
+        }
+        let x1 = if a.line == li {
+            a.x
+        } else {
+            line.left + line.header
+        };
+        let x2 = if b.line == li {
+            b.x + b.head_w
+        } else {
+            line.right - 0.5
+        };
+        Some((a, b, x1, x2))
     }
 
     /// Section names, Rehearsal Marks, tempo marks, system text and bar numbers above the top staff.
@@ -1334,6 +1534,34 @@ fn texts(list: &DisplayList) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn info_names_the_transposed_key() {
+        let json = include_str!("../../../fixtures/harbor-lights.notare.json");
+        let score = notare_model::load_str(json).unwrap().score;
+        let info = super::score_info(&score, 0);
+        assert_eq!(info.key, "G");
+        assert_eq!(super::score_info(&score, -2).key, "F");
+        assert_eq!(super::score_info(&score, 1).key, "Ab");
+        assert_eq!(info.views.len(), 2);
+        assert_eq!(info.instruments[0].name, "Voice");
+        assert!(
+            super::score_info_json(json.as_bytes(), 0)
+                .unwrap()
+                .contains("\"key\":\"G\"")
+        );
+        // A .notare package lays out like its score.json.
+        let bytes = notare_model::write_package(
+            &score,
+            &notare_engine::meta(&score),
+            None,
+            &Default::default(),
+        );
+        assert_eq!(
+            super::layout_bytes_json(&bytes, "{}").unwrap(),
+            super::layout_json(json, "{}").unwrap()
+        );
+    }
+
     use super::*;
 
     fn load(text: &str) -> Score {

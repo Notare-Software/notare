@@ -1,4 +1,12 @@
-import init, { layout, layoutPanorama, schemaVersion, version, type InitInput } from './wasm/notare_wasm.js';
+import init, {
+  layout,
+  layoutBytes,
+  layoutPanorama,
+  schemaVersion,
+  scoreInfo as wasmScoreInfo,
+  version,
+  type InitInput,
+} from './wasm/notare_wasm.js';
 import type { DisplayList, Layout } from './display-list.js';
 
 /** Layout options, matching the renderer inputs in the product spec. */
@@ -33,11 +41,52 @@ export function initCore(source?: InitInput | Promise<InitInput>): Promise<void>
   return ready;
 }
 
+/**
+ * A score: `score.json` text, a parsed score object, or the bytes of a
+ * `.notare` package (or of `score.json`).
+ */
+export type ScoreSource = string | object | Uint8Array | ArrayBuffer;
+
+function bytesOf(score: ScoreSource): Uint8Array | null {
+  if (score instanceof Uint8Array) return score;
+  if (score instanceof ArrayBuffer) return new Uint8Array(score);
+  return null;
+}
+
 /** Lays a score out with the shared core: Panorama or Wrapped, plus the timeline. */
-export async function layoutScore(score: string | object, options: LayoutOptions = {}): Promise<Layout> {
+export async function layoutScore(score: ScoreSource, options: LayoutOptions = {}): Promise<Layout> {
   await initCore();
-  const json = typeof score === 'string' ? score : JSON.stringify(score);
-  return JSON.parse(layout(json, JSON.stringify(options))) as Layout;
+  const bytes = bytesOf(score);
+  const json = bytes
+    ? layoutBytes(bytes, JSON.stringify(options))
+    : layout(typeof score === 'string' ? score : JSON.stringify(score), JSON.stringify(options));
+  return JSON.parse(json) as Layout;
+}
+
+/** What a viewer shows around the music. */
+export interface ScoreInfo {
+  meta: {
+    title?: string;
+    subtitle?: string;
+    composer?: string;
+    arranger?: string;
+    ccli?: string;
+    bars?: number;
+    durationSeconds?: number;
+    [key: string]: unknown;
+  };
+  /** The concert key after `transpose`, as a major key's tonic such as `"Bb"`. */
+  key: string;
+  views: { id: string; name: string }[];
+  instruments: { id: string; name: string }[];
+}
+
+/** The title block, key (after `transpose` half steps), views and instruments of a score. */
+export async function scoreInfo(score: ScoreSource, transpose = 0): Promise<ScoreInfo> {
+  await initCore();
+  const bytes =
+    bytesOf(score) ?? new TextEncoder().encode(typeof score === 'string' ? score : JSON.stringify(score));
+  return JSON.parse(wasmScoreInfo(bytes, transpose)) as ScoreInfo;
 }
 
 /** Lays a score out as one Panorama line and returns only the display list. */

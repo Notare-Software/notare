@@ -33,6 +33,7 @@ G = {
  'QUINDICESIMA_ALTA':('quindicesimaAlta',0xE515),'QUINDICESIMA_BASSA':('quindicesimaBassa',0xE516),
  'BRACE':('brace',0xE000),'BRACKET_TOP':('bracketTop',0xE003),'BRACKET_BOTTOM':('bracketBottom',0xE004),
  'MET_NOTE_WHOLE':('metNoteWhole',0xE1D2),'MET_NOTE_HALF_UP':('metNoteHalfUp',0xE1D3),'MET_NOTE_QUARTER_UP':('metNoteQuarterUp',0xE1D5),
+ 'ORNAMENT_TRILL':('ornamentTrill',0xE566),'WIGGLE_TRILL':('wiggleTrill',0xE59D),'PEDAL_PED':('keyboardPedalPed',0xE650),
  'MET_NOTE_8TH_UP':('metNote8thUp',0xE1D7),'MET_AUGMENTATION_DOT':('metAugmentationDot',0xECB7),
 }
 m = json.load(open(f'{root}/fonts/bravura/bravura_metadata.json'))

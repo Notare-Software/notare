@@ -1,6 +1,6 @@
 //! The tempo map: when each moment of the song plays, at the written tempo.
 
-use notare_model::{Fraction, Tempo};
+use notare_model::{Fraction, Section, Tempo};
 
 use crate::PerformedEntry;
 use crate::bars::section_length;
@@ -20,6 +20,71 @@ pub fn ms_per_whole(tempo: &Tempo) -> f64 {
 
 fn default_ms_per_whole() -> f64 {
     60_000.0 / (DEFAULT_BPM * 0.25)
+}
+
+/// Tempo reached at the end of a `rit` line, as a share of the tempo where it starts.
+pub const RIT_FACTOR: f64 = 0.75;
+/// Tempo reached at the end of an `accel` line.
+pub const ACCEL_FACTOR: f64 = 1.25;
+/// Steps a `rit` or `accel` line's gradual change is cut into.
+const RAMP_STEPS: i64 = 16;
+
+/// The `rit` and `accel` lines of a section: start, end and tempo factor,
+/// sorted by start. A line runs from the start of its first event to the end
+/// of its last.
+fn ramps(section: &Section) -> Vec<(Fraction, Fraction, f64)> {
+    let event = |id: &str| {
+        section
+            .staves
+            .values()
+            .flat_map(|content| content.voices.iter().flatten())
+            .find(|e| e.id == id)
+    };
+    let mut ramps: Vec<_> = section
+        .lines
+        .iter()
+        .filter_map(|line| {
+            let factor = match line.line_type.as_str() {
+                "rit" => RIT_FACTOR,
+                "accel" => ACCEL_FACTOR,
+                _ => return None,
+            };
+            let from = event(&line.from)?.at;
+            let to = event(&line.to)?;
+            let end = to.at + to.dur;
+            (end > from).then_some((from, end, factor))
+        })
+        .collect();
+    ramps.sort_by_key(|r| r.0);
+    ramps
+}
+
+/// Replaces the tempo over each ramp with [`RAMP_STEPS`] steps that move
+/// evenly from the tempo at its start to that tempo times its factor, which
+/// then holds until the next tempo change. Tempo changes inside a ramp are
+/// dropped.
+fn apply_ramps(changes: &mut Vec<(Fraction, f64)>, ramps: &[(Fraction, Fraction, f64)]) {
+    for &(start, end, factor) in ramps {
+        let rate_at = |changes: &[(Fraction, f64)], at: Fraction| {
+            changes
+                .iter()
+                .rfind(|c| c.0 <= at)
+                .map_or(default_ms_per_whole(), |c| c.1)
+        };
+        let base = rate_at(changes, start);
+        let after = changes.iter().any(|c| c.0 == end);
+        changes.retain(|c| c.0 < start || c.0 >= end);
+        let span = end - start;
+        for k in 0..RAMP_STEPS {
+            let at = start + Fraction::new(span.num() * k, span.den() * RAMP_STEPS);
+            let tempo = 1.0 + (factor - 1.0) * (k as f64 + 0.5) / RAMP_STEPS as f64;
+            changes.push((at, base / tempo));
+        }
+        if !after {
+            changes.push((end, base / factor));
+        }
+        changes.sort_by_key(|c| c.0);
+    }
 }
 
 /// A point where the tempo is set.
@@ -47,7 +112,7 @@ pub struct EntrySpan {
 }
 
 /// When every moment of the song plays at the written tempo, including tempo
-/// changes. A section without a tempo carries on at the tempo before it.
+/// changes and `rit` and `accel` lines. A section without a tempo carries on at the tempo before it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TempoMap {
     /// Tempo points in performance order. The first is at the start of the song.
@@ -82,6 +147,8 @@ impl TempoMap {
             if changes.first().is_none_or(|c| !c.0.is_zero()) {
                 changes.insert(0, (Fraction::ZERO, current));
             }
+            apply_ramps(&mut changes, &ramps(section));
+            changes.retain(|c| c.0 < length);
             let start_ms = ms;
             for (i, &(at, rate)) in changes.iter().enumerate() {
                 let next = changes.get(i + 1).map_or(length, |c| c.0);
@@ -170,5 +237,45 @@ mod tests {
         assert!((pos - 1.5).abs() < 1e-9);
         // The next verse sets its own tempo again.
         assert!((map.entries[2].end_ms - map.entries[2].start_ms - 9.0 * quarter).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rit_slows_gradually_and_holds() {
+        let mut score =
+            notare_model::load_str(include_str!("../../../fixtures/c-major-scale.notare.json"))
+                .unwrap()
+                .score;
+        let section = score.sections.values_mut().next().unwrap();
+        section.lines.clear();
+        let events: Vec<_> = section
+            .staves
+            .values()
+            .flat_map(|c| c.voices.iter().flatten())
+            .filter(|e| e.grace.is_none())
+            .map(|e| (e.id.clone(), e.at, e.dur))
+            .collect();
+        let plain = TempoMap::new(&performance_order(&score));
+        let section = score.sections.values_mut().next().unwrap();
+        let (first, last) = (&events[events.len() - 4], &events[events.len() - 1]);
+        section.lines.push(notare_model::Line {
+            id: "rit".into(),
+            line_type: "rit".into(),
+            from: first.0.clone(),
+            to: last.0.clone(),
+            niente: false,
+            placement: None,
+            offset: None,
+            extra: Default::default(),
+        });
+        let map = TempoMap::new(&performance_order(&score));
+        // Unchanged before the line, slower over it.
+        assert_eq!(map.ms_at(0, first.1), plain.ms_at(0, first.1));
+        let span = plain.total_ms() - plain.ms_at(0, first.1);
+        let slowed = map.total_ms() - map.ms_at(0, first.1);
+        assert!(slowed > span * 1.1 && slowed < span / RIT_FACTOR);
+        // Each step is slower than the one before.
+        let rates: Vec<_> = map.points.iter().map(|p| p.ms_per_whole).collect();
+        assert!(rates.windows(2).all(|w| w[1] >= w[0]));
+        assert!(map.points.len() > 10);
     }
 }
