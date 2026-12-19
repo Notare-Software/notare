@@ -2,15 +2,14 @@
 //
 //   node scripts/compare-goldens.mjs <folder of renders> [more folders...]
 //
-// Every renderer anti-aliases text and curves a little differently, so the
-// check ignores anti-aliasing pixels (pixelmatch's detection) and small colour
-// differences. It fails when more than MAX_MISMATCH of the reference's ink
-// pixels differ, or when differences cluster: more than MAX_PER_CELL in any
+// Every renderer anti-aliases and positions text a little differently (by
+// up to a pixel), so a pixel only counts as different when no pixel within
+// SHIFT of it in the other image has a similar grey value, checked both ways.
+// An image fails when more than MAX_MISMATCH of the reference's ink pixels
+// differ, or when differences cluster: more than MAX_PER_CELL in any
 // CELL x CELL square, which is what a missing, extra or moved symbol looks like.
-// Diff images go to target/goldens/diff/<folder>/<name>.png.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 
 /** Largest share of ink pixels allowed to differ. */
@@ -19,8 +18,10 @@ const MAX_MISMATCH = 0.02;
 const CELL = 16;
 /** Most differing pixels allowed in one square. */
 const MAX_PER_CELL = 32;
-/** pixelmatch colour threshold, 0 to 1. */
-const THRESHOLD = 0.3;
+/** How far, in pixels, a matching pixel may be. */
+const SHIFT = 1;
+/** Largest grey difference (0 to 255) that still counts as the same. */
+const TOLERANCE = 64;
 
 const root = new URL('..', import.meta.url).pathname;
 const goldens = join(root, 'fixtures/goldens');
@@ -31,6 +32,31 @@ if (folders.length === 0) {
 }
 
 const read = (path) => PNG.sync.read(readFileSync(path));
+
+/** Grey value of every pixel, composited on white. */
+function grey(png) {
+  const out = new Uint8Array(png.width * png.height);
+  for (let i = 0; i < out.length; i++) {
+    const [r, g, b, alpha] = png.data.subarray(i * 4, i * 4 + 4);
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    out[i] = Math.round(255 - (alpha / 255) * (255 - lum));
+  }
+  return out;
+}
+
+/** Whether some pixel of `other` within SHIFT of (x, y) is close to `value`. */
+function near(value, other, x, y, width, height) {
+  for (let dy = -SHIFT; dy <= SHIFT; dy++) {
+    const yy = y + dy;
+    if (yy < 0 || yy >= height) continue;
+    for (let dx = -SHIFT; dx <= SHIFT; dx++) {
+      const xx = x + dx;
+      if (xx < 0 || xx >= width) continue;
+      if (Math.abs(other[yy * width + xx] - value) <= TOLERANCE) return true;
+    }
+  }
+  return false;
+}
 let failed = false;
 for (const folder of folders.map((f) => resolve(f))) {
   const label = basename(folder);
@@ -52,21 +78,21 @@ for (const folder of folders.map((f) => resolve(f))) {
       continue;
     }
     const { width, height } = expected;
+    const a = grey(expected);
+    const b = grey(actual);
     const diff = new PNG({ width, height });
-    const mismatched = pixelmatch(expected.data, actual.data, diff.data, width, height, {
-      threshold: THRESHOLD,
-      includeAA: false,
-    });
+    let mismatched = 0;
     let ink = 0;
-    for (let i = 0; i < expected.data.length; i += 4) {
-      if (expected.data[i] < 200) ink++;
-    }
     const cells = new Map();
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        const i = (y * width + x) * 4;
-        // pixelmatch marks differing pixels in pure red.
-        if (diff.data[i] === 255 && diff.data[i + 1] === 0 && diff.data[i + 2] === 0) {
+        const i = y * width + x;
+        if (a[i] < 200) ink++;
+        const differs = !near(a[i], b, x, y, width, height) || !near(b[i], a, x, y, width, height);
+        const v = 255 - ((255 - a[i]) >> 3);
+        diff.data.set(differs ? [255, 0, 0, 255] : [v, v, v, 255], i * 4);
+        if (differs) {
+          mismatched++;
           const key = `${(x / CELL) | 0},${(y / CELL) | 0}`;
           cells.set(key, (cells.get(key) ?? 0) + 1);
         }
