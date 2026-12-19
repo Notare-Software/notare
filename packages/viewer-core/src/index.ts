@@ -1,5 +1,5 @@
-export { coreInfo, initCore, layoutPanoramaList, layoutScore } from './core.js';
-export type { LayoutOptions } from './core.js';
+export { coreInfo, initCore, layoutPanoramaList, layoutScore, scoreInfo } from './core.js';
+export type { LayoutOptions, ScoreInfo, ScoreSource } from './core.js';
 export { BOLD_STYLES, DISPLAY_LIST_VERSION } from './display-list.js';
 export type {
   DisplayItem,
@@ -19,3 +19,7 @@ export type {
 export { loadFonts, MUSIC_FONT, TEXT_FONT } from './fonts.js';
 export { paintDisplayList } from './paint.js';
 export type { PaintContext, PaintOptions } from './paint.js';
+export { autoScrollTarget, jumpTargetMs, Playback, positionAt } from './playback.js';
+export type { JumpTarget, PlaybackEvents, Position } from './playback.js';
+export { THEMES, resolveTheme } from './theme.js';
+export type { Theme, ThemeColors } from './theme.js';

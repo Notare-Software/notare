@@ -326,7 +326,21 @@
             ]
           ]
         }
-      }
+      },
+      "lines": [
+        {
+          "id": "l1",
+          "type": "rit",
+          "from": "e6",
+          "to": "e9"
+        },
+        {
+          "id": "l2",
+          "type": "pedal",
+          "from": "e101",
+          "to": "e103"
+        }
+      ]
     }
   },
   "arrangement": [

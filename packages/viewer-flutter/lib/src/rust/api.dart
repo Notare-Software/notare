@@ -29,3 +29,15 @@ String layoutPanorama({
   scoreJson: scoreJson,
   optionsJson: optionsJson,
 );
+
+/// Lays out a `.notare` package or `score.json` text given as bytes, like [`layout`].
+String layoutBytes({required List<int> bytes, required String optionsJson}) =>
+    RustLib.instance.api.crateApiLayoutBytes(
+      bytes: bytes,
+      optionsJson: optionsJson,
+    );
+
+/// The title block, key (after `transpose` half steps), views and instruments
+/// of a `.notare` package or `score.json` text, as JSON.
+String scoreInfo({required List<int> bytes, required int transpose}) =>
+    RustLib.instance.api.crateApiScoreInfo(bytes: bytes, transpose: transpose);

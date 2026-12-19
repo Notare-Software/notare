@@ -44,20 +44,82 @@ abstract final class NotareCore {
     ({double width, double height})? viewport,
     double? zoom,
     double? staffSpace,
-  }) {
-    final options = jsonEncode({
-      'target': ?target,
-      'instrumentPitch': instrumentPitch,
-      'transpose': transpose,
-      'layout': mode.name,
-      if (viewport != null)
-        'viewport': {'width': viewport.width, 'height': viewport.height},
-      'zoom': ?zoom,
-      'staffSpace': ?staffSpace,
-    });
+  }) => _layout(
+    (options) => api.layout(scoreJson: scoreJson, optionsJson: options),
+    _options(
+      target,
+      instrumentPitch,
+      transpose,
+      mode,
+      viewport,
+      zoom,
+      staffSpace,
+    ),
+  );
+
+  /// Lays out the bytes of a `.notare` package (or of `score.json`), like
+  /// [layout].
+  static NotareLayout layoutBytes(
+    List<int> bytes, {
+    String? target,
+    bool instrumentPitch = true,
+    int transpose = 0,
+    LayoutMode mode = LayoutMode.auto,
+    ({double width, double height})? viewport,
+    double? zoom,
+    double? staffSpace,
+  }) => _layout(
+    (options) => api.layoutBytes(bytes: bytes, optionsJson: options),
+    _options(
+      target,
+      instrumentPitch,
+      transpose,
+      mode,
+      viewport,
+      zoom,
+      staffSpace,
+    ),
+  );
+
+  /// The title block, key (after [transpose] half steps), views and
+  /// instruments of a score, given as `.notare` or `score.json` bytes.
+  /// Throws a [FormatException] when the score cannot be read.
+  static ScoreInfo scoreInfo(List<int> bytes, {int transpose = 0}) {
     final String json;
     try {
-      json = api.layout(scoreJson: scoreJson, optionsJson: options);
+      json = api.scoreInfo(bytes: bytes, transpose: transpose);
+    } on Object catch (error) {
+      throw FormatException('Could not read the score: $error');
+    }
+    return ScoreInfo.fromJson(jsonDecode(json) as Map<String, dynamic>);
+  }
+
+  static String _options(
+    String? target,
+    bool instrumentPitch,
+    int transpose,
+    LayoutMode mode,
+    ({double width, double height})? viewport,
+    double? zoom,
+    double? staffSpace,
+  ) => jsonEncode({
+    'target': ?target,
+    'instrumentPitch': instrumentPitch,
+    'transpose': transpose,
+    'layout': mode.name,
+    if (viewport != null)
+      'viewport': {'width': viewport.width, 'height': viewport.height},
+    'zoom': ?zoom,
+    'staffSpace': ?staffSpace,
+  });
+
+  static NotareLayout _layout(
+    String Function(String options) run,
+    String options,
+  ) {
+    final String json;
+    try {
+      json = run(options);
     } on Object catch (error) {
       throw FormatException('Could not lay out the score: $error');
     }
@@ -75,4 +137,41 @@ abstract final class NotareCore {
     instrumentPitch: instrumentPitch,
     mode: LayoutMode.panorama,
   ).displayList;
+}
+
+/// What a viewer shows around the music.
+class ScoreInfo {
+  /// Creates the info.
+  const ScoreInfo({
+    required this.meta,
+    required this.key,
+    required this.views,
+    required this.instruments,
+  });
+
+  /// Reads the core's JSON.
+  factory ScoreInfo.fromJson(Map<String, dynamic> json) {
+    List<({String id, String name})> named(String key) => [
+      for (final v in (json[key] as List).cast<Map<String, dynamic>>())
+        (id: v['id'] as String, name: v['name'] as String),
+    ];
+    return ScoreInfo(
+      meta: json['meta'] as Map<String, dynamic>,
+      key: json['key'] as String,
+      views: named('views'),
+      instruments: named('instruments'),
+    );
+  }
+
+  /// Title, composer, bars, length and so on, as in `meta.json`.
+  final Map<String, dynamic> meta;
+
+  /// The concert key after transposing, as a major key's tonic such as `Bb`.
+  final String key;
+
+  /// The views a reader can pick.
+  final List<({String id, String name})> views;
+
+  /// The instruments.
+  final List<({String id, String name})> instruments;
 }

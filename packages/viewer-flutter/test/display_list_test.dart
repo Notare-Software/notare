@@ -64,7 +64,15 @@ void main() {
         child: NotareViewer.displayList(displayList: list, staffSpace: 10),
       ),
     );
-    final paint = tester.widget<CustomPaint>(find.byType(CustomPaint).last);
-    expect(paint.size, Size(list.width * 10, list.height * 10));
+    final box = tester.widget<SizedBox>(
+      find.ancestor(
+        of: find.byType(CustomPaint).last,
+        matching: find.byType(SizedBox),
+      ),
+    );
+    expect(
+      Size(box.width!, box.height!),
+      Size(list.width * 10, list.height * 10),
+    );
   });
 }

@@ -1,0 +1,188 @@
+// Drives <notare-viewer> from @notare/viewer-core in headless Chromium:
+// orientation, transpose, views, theme, play, pause, jump, tempo scale and
+// auto-scroll. Build the package first (pnpm build:wasm && pnpm build).
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
+import { chromium } from 'playwright';
+
+const root = new URL('..', import.meta.url).pathname;
+const types = { '.js': 'text/javascript', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.json': 'application/json' };
+const page = `<!doctype html><meta charset="utf-8">
+<body style="margin:0"><notare-viewer id="v" style="height:100vh"></notare-viewer>
+<script type="module">
+  import '/packages/viewer-core/dist/element.js';
+  const v = document.getElementById('v');
+  window.events = [];
+  for (const type of ['sectionChange', 'ended', 'error']) v.addEventListener(type, (e) => events.push([type, e.detail?.id ?? null]));
+  window.load = async (name) => {
+    v.score = await (await fetch('/fixtures/' + name + '.notare.json')).text();
+  };
+  window.ready = true;
+</script>`;
+
+const server = createServer((req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (path === '/') return void res.writeHead(200, { 'content-type': 'text/html' }).end(page);
+  try {
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(readFileSync(join(root, path)));
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const browser = await chromium.launch();
+let failed = false;
+async function check(name, fn) {
+  try {
+    await fn();
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failed = true;
+    console.log(`FAIL ${name}\n${error.stack ?? error}`);
+  }
+}
+
+try {
+  const tab = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await tab.goto(`http://127.0.0.1:${server.address().port}/`);
+  await tab.waitForFunction(() => window.ready === true);
+  const state = () =>
+    tab.evaluate(() => {
+      const v = document.getElementById('v');
+      return {
+        mode: v.layout?.mode,
+        lines: v.layout?.timeline.lines.length,
+        height: v.layout?.displayList.height,
+        width: v.layout?.displayList.width,
+        position: v.position,
+        playing: v.playing,
+        scrollLeft: v.scrollLeft,
+        scrollTop: v.scrollTop,
+      };
+    });
+  const settle = () => tab.waitForTimeout(250);
+
+  await tab.evaluate(() => window.load('harbor-lights'));
+  await tab.waitForFunction(() => document.getElementById('v').layout !== null);
+
+  await check('portrait phone wraps', async () => {
+    const s = await state();
+    assert.equal(s.mode, 'wrapped');
+    assert.ok(s.lines > 1);
+  });
+
+  await check('rotating to landscape re-lays out as Panorama and keeps the time', async () => {
+    await tab.evaluate(() => document.getElementById('v').jumpTo({ rehearsalMark: 'B' }));
+    const before = (await state()).position;
+    await tab.setViewportSize({ width: 844, height: 390 });
+    await tab.waitForFunction(() => document.getElementById('v').layout?.mode === 'panorama');
+    const after = await state();
+    assert.equal(after.lines, 1);
+    assert.equal(after.position.bar, before.bar);
+    assert.equal(after.position.ms, before.ms);
+  });
+
+  await check('jumpTo glides to the target and emits sectionChange', async () => {
+    await tab.evaluate(() => { window.events = []; document.getElementById('v').jumpTo({ section: 'a-verse2' }); });
+    await tab.waitForTimeout(700);
+    const s = await state();
+    assert.deepEqual(await tab.evaluate(() => window.events), [['sectionChange', 'a-verse2']]);
+    const x = s.position.x * (await tab.evaluate(() => document.getElementById('v').staffSpace)) - s.scrollLeft;
+    assert.ok(Math.abs(x - 844 / 3) < 2, `target at ${x}px`);
+    assert.equal(await tab.evaluate(() => document.getElementById('v').jumpTo({ bar: 9999 })), false);
+  });
+
+  await check('play scrolls forward with the tempo and pause stops it', async () => {
+    await tab.evaluate(() => document.getElementById('v').jumpTo({ ms: 0 }));
+    await tab.waitForTimeout(600);
+    await tab.evaluate(() => document.getElementById('v').play());
+    await tab.waitForTimeout(4000);
+    const a = await state();
+    assert.ok(a.playing);
+    assert.ok(a.position.ms > 3500 && a.position.ms < 5500, `ms ${a.position.ms}`);
+    // The beat stays one third in.
+    const s = await tab.evaluate(() => document.getElementById('v').staffSpace);
+    const x = a.position.x * s - a.scrollLeft;
+    assert.ok(a.scrollLeft > 0, `scrollLeft ${a.scrollLeft}`);
+    assert.ok(Math.abs(x - 844 / 3) < 40, `beat at ${x}px`);
+    await tab.evaluate(() => document.getElementById('v').pause());
+    const b = await state();
+    await tab.waitForTimeout(400);
+    const c = await state();
+    assert.equal(c.playing, false);
+    assert.equal(c.position.ms, b.position.ms);
+  });
+
+  await check('setTempoScale speeds playback up to the end', async () => {
+    await tab.evaluate(() => {
+      const v = document.getElementById('v');
+      v.jumpTo({ ms: 0 });
+      window.events = [];
+      v.setTempoScale(40);
+      v.play();
+    });
+    await tab.waitForFunction(() => window.events.some((e) => e[0] === 'ended'), null, { timeout: 5000 });
+    const s = await state();
+    assert.equal(s.playing, false);
+    assert.deepEqual(
+      (await tab.evaluate(() => window.events)).filter((e) => e[0] === 'sectionChange').map((e) => e[1]),
+      ['a-verse1', 'a-bridge', 'a-verse2'],
+    );
+    await tab.evaluate(() => document.getElementById('v').setTempoScale(1));
+  });
+
+  await check('views and transpose re-lay out', async () => {
+    const full = await state();
+    await tab.evaluate(() => document.getElementById('v').setAttribute('target', 'v-horns'));
+    await tab.waitForFunction((h) => document.getElementById('v').layout.displayList.height < h, full.height);
+    await tab.evaluate(() => document.getElementById('v').setAttribute('transpose', '-2'));
+    await tab.waitForFunction(() =>
+      document.getElementById('v').layout.displayList.items.some((i) => i.kind === 'glyph' && i.codepoint === 0xe260),
+    );
+    await tab.evaluate(() => {
+      const v = document.getElementById('v');
+      v.removeAttribute('target');
+      v.removeAttribute('transpose');
+    });
+  });
+
+  await check('layout and zoom attributes', async () => {
+    const before = await tab.evaluate(() => document.getElementById('v').staffSpace);
+    await tab.evaluate(() => document.getElementById('v').setAttribute('zoom', '1.5'));
+    await tab.waitForFunction((b) => document.getElementById('v').staffSpace > b * 1.4, before);
+    await tab.evaluate(() => document.getElementById('v').setAttribute('layout', 'wrapped'));
+    await tab.waitForFunction(() => document.getElementById('v').layout.mode === 'wrapped');
+  });
+
+  await check('Wrapped auto-scroll moves the current line into the top third', async () => {
+    await tab.evaluate(() => document.getElementById('v').jumpTo({ section: 'a-verse2' }));
+    await tab.waitForTimeout(700);
+    const s = await state();
+    assert.equal(s.mode, 'wrapped');
+    assert.ok(s.position.line > 0);
+    const top = await tab.evaluate(() => {
+      const v = document.getElementById('v');
+      const line = v.layout.timeline.lines[v.position.line];
+      return Math.min(line.top * v.staffSpace - v.clientHeight / 6, v.scrollHeight - v.clientHeight);
+    });
+    assert.ok(Math.abs(s.scrollTop - top) < 2, `scrollTop ${s.scrollTop}, expected ${top}`);
+  });
+
+  await check('theme colours the page', async () => {
+    await tab.evaluate(() => document.getElementById('v').setAttribute('theme', 'dark'));
+    await settle();
+    const bg = await tab.evaluate(() => getComputedStyle(document.getElementById('v')).backgroundColor);
+    assert.equal(bg, 'rgb(18, 18, 18)');
+  });
+
+  await check('a bad score emits error', async () => {
+    await tab.evaluate(() => { window.events = []; document.getElementById('v').score = '{"format":"x"}'; });
+    await tab.waitForFunction(() => window.events.some((e) => e[0] === 'error'));
+  });
+} finally {
+  await browser.close();
+  server.close();
+}
+process.exit(failed ? 1 : 0);

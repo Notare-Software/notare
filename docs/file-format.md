@@ -48,7 +48,7 @@ the same bytes. Readers refuse a `score.json` over 64 MiB and archives over
 | `staves.<id>.clefChanges` | Clef changes, anywhere in a bar |
 | `staves.<id>.tuplets` | Tuplets over events of one voice: `ratio` `[3, 2]` is a triplet. Event durations are real; the written value is the duration times actual / normal |
 | `chordSymbols` | The chord track: root, quality, extensions and slash bass. Shown on instruments with `showChordSymbols` |
-| `lines` | Slurs, hairpins (with `niente`), ottavas, and kinds a reader may skip (pedal, rit., accel., trill, glissando) |
+| `lines` | Slurs, hairpins (with `niente`), ottavas, pedal, trill and glissando lines, and `rit` and `accel`. A `rit` slows evenly to 75 % of the tempo where it starts by the end of its last event (`accel` speeds up to 125 %); that tempo holds until the next tempo mark |
 | `texts` | Expression text (below the staff; dynamic letters use the music font), Technique text (above) and plain text. Attached to an event, or to a staff and a position. `system: true` shows it once above the top staff |
 | `rehearsalMarks` | Boxed marks above the top staff; jump targets |
 | `lyrics` | Syllables on event ids, with `syllabic` for hyphens and `extend` for extender lines |

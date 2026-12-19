@@ -533,6 +533,24 @@ pub const MET_NOTE_QUARTER_UP: GlyphMetrics = GlyphMetrics {
     sw: (0.0, -0.564),
     ne: (1.328, 2.752),
 };
+pub const ORNAMENT_TRILL: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE566,
+    advance: 2.084,
+    sw: (0.0, -0.04),
+    ne: (2.084, 1.56),
+};
+pub const WIGGLE_TRILL: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE59D,
+    advance: 0.948,
+    sw: (-0.144, 0.392),
+    ne: (1.08, 0.836),
+};
+pub const PEDAL_PED: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE650,
+    advance: 4.076,
+    sw: (0.0, -0.032),
+    ne: (4.076, 2.22),
+};
 pub const MET_NOTE_8TH_UP: GlyphMetrics = GlyphMetrics {
     codepoint: 0xE1D7,
     advance: 2.136,

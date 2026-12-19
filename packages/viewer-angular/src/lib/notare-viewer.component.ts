@@ -1,91 +1,142 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  CUSTOM_ELEMENTS_SCHEMA,
   type ElementRef,
   effect,
   input,
   output,
-  signal,
   viewChild,
 } from '@angular/core';
-import { type DisplayList, layoutScore, loadFonts, paintDisplayList } from '@notare/viewer-core';
+import type {
+  DisplayList,
+  EntryMark,
+  JumpTarget,
+  Layout,
+  Position,
+  ScoreSource,
+  Theme,
+} from '@notare/viewer-core';
+import type { NotareViewerElement } from '@notare/viewer-core/element';
+import '@notare/viewer-core/element';
 
 /**
- * Lays out a Notare score with the shared core and paints it.
+ * Shows a Notare score: lays it out with the shared core, paints it and
+ * scrolls it along at the written tempo. It wraps the `<notare-viewer>` Web
+ * Component from `@notare/viewer-core`, so both behave the same.
  *
- * Give it a `score` (a score object or `score.json` text), or a ready
- * `displayList`. The remaining renderer inputs from the product spec
- * (transpose, layout, zoom, theme) and the playback API arrive in Phase 1.
+ * Give it a height (for example `height: 100vh`): its size picks the
+ * orientation (landscape shows Panorama, portrait Wrapped), the device class
+ * and the line width.
  *
  * The selector is `notare-ng-viewer` so it never clashes with the
- * `<notare-viewer>` Web Component from `@notare/viewer-core`.
+ * `<notare-viewer>` Web Component.
  */
 @Component({
   selector: 'notare-ng-viewer',
-  template: '<canvas #canvas></canvas>',
-  styles: [':host { display: block; overflow: auto; } canvas { display: block; }'],
+  template: '<notare-viewer #viewer></notare-viewer>',
+  styles: [
+    ':host { display: block; overflow: hidden; } notare-viewer { width: 100%; height: 100%; }',
+  ],
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NotareViewerComponent {
-  /** The score to show: a score object or `score.json` text. Takes precedence over `displayList`. */
-  readonly score = input<string | object | null>(null);
-  /** A ready display list, used when no `score` is given. */
+  /** The score: `score.json` text, a score object or `.notare` bytes. Takes precedence over `displayList`. */
+  readonly score = input<ScoreSource | null>(null);
+  /** A ready display list, painted as is when no `score` is given. */
   readonly displayList = input<DisplayList | null>(null);
-  /** Pixels per staff space. */
-  readonly staffSpace = input(8);
   /** A view id or an instrument id; `null` shows the full score. */
   readonly target = input<string | null>(null);
   /** `true` shows each instrument at the pitch its player reads; `false` shows Concert Pitch. */
   readonly instrumentPitch = input(true);
+  /** Half steps up (+) or down (-) for the whole piece. */
+  readonly transpose = input(0);
+  /** `auto` follows the orientation; `panorama` or `wrapped` force one. */
+  readonly layout = input<'auto' | 'panorama' | 'wrapped'>('auto');
+  /** Staff size multiplier; `null` for the automatic size. */
+  readonly zoom = input<number | null>(null);
+  /** Pixels per staff space, overriding the automatic size and zoom. */
+  readonly staffSpace = input<number | null>(null);
+  /** `system`, `light`, `dark` or `sepia`. */
+  readonly theme = input<Theme>('system');
 
-  /** Emits when the score cannot be laid out. */
+  /** The playing position: every frame while playing, and after a jump. */
+  readonly position = output<Position>();
+  /** Playing moved into another arrangement entry. */
+  readonly sectionChange = output<EntryMark & { index: number }>();
+  /** Playing reached the end of the song. */
+  readonly ended = output<void>();
+  /** The score could not be laid out. */
   readonly layoutError = output<unknown>();
 
-  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
-  private readonly laidOut = signal<DisplayList | null>(null);
-  private request = 0;
+  private readonly viewer = viewChild.required<ElementRef<NotareViewerElement>>('viewer');
 
   constructor() {
-    effect(() => {
-      const score = this.score();
-      const target = this.target();
-      const instrumentPitch = this.instrumentPitch();
-      const request = ++this.request;
-      if (score === null) {
-        this.laidOut.set(null);
-        return;
-      }
-      layoutScore(score, { instrumentPitch, ...(target ? { target } : {}) }).then(
-        (layout) => {
-          if (request === this.request) this.laidOut.set(layout.displayList);
-        },
-        (error: unknown) => {
-          if (request !== this.request) return;
-          this.laidOut.set(null);
-          this.layoutError.emit(error);
-        },
-      );
+    effect((onCleanup) => {
+      const el = this.viewer().nativeElement;
+      const listeners: [string, (e: Event) => void][] = [
+        ['position', (e) => this.position.emit((e as CustomEvent<Position>).detail)],
+        ['sectionChange', (e) => this.sectionChange.emit((e as CustomEvent<EntryMark & { index: number }>).detail)],
+        ['ended', () => this.ended.emit()],
+        ['error', (e) => this.layoutError.emit((e as CustomEvent<unknown>).detail)],
+      ];
+      for (const [type, fn] of listeners) el.addEventListener(type, fn);
+      onCleanup(() => {
+        for (const [type, fn] of listeners) el.removeEventListener(type, fn);
+      });
     });
 
     effect(() => {
-      const canvas = this.canvas().nativeElement;
-      const list = this.laidOut() ?? this.displayList();
-      const s = this.staffSpace();
-      void loadFonts().then(() => paint(canvas, list, s));
+      const el = this.viewer().nativeElement;
+      setAttribute(el, 'target', this.target());
+      setAttribute(el, 'concert-pitch', this.instrumentPitch() ? null : '');
+      setAttribute(el, 'transpose', this.transpose() ? String(this.transpose()) : null);
+      setAttribute(el, 'layout', this.layout() === 'auto' ? null : this.layout());
+      setAttribute(el, 'zoom', this.zoom() === null ? null : String(this.zoom()));
+      setAttribute(el, 'staff-space', this.staffSpace() === null ? null : String(this.staffSpace()));
+      setAttribute(el, 'theme', this.theme());
     });
+
+    effect(() => {
+      const el = this.viewer().nativeElement;
+      const score = this.score();
+      if (score !== null) el.score = score;
+      else el.displayList = this.displayList();
+    });
+  }
+
+  /** The latest layout (display list and timeline), or `null`. */
+  get currentLayout(): Layout | null {
+    return this.viewer().nativeElement.layout;
+  }
+
+  /** True while auto-scroll is running. */
+  get playing(): boolean {
+    return this.viewer().nativeElement.playing;
+  }
+
+  /** Starts auto-scroll at the cursor. */
+  play(): void {
+    this.viewer().nativeElement.play();
+  }
+
+  pause(): void {
+    this.viewer().nativeElement.pause();
+  }
+
+  /** Moves to an arrangement entry, bar or Rehearsal Mark. Returns `false` when there is no such place. */
+  jumpTo(target: JumpTarget): boolean {
+    return this.viewer().nativeElement.jumpTo(target);
+  }
+
+  /** Plays at a share of the written tempo: 0.9 is 90 %. */
+  setTempoScale(scale: number): void {
+    this.viewer().nativeElement.setTempoScale(scale);
   }
 }
 
-function paint(canvas: HTMLCanvasElement, list: DisplayList | null, staffSpace: number): void {
-  const width = list ? list.width * staffSpace : 0;
-  const height = list ? list.height * staffSpace : 0;
-  const ratio = globalThis.devicePixelRatio || 1;
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
-  canvas.width = Math.ceil(width * ratio);
-  canvas.height = Math.ceil(height * ratio);
-  const ctx = canvas.getContext('2d');
-  if (!ctx || !list) return;
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  paintDisplayList(ctx, list, { staffSpace });
+function setAttribute(el: HTMLElement, name: string, value: string | null): void {
+  if (value === null) el.removeAttribute(name);
+  else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
 }

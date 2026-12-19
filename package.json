@@ -14,7 +14,8 @@
     "typecheck": "pnpm -r typecheck",
     "validate:fixtures": "node scripts/validate-fixtures.mjs",
     "goldens:web": "node scripts/render-goldens-web.mjs",
-    "goldens:compare": "node scripts/compare-goldens.mjs"
+    "goldens:compare": "node scripts/compare-goldens.mjs",
+    "test:browser": "node scripts/test-viewer-web.mjs"
   },
   "devDependencies": {
     "ajv": "^8.20.0",
