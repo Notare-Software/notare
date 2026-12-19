@@ -1,7 +1,9 @@
 # File format
 
 The file stores music, not layout. This page describes schema version 1, which
-`schema/v1/score.schema.json` defines exactly. The [spec](spec.md#data-model-and-file-format)
+`schema/v1/score.schema.json` defines exactly. Version 1 is **frozen** (end of
+Phase 1): its files never change again, and `schema/frozen.json` holds their
+hashes, which CI checks (`pnpm check:schemas`). The [spec](spec.md#data-model-and-file-format)
 explains the reasons behind it.
 
 ## Files
@@ -78,3 +80,17 @@ articulations, a grace note, a courtesy accidental, a key change, two time
 changes, clef changes, Rehearsal Marks, a double and a dashed barline, a
 bracket, an intro whose short last bar joins the verse pick-up, and a second
 verse as a linked repeat with its own lyrics.
+
+## Changing the format
+
+Version 1 cannot change. To change the format:
+
+1. Copy `schema/v1/` to `schema/v2/` and edit the copy; set `schemaVersion` to 2.
+2. Add a `Migration` from 1 to 2 in `crates/notare-model/src/migrate.rs` and
+   raise `CURRENT_SCHEMA_VERSION`. Opening a v1 file then upgrades it in
+   memory, and saving writes v2.
+3. Update the fixtures (CI migrates and round-trips every one), and when v2 is
+   final, record it with `node scripts/check-frozen-schemas.mjs --freeze v2`.
+
+Additions that older readers can safely ignore still need a new version, but
+can set `minReaderVersion` lower so older viewers open the file read-only.

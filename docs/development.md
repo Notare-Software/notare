@@ -14,9 +14,9 @@
 | --- | --- |
 | Rust core | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --all` |
 | Desktop editor | `cargo run -p notare-desktop -- fixtures/morning-song.notare.json` |
-| Web packages | `pnpm install`, `pnpm build:wasm`, `pnpm build`, `pnpm typecheck`, `pnpm test` |
+| Web packages | `pnpm install`, `pnpm build:wasm`, `pnpm build`, `pnpm typecheck`, `pnpm test`, then `pnpm test:browser` to drive `<notare-viewer>` in Chromium |
 | Flutter package | `cargo build -p notare-ffi`, `flutter pub get` at the root, then `flutter analyze` and `flutter test` in `packages/viewer-flutter` |
-| Schema | `pnpm validate:fixtures` |
+| Schema | `pnpm check:schemas` (frozen versions unchanged), `pnpm validate:fixtures` |
 
 `cargo build` and `cargo test` at the root skip the desktop editor, which pulls
 in the GPU stack; build it with `-p notare-desktop`.

@@ -1,0 +1,9 @@
+{
+  "comment": "SHA-256 of every file of each frozen schema version. CI fails if a frozen file changes; see docs/file-format.md.",
+  "versions": {
+    "v1": {
+      "meta.schema.json": "87a2261210aa3452a2e69bdf8fe0e987b016adafd7193dc790200dc0eb19d56c",
+      "score.schema.json": "3fe405ec2ba84c86ae7b7cf9be4e0bc23d409d993bcfcaa4700f203889f865ea"
+    }
+  }
+}

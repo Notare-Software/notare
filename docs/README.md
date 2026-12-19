@@ -4,6 +4,9 @@
   editor, viewer, file format, architecture, roadmap and decisions.
 - [File format](file-format.md): the `.notare` archive and what schema
   version 1 holds.
+- [Using the viewers](viewers.md): the Web Component, Angular and Flutter
+  viewers, their inputs, and play, pause, jump and auto-scroll.
 - [Phase 0](phase-0.md): what Phase 0 delivered and how its gate was met.
+- [Phase 1](phase-1.md): what Phase 1 delivered and how its gate was met.
 - [Development](development.md): building, testing, golden images and the CI
   layout.

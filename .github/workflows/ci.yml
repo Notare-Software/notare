@@ -39,6 +39,7 @@ jobs:
               - 'schema/**'
               - 'fonts/**'
               - 'scripts/compare-goldens.mjs'
+              - 'scripts/check-frozen-schemas.mjs'
               - '.github/workflows/ci.yml'
             core: &core
               - 'crates/**'
@@ -224,6 +225,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Frozen schema versions are unchanged
+        run: pnpm check:schemas
       - run: pnpm validate:fixtures
 
   dco:
