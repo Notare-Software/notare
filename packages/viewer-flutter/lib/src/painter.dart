@@ -10,7 +10,9 @@ class DisplayListPainter extends CustomPainter {
     required this.staffSpace,
     this.color = const Color(0xFF000000),
     this.musicFontFamily = 'Bravura',
-    this.musicFontPackage,
+    this.musicFontPackage = 'notare_viewer',
+    this.textFontFamily = 'Inter',
+    this.textFontPackage = 'notare_viewer',
   });
 
   /// What to paint.
@@ -27,6 +29,15 @@ class DisplayListPainter extends CustomPainter {
 
   /// Package that bundles [musicFontFamily], if any.
   final String? musicFontPackage;
+
+  /// Font family for section names, Chord Symbols and lyrics.
+  final String textFontFamily;
+
+  /// Package that bundles [textFontFamily], if any.
+  final String? textFontPackage;
+
+  /// Every renderer sets text glyph by glyph without kerning, so they all match.
+  static const _noKerning = [FontFeature.disable('kern')];
 
   /// The size this painter needs.
   Size get preferredSize =>
@@ -57,6 +68,7 @@ class DisplayListPainter extends CustomPainter {
               fontSize: 4 * s,
               fontFamily: musicFontFamily,
               package: musicFontPackage,
+              fontFeatures: _noKerning,
               height: 1,
             ),
             Offset(item.x * s, item.y * s),
@@ -69,6 +81,10 @@ class DisplayListPainter extends CustomPainter {
             TextStyle(
               color: color,
               fontSize: item.size * s,
+              fontFamily: textFontFamily,
+              package: textFontPackage,
+              fontFeatures: _noKerning,
+              height: 1,
               fontWeight: item.style == TextItemStyle.sectionName
                   ? FontWeight.bold
                   : FontWeight.normal,

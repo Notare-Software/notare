@@ -16,7 +16,9 @@ path = "src/main.rs"
 [dependencies]
 notare-model.workspace = true
 notare-layout.workspace = true
-iced.workspace = true
+notare-vello.workspace = true
+iced = { workspace = true, features = ["wgpu"] }
+vello = "0.7"
 
 [lints]
 workspace = true

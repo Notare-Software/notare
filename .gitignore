@@ -24,3 +24,9 @@ pkg/
 *.swp
 .DS_Store
 Thumbs.db
+
+# wasm-bindgen output
+packages/viewer-core/src/wasm/
+
+# Golden renders and diffs
+/target/goldens/

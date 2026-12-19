@@ -1,9 +1,13 @@
 //! The Notare desktop editor.
 //!
-//! Phase 0 opens one score and shows what the core made of it. Painting the
-//! display list with Vello inside an Iced shader widget is the Phase 0 spike.
+//! Phase 0 opens one score and draws it with the shared core: `notare-layout`
+//! produces the display list and Vello paints it inside an Iced shader widget.
 
-use iced::widget::{column, container, scrollable, text};
+mod canvas;
+
+use std::sync::Arc;
+
+use iced::widget::{column, container, shader, text};
 use iced::{Element, Length, Task, Theme};
 
 const SAMPLE: &str = include_str!("../../../fixtures/morning-song.notare.json");
@@ -25,7 +29,7 @@ struct Summary {
     title: String,
     instruments: Vec<String>,
     arrangement: Vec<String>,
-    display_items: usize,
+    canvas: canvas::NotationCanvas,
 }
 
 #[derive(Debug, Clone)]
@@ -62,31 +66,39 @@ impl Editor {
             .path
             .as_deref()
             .unwrap_or("built-in sample (morning-song)");
-        let body: Element<'_, Message> = match &self.result {
+        match &self.result {
             Ok(summary) => column![
-                text(&summary.title).size(28),
-                text(format!("Opened from {source}")).size(14),
-                text(format!("Instruments: {}", summary.instruments.join(", "))),
-                text(format!("Arrangement: {}", summary.arrangement.join(" → "))),
-                text(format!(
-                    "The layout engine produced {} display list items.",
-                    summary.display_items
-                )),
+                container(
+                    column![
+                        text(&summary.title).size(22),
+                        text(format!(
+                            "{} · {} · {}",
+                            summary.instruments.join(", "),
+                            summary.arrangement.join(" → "),
+                            source
+                        ))
+                        .size(13),
+                    ]
+                    .spacing(4)
+                )
+                .padding([12, 16]),
+                shader(summary.canvas.clone())
+                    .width(Length::Fill)
+                    .height(Length::Fill),
             ]
-            .spacing(12)
             .into(),
-            Err(error) => column![
-                text("Could not open the score").size(28),
-                text(format!("{source}: {error}")),
-            ]
-            .spacing(12)
-            .into(),
-        };
-        container(scrollable(body))
+            Err(error) => container(
+                column![
+                    text("Could not open the score").size(28),
+                    text(format!("{source}: {error}")),
+                ]
+                .spacing(12),
+            )
             .padding(24)
             .width(Length::Fill)
             .height(Length::Fill)
-            .into()
+            .into(),
+        }
     }
 }
 
@@ -108,7 +120,7 @@ fn summarize(json: &str) -> Result<Summary, String> {
             .filter_map(|e| score.sections.get(&e.section_id))
             .map(|s| s.name.clone())
             .collect(),
-        display_items: list.items.len(),
+        canvas: canvas::NotationCanvas::new(Arc::new(list)),
     })
 }
 
@@ -119,6 +131,5 @@ mod tests {
         let summary = super::summarize(super::SAMPLE).unwrap();
         assert_eq!(summary.title, "Morning Song");
         assert_eq!(summary.arrangement.len(), 4);
-        assert!(summary.display_items > 0);
     }
 }

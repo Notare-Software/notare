@@ -4,3 +4,7 @@
 *.png binary
 *.notare binary
 fixtures/display-lists/*.json linguist-generated=true
+crates/notare-ffi/src/frb_generated.rs linguist-generated=true
+packages/viewer-flutter/lib/src/rust/** linguist-generated=true
+packages/viewer-flutter/rust_builder/cargokit/** linguist-vendored=true
+*.ttf binary

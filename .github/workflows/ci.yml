@@ -37,7 +37,14 @@ jobs:
             shared: &shared
               - 'fixtures/**'
               - 'schema/**'
+              - 'fonts/**'
+              - 'scripts/compare-goldens.mjs'
               - '.github/workflows/ci.yml'
+            core: &core
+              - 'crates/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
             rust:
               - *shared
               - 'crates/**'
@@ -47,14 +54,16 @@ jobs:
               - 'rust-toolchain.toml'
               - 'rustfmt.toml'
             desktop:
-              - 'crates/**'
+              - *core
               - 'apps/desktop/**'
-              - 'Cargo.toml'
-              - 'Cargo.lock'
-              - 'rust-toolchain.toml'
+              - 'fonts/**'
               - '.github/workflows/ci.yml'
             web:
               - *shared
+              - *core
+              - 'scripts/build-wasm.mjs'
+              - 'scripts/copy-assets.mjs'
+              - 'scripts/render-goldens-web.mjs'
               - 'packages/viewer-core/**'
               - 'packages/viewer-angular/**'
               - 'package.json'
@@ -63,6 +72,7 @@ jobs:
               - 'tsconfig.base.json'
             flutter:
               - *shared
+              - *core
               - 'packages/viewer-flutter/**'
               - 'pubspec.yaml'
             schema:
@@ -85,6 +95,23 @@ jobs:
         run: cargo build --locked -p notare-wasm --target wasm32-unknown-unknown --release
       - name: Check display list snapshots are committed
         run: git diff --exit-code fixtures/display-lists
+      - name: Install a software Vulkan driver for Vello
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - name: Render goldens with Vello
+        run: cargo run --locked -p notare-vello --example render-goldens -- target/goldens/vello
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Compare with the reference images
+        run: pnpm goldens:compare target/goldens/vello
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: goldens-vello
+          path: target/goldens
 
   desktop:
     needs: changes
@@ -108,15 +135,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Read the wasm-bindgen version from Cargo.lock
+        id: wasm-bindgen
+        run: echo "version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wasm-bindgen.outputs.version }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm build:wasm
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Render goldens in Chromium
+        run: pnpm goldens:web
+      - name: Compare with the reference images
+        run: pnpm goldens:compare target/goldens/web
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: goldens-web
+          path: target/goldens
 
   flutter:
     needs: changes
@@ -124,6 +171,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the core for the tests
+        run: cargo build --locked -p notare-ffi
+      - name: Bundled fonts match fonts/
+        run: |
+          cmp fonts/bravura/Bravura.otf packages/viewer-flutter/fonts/Bravura.otf
+          cmp fonts/inter/Inter-Regular.ttf packages/viewer-flutter/fonts/Inter-Regular.ttf
+          cmp fonts/inter/Inter-Bold.ttf packages/viewer-flutter/fonts/Inter-Bold.ttf
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -136,6 +193,21 @@ jobs:
         run: flutter analyze
       - working-directory: packages/viewer-flutter
         run: flutter test
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Compare with the reference images
+        run: pnpm goldens:compare packages/viewer-flutter/build/goldens/flutter
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: goldens-flutter
+          path: |
+            target/goldens
+            packages/viewer-flutter/build/goldens
 
   schema:
     needs: changes

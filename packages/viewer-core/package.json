@@ -1,7 +1,7 @@
 {
   "name": "@notare/viewer-core",
   "version": "0.0.0",
-  "description": "Framework-free Notare viewer: paints the shared core's display list, also published as the <notare-viewer> Web Component",
+  "description": "Framework-free Notare viewer: lays scores out with the shared Rust core (WebAssembly) and paints them on a canvas; also published as the <notare-viewer> Web Component",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -28,12 +28,14 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build:wasm": "node ../../scripts/build-wasm.mjs",
+    "build": "tsc -p tsconfig.build.json && node ../../scripts/copy-assets.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
     "typescript": "~6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@types/node": "^22.19.0"
   }
 }

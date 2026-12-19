@@ -12,6 +12,7 @@ function recorder() {
     lineCap: 'butt',
     textAlign: 'left',
     textBaseline: 'alphabetic',
+    fontKerning: 'auto',
     save: () => calls.push('save'),
     restore: () => calls.push('restore'),
     beginPath: () => calls.push('beginPath'),
@@ -45,7 +46,7 @@ describe('paintDisplayList', () => {
       'lineTo 80 8',
       'stroke 1',
       'fillText \u{e0a4} 16 24 32px Bravura',
-      'fillText Verse 0 0 bold 12px system-ui, sans-serif',
+      'fillText Verse 0 0 bold 12px Inter',
       'restore',
     ]);
   });
