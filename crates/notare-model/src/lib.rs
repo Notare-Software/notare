@@ -6,11 +6,13 @@
 //! **Status:** schema version 1 is a draft until the end of Phase 1. Until then it
 //! may change without a migration.
 
+pub mod container;
 mod fraction;
 mod migrate;
 mod score;
 mod validate;
 
+pub use container::{ContainerError, Meta, Package, load_bytes, read_package, write_package};
 pub use fraction::{BadDenominator, Fraction};
 pub use migrate::{CURRENT_SCHEMA_VERSION, MIGRATIONS, Migration};
 pub use score::*;
@@ -30,6 +32,9 @@ pub enum LoadError {
     /// `schemaVersion` is missing or not a positive whole number.
     #[error("missing or invalid schemaVersion")]
     BadVersion,
+    /// A `.notare` archive could not be unpacked.
+    #[error(transparent)]
+    Container(#[from] ContainerError),
     /// The file is newer than this build and does not allow older readers.
     #[error(
         "this score needs a newer version of Notare (file schema {file}, this build reads up to {supported})"

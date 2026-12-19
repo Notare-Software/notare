@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Notare-Software/notare/schema/v1/meta.schema.json",
+  "title": "Notare quick-read metadata, schema version 1",
+  "description": "meta.json inside a .notare ZIP file: enough for a file browser to list a score without reading the music. It is written from score.json on every save; score.json wins if the two disagree. Unknown fields are allowed.",
+  "type": "object",
+  "required": [
+    "format",
+    "schemaVersion"
+  ],
+  "properties": {
+    "format": {
+      "const": "notare-meta"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The schemaVersion of the score.json beside it."
+    },
+    "generator": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "subtitle": {
+      "type": "string"
+    },
+    "composer": {
+      "type": "string"
+    },
+    "arranger": {
+      "type": "string"
+    },
+    "ccli": {
+      "type": "string"
+    },
+    "instruments": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Instrument names, top to bottom."
+    },
+    "bars": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Bars in performance order, with every linked repeat written out."
+    },
+    "durationSeconds": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Length at the written tempo."
+    }
+  }
+}

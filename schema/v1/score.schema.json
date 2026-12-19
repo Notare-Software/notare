@@ -62,6 +62,13 @@
       "propertyNames": {
         "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
       }
+    },
+    "brackets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bracket"
+      },
+      "description": "Brackets and braces joining instruments at the left of each line. An instrument with more than one staff always gets a brace, so list only groups of instruments here."
     }
   },
   "$defs": {
@@ -139,6 +146,10 @@
             "type": "string"
           },
           "description": "Custom fields, for example ccli."
+        },
+        "ccli": {
+          "type": "string",
+          "description": "CCLI song number."
         }
       }
     },
@@ -183,6 +194,10 @@
               "maximum": 127
             }
           }
+        },
+        "shortName": {
+          "type": "string",
+          "description": "Abbreviated name, for example Tpt."
         }
       }
     },
@@ -221,15 +236,7 @@
           "default": "standard"
         },
         "clef": {
-          "enum": [
-            "treble",
-            "treble8vb",
-            "bass",
-            "alto",
-            "tenor",
-            "percussion",
-            "tab"
-          ]
+          "$ref": "#/$defs/clef"
         }
       }
     },
@@ -248,41 +255,10 @@
           "$ref": "#/$defs/positiveFraction"
         },
         "key": {
-          "type": "object",
-          "required": [
-            "fifths"
-          ],
-          "properties": {
-            "fifths": {
-              "type": "integer",
-              "minimum": -7,
-              "maximum": 7
-            }
-          }
+          "$ref": "#/$defs/key"
         },
         "time": {
-          "type": "object",
-          "required": [
-            "beats",
-            "beatType"
-          ],
-          "properties": {
-            "beats": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "beatType": {
-              "enum": [
-                1,
-                2,
-                4,
-                8,
-                16,
-                32,
-                64
-              ]
-            }
-          }
+          "$ref": "#/$defs/time"
         },
         "tempo": {
           "$ref": "#/$defs/tempo"
@@ -299,22 +275,7 @@
             "$ref": "#/$defs/id"
           },
           "additionalProperties": {
-            "type": "object",
-            "required": [
-              "voices"
-            ],
-            "properties": {
-              "voices": {
-                "type": "array",
-                "maxItems": 4,
-                "items": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/event"
-                  }
-                }
-              }
-            }
+            "$ref": "#/$defs/staffContent"
           }
         },
         "chordSymbols": {
@@ -342,6 +303,87 @@
         "endingNumber": {
           "type": "integer",
           "minimum": 1
+        },
+        "keyChanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "at",
+              "key"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/fraction"
+              },
+              "key": {
+                "$ref": "#/$defs/key"
+              }
+            }
+          },
+          "description": "Key changes inside the section, for every staff."
+        },
+        "timeChanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "at",
+              "time"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/fraction"
+              },
+              "time": {
+                "$ref": "#/$defs/time"
+              }
+            }
+          },
+          "description": "Time signature changes inside the section. Each starts a new bar."
+        },
+        "tempoChanges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tempoChange"
+          },
+          "description": "Tempo text and metronome marks inside the section."
+        },
+        "barlines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "at",
+              "type"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/fraction"
+              },
+              "type": {
+                "enum": [
+                  "single",
+                  "double",
+                  "final",
+                  "dashed"
+                ]
+              }
+            }
+          },
+          "description": "Barline styles at bar ends, by position. Bars themselves are computed."
+        },
+        "rehearsalMarks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rehearsalMark"
+          }
+        },
+        "texts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          }
         }
       }
     },
@@ -361,6 +403,21 @@
         "bpm": {
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "feel": {
+          "enum": [
+            "straight",
+            "swing"
+          ],
+          "default": "straight"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "metronome": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the metronome mark (beat unit = bpm) after the text. The bpm still drives auto-scroll when it is hidden."
         }
       }
     },
@@ -387,6 +444,50 @@
           "items": {
             "$ref": "#/$defs/note"
           }
+        },
+        "stem": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "description": "Stem direction override."
+        },
+        "beam": {
+          "enum": [
+            "start",
+            "middle",
+            "none"
+          ],
+          "description": "Beam override (Sibelius Keypad layout 3): start begins a new beam here, middle joins the beam from the previous note, none leaves the note unbeamed. Omit for automatic beaming by beat."
+        },
+        "articulations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "staccato",
+              "staccatissimo",
+              "accent",
+              "tenuto",
+              "marcato",
+              "fermata",
+              "breathMark",
+              "caesura"
+            ]
+          },
+          "description": "Marks on the event. breathMark and caesura sit after it."
+        },
+        "slash": {
+          "type": "boolean",
+          "default": false,
+          "description": "Rhythm slash for comping: drawn as a slash on the middle line, notes are ignored."
+        },
+        "grace": {
+          "enum": [
+            "acciaccatura",
+            "appoggiatura"
+          ],
+          "description": "A grace note before the event at the same position. dur is its written value; it takes no time."
         }
       }
     },
@@ -400,7 +501,18 @@
           "$ref": "#/$defs/pitch"
         },
         "tie": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Tied to the same pitch in the next event of the voice."
+        },
+        "accidental": {
+          "enum": [
+            "auto",
+            "show",
+            "hide",
+            "courtesy"
+          ],
+          "default": "auto",
+          "description": "auto follows the key and the bar; courtesy shows it in parentheses."
         }
       }
     },
@@ -463,6 +575,9 @@
         "bass": {
           "type": "string",
           "pattern": "^[A-G](b|bb|#|##)?$"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
         }
       }
     },
@@ -479,14 +594,41 @@
           "$ref": "#/$defs/id"
         },
         "type": {
-          "type": "string",
-          "description": "slur, hairpin.cresc, hairpin.dim, ottava.up, pedal, rit, trill and so on."
+          "enum": [
+            "slur",
+            "hairpin.cresc",
+            "hairpin.dim",
+            "ottava.8va",
+            "ottava.8vb",
+            "ottava.15ma",
+            "ottava.15mb",
+            "pedal",
+            "rit",
+            "accel",
+            "trill",
+            "glissando"
+          ],
+          "description": "Hairpins, ottavas and slurs are drawn from Phase 1. Ottavas move the written notes by octaves; notes keep their sounding pitch."
         },
         "from": {
           "$ref": "#/$defs/id"
         },
         "to": {
           "$ref": "#/$defs/id"
+        },
+        "niente": {
+          "type": "boolean",
+          "default": false,
+          "description": "For hairpins: start (cresc.) or end (dim.) at niente, drawn with a small circle."
+        },
+        "placement": {
+          "enum": [
+            "above",
+            "below"
+          ]
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
         }
       }
     },
@@ -510,6 +652,14 @@
             "middle",
             "end"
           ]
+        },
+        "extend": {
+          "type": "boolean",
+          "default": false,
+          "description": "Draw an extender line under the following notes until the next syllable (a melisma)."
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
         }
       }
     },
@@ -554,6 +704,278 @@
           "items": {
             "$ref": "#/$defs/id"
           }
+        }
+      }
+    },
+    "bracket": {
+      "type": "object",
+      "required": [
+        "type",
+        "instruments"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "bracket",
+            "brace"
+          ]
+        },
+        "instruments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "Neighbouring instruments, top to bottom."
+        }
+      }
+    },
+    "offset": {
+      "type": "object",
+      "required": [
+        "x",
+        "y"
+      ],
+      "description": "A small nudge from the computed position, in staff spaces (x right, y down). Layout hints only; the viewer may ignore them.",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "key": {
+      "type": "object",
+      "required": [
+        "fifths"
+      ],
+      "properties": {
+        "fifths": {
+          "type": "integer",
+          "minimum": -7,
+          "maximum": 7,
+          "description": "Sharps (positive) or flats (negative)."
+        }
+      }
+    },
+    "time": {
+      "type": "object",
+      "required": [
+        "beats",
+        "beatType"
+      ],
+      "properties": {
+        "beats": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99
+        },
+        "beatType": {
+          "enum": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32,
+            64
+          ]
+        }
+      }
+    },
+    "clef": {
+      "enum": [
+        "treble",
+        "treble8vb",
+        "bass",
+        "alto",
+        "tenor",
+        "percussion",
+        "tab"
+      ]
+    },
+    "tempoChange": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/tempo"
+        }
+      ],
+      "type": "object",
+      "required": [
+        "at"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/fraction"
+        }
+      }
+    },
+    "rehearsalMark": {
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "text"
+      ],
+      "description": "A boxed letter or number above the top staff; a jump target.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "at": {
+          "$ref": "#/$defs/fraction"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      }
+    },
+    "text": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "text"
+      ],
+      "description": "Expression text (dynamics and mood words, below the staff), Technique text (above the staff) or plain staff text. Attach it to an event, or give a staff and a position. System text (system: true) is shown once above the top staff in every view.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "enum": [
+            "expression",
+            "technique",
+            "plain"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Dynamic letters (p, mp, mf, f, sfz, fp, n and so on) are drawn with the music font; sub. and subito before them are kept as words."
+        },
+        "event": {
+          "$ref": "#/$defs/id"
+        },
+        "staff": {
+          "$ref": "#/$defs/id"
+        },
+        "at": {
+          "$ref": "#/$defs/fraction"
+        },
+        "system": {
+          "type": "boolean",
+          "default": false
+        },
+        "placement": {
+          "enum": [
+            "above",
+            "below"
+          ]
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      }
+    },
+    "staffContent": {
+      "type": "object",
+      "required": [
+        "voices"
+      ],
+      "properties": {
+        "voices": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/event"
+            }
+          }
+        },
+        "clefChanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "at",
+              "clef"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/fraction"
+              },
+              "clef": {
+                "$ref": "#/$defs/clef"
+              }
+            }
+          },
+          "description": "Clef changes on this staff, anywhere in a bar."
+        },
+        "tuplets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tuplet"
+          }
+        }
+      }
+    },
+    "tuplet": {
+      "type": "object",
+      "required": [
+        "id",
+        "from",
+        "to",
+        "ratio"
+      ],
+      "description": "Events from `from` to `to` in one voice played as `ratio` [actual, normal]: a triplet is [3, 2]. Event durations are the real (sounding) durations; the written value is the duration times actual / normal. Tuplets may nest.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "from": {
+          "$ref": "#/$defs/id"
+        },
+        "to": {
+          "$ref": "#/$defs/id"
+        },
+        "ratio": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "bracket": {
+          "enum": [
+            "auto",
+            "show",
+            "hide"
+          ],
+          "default": "auto"
+        },
+        "number": {
+          "enum": [
+            "actual",
+            "ratio",
+            "none"
+          ],
+          "default": "actual"
         }
       }
     }
