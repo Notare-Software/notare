@@ -241,7 +241,7 @@ The file stores music, not layout. Bars, beams, stems, spacing and line breaks a
     "arranger": "A. Lee",
     "dedication": "For St. Mark's choir",
     "organRegistration": "Gt: Principal 8', Octave 4'",
-    "custom": { "ccli": "1234567" }
+    "ccli": "1234567"
   },
   "instruments": [
     { "id": "i1", "type": "trumpet.bflat", "name": "Trumpet in B-flat",

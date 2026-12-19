@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Notare-Software/notare/schema/v1/score.schema.json",
-  "title": "Notare score, schema version 1 (DRAFT)",
-  "description": "The score.json inside a .notare file, and the whole of a .notare.json file. DRAFT: version 1 may change until it is frozen at the end of Phase 1. Unknown fields are allowed everywhere so that newer files stay readable; readers keep them and write them back.",
+  "title": "Notare score, schema version 1",
+  "description": "The score.json inside a .notare file, and the whole of a .notare.json file. Version 1 is frozen: any change to the format is a new schemaVersion with a migration. Unknown fields are allowed everywhere so that newer files stay readable; readers keep them and write them back.",
   "type": "object",
   "required": [
     "format",
