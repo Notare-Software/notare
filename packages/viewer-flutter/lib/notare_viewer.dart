@@ -6,5 +6,6 @@ library;
 
 export 'src/core.dart';
 export 'src/display_list.dart';
+export 'src/layout.dart';
 export 'src/painter.dart';
 export 'src/viewer.dart';

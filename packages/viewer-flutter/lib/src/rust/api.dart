@@ -12,8 +12,16 @@ String version() => RustLib.instance.api.crateApiVersion();
 /// The newest score schema version this build reads.
 int schemaVersion() => RustLib.instance.api.crateApiSchemaVersion();
 
-/// Lays out a score (`score.json` text) as one Panorama line and returns the
-/// display list as JSON. Pass `"{}"` as `options_json` for the defaults.
+/// Lays out a score (`score.json` text) and returns the layout (staff size,
+/// mode, display list and timeline) as JSON. Pass `"{}"` as `options_json`
+/// for the defaults.
+String layout({required String scoreJson, required String optionsJson}) =>
+    RustLib.instance.api.crateApiLayout(
+      scoreJson: scoreJson,
+      optionsJson: optionsJson,
+    );
+
+/// Lays out a score as one Panorama line and returns only the display list as JSON.
 String layoutPanorama({
   required String scoreJson,
   required String optionsJson,

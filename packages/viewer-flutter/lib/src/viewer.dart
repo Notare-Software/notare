@@ -84,7 +84,7 @@ class _NotareViewerState extends State<NotareViewer> {
     _error = null;
     if (score == null) return;
     try {
-      _laidOut = NotareCore.layout(
+      _laidOut = NotareCore.layoutPanorama(
         score,
         target: widget.target,
         instrumentPitch: widget.instrumentPitch,

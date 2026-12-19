@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notare_viewer/notare_viewer.dart';
 
-/// Display lists the Rust core produced for the fixture scores.
+/// Layouts the Rust core produced for the fixture scores.
 List<File> snapshots() {
   final dir = Directory('../../fixtures/display-lists');
   return dir
@@ -21,9 +21,9 @@ void main() {
     final files = snapshots();
     expect(files, isNotEmpty);
     for (final file in files) {
-      final list = DisplayList.fromJson(
+      final list = NotareLayout.fromJson(
         jsonDecode(file.readAsStringSync()) as Map<String, dynamic>,
-      );
+      ).displayList;
       expect(list.items, isNotEmpty, reason: file.path);
       expect(list.items.whereType<GlyphItem>(), isNotEmpty, reason: file.path);
     }
@@ -43,9 +43,9 @@ void main() {
 
   test('paints every snapshot', () {
     for (final file in snapshots()) {
-      final list = DisplayList.fromJson(
+      final list = NotareLayout.fromJson(
         jsonDecode(file.readAsStringSync()) as Map<String, dynamic>,
-      );
+      ).displayList;
       final painter = DisplayListPainter(displayList: list, staffSpace: 8);
       final recorder = PictureRecorder();
       painter.paint(Canvas(recorder), painter.preferredSize);
@@ -55,9 +55,9 @@ void main() {
 
   testWidgets('NotareViewer sizes itself to the display list', (tester) async {
     final file = snapshots().first;
-    final list = DisplayList.fromJson(
+    final list = NotareLayout.fromJson(
       jsonDecode(file.readAsStringSync()) as Map<String, dynamic>,
-    );
+    ).displayList;
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,

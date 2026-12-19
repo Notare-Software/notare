@@ -1,7 +1,7 @@
-// Renders every fixture score in headless Chromium with @notare/viewer-core
-// (the WebAssembly core plus the Canvas 2D painter) at 10 pixels per staff
-// space, into target/goldens/web/<name>.png. Build the package first
-// (pnpm build:wasm && pnpm build).
+// Renders every fixture score for every device in fixtures/goldens/devices.json
+// in headless Chromium with @notare/viewer-core (the WebAssembly core plus the
+// Canvas 2D painter), into target/goldens/web/<fixture>-<device>.png. Build the
+// package first (pnpm build:wasm && pnpm build).
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
@@ -15,11 +15,12 @@ const types = { '.js': 'text/javascript', '.wasm': 'application/wasm', '.woff2':
 const page = `<!doctype html><meta charset="utf-8"><body style="margin:0"><canvas id="c"></canvas>
 <script type="module">
   import { layoutScore, loadFonts, paintDisplayList } from '/packages/viewer-core/dist/index.js';
-  window.render = async (name) => {
+  window.render = async (name, device) => {
     await loadFonts();
     const score = await (await fetch('/fixtures/' + name + '.notare.json')).text();
-    const list = await layoutScore(score);
-    const s = 10, c = document.getElementById('c');
+    const layout = await layoutScore(score, { viewport: device.viewport });
+    const list = layout.displayList;
+    const s = layout.staffSpace * device.pixelRatio, c = document.getElementById('c');
     c.width = Math.round(list.width * s);
     c.height = Math.round(list.height * s);
     const ctx = c.getContext('2d');
@@ -65,10 +66,13 @@ try {
     .filter((f) => f.endsWith('.notare.json'))
     .map((f) => f.replace('.notare.json', ''))
     .sort();
+  const { devices } = JSON.parse(readFileSync(join(root, 'fixtures/goldens/devices.json'), 'utf8'));
   for (const name of names) {
-    const dataUrl = await tab.evaluate((n) => window.render(n), name);
-    writeFileSync(join(out, `${name}.png`), Buffer.from(dataUrl.split(',')[1], 'base64'));
-    console.log(`rendered ${name}.png`);
+    for (const device of devices) {
+      const dataUrl = await tab.evaluate(([n, d]) => window.render(n, d), [name, device]);
+      writeFileSync(join(out, `${name}-${device.name}.png`), Buffer.from(dataUrl.split(',')[1], 'base64'));
+      console.log(`rendered ${name}-${device.name}.png`);
+    }
   }
 } finally {
   await browser.close();

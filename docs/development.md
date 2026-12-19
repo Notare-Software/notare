@@ -31,16 +31,34 @@ the generated files.
 
 ## Display list snapshots
 
-`fixtures/display-lists/` holds the display list the core lays out for each
-fixture. The web and Flutter tests read these files, so all renderers test the
-same input. After an intended layout change run
+`fixtures/display-lists/<fixture>-<device>.json` holds the layout (display list
+and timeline) the core produces for each fixture on each device preset in
+`fixtures/goldens/devices.json`. The web and Flutter tests read these files, so
+all renderers test the same input. After an intended layout change run
 `UPDATE_SNAPSHOTS=1 cargo test -p notare-layout` and commit the changes; CI fails
 if they are out of date.
 
+## Font metrics
+
+The layout engine measures SMuFL glyphs and Inter text with tables in
+`crates/notare-layout/src/metrics.rs`, generated from the bundled fonts so that
+every platform lays out identically without reading font files at run time.
+After changing a font in `fonts/`, regenerate it and commit the result:
+
+```sh
+pip install fonttools
+python3 scripts/gen-metrics.py .
+```
+
+A `notare-vello` test checks the tables against the fonts.
+
 ## Golden images
 
-Every renderer draws each fixture at 10 pixels per staff space and the result
-is compared with the Vello reference images in `fixtures/goldens/`.
+`fixtures/goldens/devices.json` defines three presets: phone (390×844),
+tablet (820×1180) and desktop (1280×800), each at a pixel ratio of 2. Every
+renderer lays each fixture out for each preset's viewport, paints it at the
+layout's staff space times the pixel ratio into `<fixture>-<device>.png`, and
+the result is compared with the Vello reference images in `fixtures/goldens/`.
 
 ```sh
 cargo run -p notare-vello --example render-goldens -- target/goldens/vello

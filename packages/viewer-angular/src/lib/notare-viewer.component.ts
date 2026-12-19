@@ -56,8 +56,8 @@ export class NotareViewerComponent {
         return;
       }
       layoutScore(score, { instrumentPitch, ...(target ? { target } : {}) }).then(
-        (list) => {
-          if (request === this.request) this.laidOut.set(list);
+        (layout) => {
+          if (request === this.request) this.laidOut.set(layout.displayList);
         },
         (error: unknown) => {
           if (request !== this.request) return;

@@ -50,6 +50,9 @@ class DisplayListPainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.butt;
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
     for (final item in displayList.items) {
       switch (item) {
         case LineItem():
@@ -59,13 +62,40 @@ class DisplayListPainter extends CustomPainter {
             Offset(item.x2 * s, item.y2 * s),
             stroke,
           );
+        case PathItem():
+          final path = Path();
+          for (final op in item.ops) {
+            switch (op) {
+              case MoveTo():
+                path.moveTo(op.x * s, op.y * s);
+              case LineTo():
+                path.lineTo(op.x * s, op.y * s);
+              case CubicTo():
+                path.cubicTo(
+                  op.x1 * s,
+                  op.y1 * s,
+                  op.x2 * s,
+                  op.y2 * s,
+                  op.x * s,
+                  op.y * s,
+                );
+              case ClosePath():
+                path.close();
+            }
+          }
+          if (item.fill) {
+            canvas.drawPath(path, fill);
+          } else {
+            stroke.strokeWidth = item.thickness * s;
+            canvas.drawPath(path, stroke);
+          }
         case GlyphItem():
           _paintText(
             canvas,
             String.fromCharCode(item.codepoint),
             TextStyle(
               color: color,
-              fontSize: 4 * s,
+              fontSize: 4 * s * item.scale,
               fontFamily: musicFontFamily,
               package: musicFontPackage,
               fontFeatures: _noKerning,
@@ -85,7 +115,7 @@ class DisplayListPainter extends CustomPainter {
               package: textFontPackage,
               fontFeatures: _noKerning,
               height: 1,
-              fontWeight: item.style == TextItemStyle.sectionName
+              fontWeight: item.style.isBold
                   ? FontWeight.bold
                   : FontWeight.normal,
             ),
