@@ -1,0 +1,78 @@
+# Contributing to Notare
+
+Thanks for helping build Notare. This guide covers how to propose changes and
+the sign-off every commit needs.
+
+## Before you start
+
+- For anything bigger than a small fix, open an issue first so we can agree on
+  the approach. The product spec and decisions in the
+  [wiki](https://github.com/Notare-Software/notare/wiki) describe where the
+  project is going.
+- Notare uses Sibelius vocabulary wherever Sibelius has a term (Bar, not
+  Measure). New code, UI text and docs should use the glossary in the wiki.
+
+## Developer Certificate of Origin (DCO)
+
+Notare does not use a contributor license agreement. Instead, every commit must
+be signed off under the [Developer Certificate of Origin 1.1](https://developercertificate.org).
+Signing off certifies that you wrote the change, or otherwise have the right to
+submit it under the project's open-source license (Apache-2.0).
+
+Sign off by adding a line to each commit message, using your real name and an
+email address you can be reached at:
+
+```
+Signed-off-by: Jane Doe <jane@example.com>
+```
+
+Git adds it for you with `git commit -s`. To sign off commits you already made
+on a branch:
+
+```sh
+git rebase --signoff main
+git push --force-with-lease
+```
+
+A CI check fails on pull requests that contain commits without a sign-off.
+
+## Making a change
+
+1. Fork the repository and create a branch from `main`.
+2. Make your change, with tests. The parts of the repository each have their
+   own checks:
+
+   | You changed | Run |
+   | --- | --- |
+   | `crates/`, `apps/desktop/` | `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
+   | `packages/viewer-core`, `packages/viewer-angular` | `pnpm build`, `pnpm test` |
+   | `packages/viewer-flutter` | `dart format .`, `flutter analyze`, `flutter test` |
+   | `schema/`, `fixtures/` | `pnpm validate:fixtures`, `cargo test -p notare-model` |
+
+3. If you changed the layout on purpose, refresh the display list snapshots
+   with `UPDATE_SNAPSHOTS=1 cargo test -p notare-layout` and commit them. The
+   web and Flutter tests read those snapshots.
+4. Open a pull request. CI runs only the jobs for the parts you touched.
+
+## The file format
+
+Once schema version 1 is frozen at the end of Phase 1, any change to the file
+format needs:
+
+- a new `schemaVersion` and a new folder under `schema/`,
+- a migration from the previous version in `crates/notare-model/src/migrate.rs`,
+- fixture coverage, since every fixture is migrated and round-tripped in CI.
+
+Never drop unknown fields on load: older editors must not strip newer data.
+
+## Code style
+
+- Rust: `rustfmt` defaults, no `unsafe` (the workspace forbids it), public items
+  documented.
+- TypeScript: strict mode, no `any` in public APIs.
+- Dart: `dart format` and `flutter_lints`, public members documented.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the
+Apache License 2.0, as stated in your DCO sign-off.

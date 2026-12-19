@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.otf binary
+*.woff2 binary
+*.png binary
+*.notare binary
+fixtures/display-lists/*.json linguist-generated=true

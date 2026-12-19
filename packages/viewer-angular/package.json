@@ -1,0 +1,35 @@
+{
+  "name": "@notare/viewer-angular",
+  "version": "0.0.0",
+  "description": "Angular component and service for the Notare viewer",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Notare-Software/notare.git",
+    "directory": "packages/viewer-angular"
+  },
+  "scripts": {
+    "build": "ng-packagr -p ng-package.json -c tsconfig.lib.json",
+    "typecheck": "tsc -p tsconfig.lib.json --noEmit",
+    "test": "echo \"@notare/viewer-angular: no tests yet\""
+  },
+  "peerDependencies": {
+    "@angular/common": "^22.0.0",
+    "@angular/core": "^22.0.0",
+    "@notare/viewer-core": "workspace:^"
+  },
+  "dependencies": {
+    "tslib": "^2.9.1"
+  },
+  "devDependencies": {
+    "@angular/common": "~22.3.4",
+    "@angular/compiler": "~22.3.4",
+    "@angular/compiler-cli": "~22.3.4",
+    "@angular/core": "~22.3.4",
+    "@notare/viewer-core": "workspace:^",
+    "ng-packagr": "~22.3.0",
+    "rxjs": "^7.8.2",
+    "typescript": "~6.0.3"
+  },
+  "sideEffects": false
+}

@@ -1,0 +1,6 @@
+packages:
+  - packages/viewer-core
+  - packages/viewer-angular
+ignoredBuiltDependencies:
+  - "@parcel/watcher"
+  - esbuild

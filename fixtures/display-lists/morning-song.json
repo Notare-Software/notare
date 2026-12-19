@@ -1,0 +1,1529 @@
+{
+  "version": 1,
+  "width": 158.3,
+  "height": 32.0,
+  "items": [
+    {
+      "kind": "text",
+      "text": "Verse",
+      "x": 1.0,
+      "y": 2.0,
+      "size": 1.6,
+      "align": "start",
+      "style": "sectionName"
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57424,
+      "x": 1.5,
+      "y": 9.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 5.2,
+      "y": 8.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57476,
+      "x": 6.7,
+      "y": 7.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57476,
+      "x": 6.7,
+      "y": 9.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57424,
+      "x": 1.5,
+      "y": 21.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57954,
+      "x": 5.2,
+      "y": 18.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57476,
+      "x": 6.7,
+      "y": 19.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57476,
+      "x": 6.7,
+      "y": 21.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 10.5,
+      "y": 11.0
+    },
+    {
+      "kind": "line",
+      "x1": 10.1,
+      "y1": 11.0,
+      "x2": 12.08,
+      "y2": 11.0,
+      "thickness": 0.16
+    },
+    {
+      "kind": "line",
+      "x1": 11.62,
+      "y1": 11.0,
+      "x2": 11.62,
+      "y2": 7.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 14.5,
+      "y": 9.5
+    },
+    {
+      "kind": "line",
+      "x1": 15.62,
+      "y1": 9.5,
+      "x2": 15.62,
+      "y2": 6.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 22.5,
+      "y": 9.0
+    },
+    {
+      "kind": "line",
+      "x1": 23.62,
+      "y1": 9.0,
+      "x2": 23.62,
+      "y2": 5.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 26.5,
+      "y": 8.5
+    },
+    {
+      "kind": "line",
+      "x1": 27.62,
+      "y1": 8.5,
+      "x2": 27.62,
+      "y2": 5.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 30.5,
+      "y": 9.0
+    },
+    {
+      "kind": "line",
+      "x1": 31.62,
+      "y1": 9.0,
+      "x2": 31.62,
+      "y2": 5.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 33.166664,
+      "y": 8.5
+    },
+    {
+      "kind": "line",
+      "x1": 34.286663,
+      "y1": 8.5,
+      "x2": 34.286663,
+      "y2": 5.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 35.833336,
+      "y": 8.0
+    },
+    {
+      "kind": "line",
+      "x1": 35.893337,
+      "y1": 8.0,
+      "x2": 35.893337,
+      "y2": 11.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 38.5,
+      "y": 8.5
+    },
+    {
+      "kind": "line",
+      "x1": 39.62,
+      "y1": 8.5,
+      "x2": 39.62,
+      "y2": 5.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "text",
+      "text": "F/A",
+      "x": 14.5,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "Bb",
+      "x": 30.5,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "C7",
+      "x": 38.5,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "Morn -",
+      "x": 11.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "ing",
+      "x": 15.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "light",
+      "x": 23.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "is",
+      "x": 27.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "ris -",
+      "x": 31.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "ing",
+      "x": 33.766663,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "on",
+      "x": 36.433334,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "high",
+      "x": 39.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 58597,
+      "x": 10.5,
+      "y": 20.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 58595,
+      "x": 14.5,
+      "y": 19.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 30.5,
+      "y": 21.0
+    },
+    {
+      "kind": "line",
+      "x1": 31.62,
+      "y1": 21.0,
+      "x2": 31.62,
+      "y2": 17.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 38.5,
+      "y": 19.0
+    },
+    {
+      "kind": "line",
+      "x1": 38.56,
+      "y1": 19.0,
+      "x2": 38.56,
+      "y2": 22.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "line",
+      "x1": 13.5,
+      "y1": 6.0,
+      "x2": 13.5,
+      "y2": 10.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 13.5,
+      "y1": 18.0,
+      "x2": 13.5,
+      "y2": 22.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 29.5,
+      "y1": 6.0,
+      "x2": 29.5,
+      "y2": 10.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 29.5,
+      "y1": 18.0,
+      "x2": 29.5,
+      "y2": 22.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 6.0,
+      "x2": 45.5,
+      "y2": 10.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 18.0,
+      "x2": 45.5,
+      "y2": 22.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 1.0,
+      "y1": 6.0,
+      "x2": 45.5,
+      "y2": 6.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 1.0,
+      "y1": 7.0,
+      "x2": 45.5,
+      "y2": 7.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 1.0,
+      "y1": 8.0,
+      "x2": 45.5,
+      "y2": 8.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 1.0,
+      "y1": 9.0,
+      "x2": 45.5,
+      "y2": 9.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 1.0,
+      "y1": 10.0,
+      "x2": 45.5,
+      "y2": 10.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 1.0,
+      "y1": 18.0,
+      "x2": 45.5,
+      "y2": 18.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 1.0,
+      "y1": 19.0,
+      "x2": 45.5,
+      "y2": 19.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 1.0,
+      "y1": 20.0,
+      "x2": 45.5,
+      "y2": 20.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 1.0,
+      "y1": 21.0,
+      "x2": 45.5,
+      "y2": 21.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 1.0,
+      "y1": 22.0,
+      "x2": 45.5,
+      "y2": 22.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "text",
+      "text": "Chorus",
+      "x": 45.5,
+      "y": 2.0,
+      "size": 1.6,
+      "align": "start",
+      "style": "sectionName"
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 47.0,
+      "y": 8.5
+    },
+    {
+      "kind": "line",
+      "x1": 48.12,
+      "y1": 8.5,
+      "x2": 48.12,
+      "y2": 5.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 55.0,
+      "y": 7.5
+    },
+    {
+      "kind": "line",
+      "x1": 55.06,
+      "y1": 7.5,
+      "x2": 55.06,
+      "y2": 11.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 63.0,
+      "y": 8.0
+    },
+    {
+      "kind": "line",
+      "x1": 63.06,
+      "y1": 8.0,
+      "x2": 63.06,
+      "y2": 11.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 67.0,
+      "y": 8.5
+    },
+    {
+      "kind": "line",
+      "x1": 68.12,
+      "y1": 8.5,
+      "x2": 68.12,
+      "y2": 5.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 71.0,
+      "y": 9.0
+    },
+    {
+      "kind": "line",
+      "x1": 72.12,
+      "y1": 9.0,
+      "x2": 72.12,
+      "y2": 5.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "text",
+      "text": "F",
+      "x": 47.0,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "Bb",
+      "x": 63.0,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "C7",
+      "x": 71.0,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "Sing",
+      "x": 47.6,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "out",
+      "x": 55.6,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "the",
+      "x": 63.6,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "new",
+      "x": 67.6,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "day",
+      "x": 71.6,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57506,
+      "x": 47.0,
+      "y": 21.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 58595,
+      "x": 63.0,
+      "y": 19.0
+    },
+    {
+      "kind": "line",
+      "x1": 62.0,
+      "y1": 6.0,
+      "x2": 62.0,
+      "y2": 10.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 62.0,
+      "y1": 18.0,
+      "x2": 62.0,
+      "y2": 22.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 6.0,
+      "x2": 78.0,
+      "y2": 10.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 18.0,
+      "x2": 78.0,
+      "y2": 22.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 6.0,
+      "x2": 78.0,
+      "y2": 6.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 7.0,
+      "x2": 78.0,
+      "y2": 7.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 8.0,
+      "x2": 78.0,
+      "y2": 8.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 9.0,
+      "x2": 78.0,
+      "y2": 9.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 10.0,
+      "x2": 78.0,
+      "y2": 10.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 18.0,
+      "x2": 78.0,
+      "y2": 18.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 19.0,
+      "x2": 78.0,
+      "y2": 19.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 20.0,
+      "x2": 78.0,
+      "y2": 20.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 21.0,
+      "x2": 78.0,
+      "y2": 21.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 45.5,
+      "y1": 22.0,
+      "x2": 78.0,
+      "y2": 22.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "text",
+      "text": "Verse",
+      "x": 78.0,
+      "y": 2.0,
+      "size": 1.6,
+      "align": "start",
+      "style": "sectionName"
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 79.5,
+      "y": 11.0
+    },
+    {
+      "kind": "line",
+      "x1": 79.1,
+      "y1": 11.0,
+      "x2": 81.08,
+      "y2": 11.0,
+      "thickness": 0.16
+    },
+    {
+      "kind": "line",
+      "x1": 80.62,
+      "y1": 11.0,
+      "x2": 80.62,
+      "y2": 7.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 83.5,
+      "y": 9.5
+    },
+    {
+      "kind": "line",
+      "x1": 84.62,
+      "y1": 9.5,
+      "x2": 84.62,
+      "y2": 6.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 91.5,
+      "y": 9.0
+    },
+    {
+      "kind": "line",
+      "x1": 92.62,
+      "y1": 9.0,
+      "x2": 92.62,
+      "y2": 5.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 95.5,
+      "y": 8.5
+    },
+    {
+      "kind": "line",
+      "x1": 96.62,
+      "y1": 8.5,
+      "x2": 96.62,
+      "y2": 5.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 99.5,
+      "y": 9.0
+    },
+    {
+      "kind": "line",
+      "x1": 100.62,
+      "y1": 9.0,
+      "x2": 100.62,
+      "y2": 5.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 102.166664,
+      "y": 8.5
+    },
+    {
+      "kind": "line",
+      "x1": 103.28667,
+      "y1": 8.5,
+      "x2": 103.28667,
+      "y2": 5.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 104.833336,
+      "y": 8.0
+    },
+    {
+      "kind": "line",
+      "x1": 104.89333,
+      "y1": 8.0,
+      "x2": 104.89333,
+      "y2": 11.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 107.5,
+      "y": 8.5
+    },
+    {
+      "kind": "line",
+      "x1": 108.62,
+      "y1": 8.5,
+      "x2": 108.62,
+      "y2": 5.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "text",
+      "text": "F/A",
+      "x": 83.5,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "Bb",
+      "x": 99.5,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "C7",
+      "x": 107.5,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "Eve -",
+      "x": 80.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "ning",
+      "x": 84.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "falls",
+      "x": 92.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "on",
+      "x": 96.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "qui -",
+      "x": 100.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "et",
+      "x": 102.76666,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "green",
+      "x": 105.433334,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "fields",
+      "x": 108.1,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 58597,
+      "x": 79.5,
+      "y": 20.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 58595,
+      "x": 83.5,
+      "y": 19.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 99.5,
+      "y": 21.0
+    },
+    {
+      "kind": "line",
+      "x1": 100.62,
+      "y1": 21.0,
+      "x2": 100.62,
+      "y2": 17.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 107.5,
+      "y": 19.0
+    },
+    {
+      "kind": "line",
+      "x1": 107.56,
+      "y1": 19.0,
+      "x2": 107.56,
+      "y2": 22.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "line",
+      "x1": 82.5,
+      "y1": 6.0,
+      "x2": 82.5,
+      "y2": 10.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 82.5,
+      "y1": 18.0,
+      "x2": 82.5,
+      "y2": 22.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 98.5,
+      "y1": 6.0,
+      "x2": 98.5,
+      "y2": 10.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 98.5,
+      "y1": 18.0,
+      "x2": 98.5,
+      "y2": 22.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 6.0,
+      "x2": 114.5,
+      "y2": 10.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 18.0,
+      "x2": 114.5,
+      "y2": 22.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 6.0,
+      "x2": 114.5,
+      "y2": 6.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 7.0,
+      "x2": 114.5,
+      "y2": 7.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 8.0,
+      "x2": 114.5,
+      "y2": 8.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 9.0,
+      "x2": 114.5,
+      "y2": 9.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 10.0,
+      "x2": 114.5,
+      "y2": 10.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 18.0,
+      "x2": 114.5,
+      "y2": 18.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 19.0,
+      "x2": 114.5,
+      "y2": 19.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 20.0,
+      "x2": 114.5,
+      "y2": 20.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 21.0,
+      "x2": 114.5,
+      "y2": 21.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 78.0,
+      "y1": 22.0,
+      "x2": 114.5,
+      "y2": 22.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "text",
+      "text": "Final Chorus",
+      "x": 114.5,
+      "y": 2.0,
+      "size": 1.6,
+      "align": "start",
+      "style": "sectionName"
+    },
+    {
+      "kind": "line",
+      "x1": 115.1,
+      "y1": 6.0,
+      "x2": 115.1,
+      "y2": 10.0,
+      "thickness": 0.26
+    },
+    {
+      "kind": "line",
+      "x1": 115.1,
+      "y1": 18.0,
+      "x2": 115.1,
+      "y2": 22.0,
+      "thickness": 0.26
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 116.0,
+      "y": 8.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 117.0,
+      "y": 6.5
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 118.0,
+      "y": 8.5
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 119.0,
+      "y": 7.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 120.0,
+      "y": 9.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 121.0,
+      "y": 7.5
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57476,
+      "x": 122.5,
+      "y": 7.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57476,
+      "x": 122.5,
+      "y": 9.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 116.0,
+      "y": 20.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 117.0,
+      "y": 18.5
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 118.0,
+      "y": 20.5
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57952,
+      "x": 119.0,
+      "y": 19.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57476,
+      "x": 120.5,
+      "y": 19.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57476,
+      "x": 120.5,
+      "y": 21.0
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 126.3,
+      "y": 8.0
+    },
+    {
+      "kind": "line",
+      "x1": 126.36,
+      "y1": 8.0,
+      "x2": 126.36,
+      "y2": 11.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 134.3,
+      "y": 7.0
+    },
+    {
+      "kind": "line",
+      "x1": 134.36,
+      "y1": 7.0,
+      "x2": 134.36,
+      "y2": 10.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 142.3,
+      "y": 7.5
+    },
+    {
+      "kind": "line",
+      "x1": 142.36,
+      "y1": 7.5,
+      "x2": 142.36,
+      "y2": 11.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57508,
+      "x": 146.3,
+      "y": 8.0
+    },
+    {
+      "kind": "line",
+      "x1": 146.36,
+      "y1": 8.0,
+      "x2": 146.36,
+      "y2": 11.5,
+      "thickness": 0.12
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57507,
+      "x": 150.3,
+      "y": 8.5
+    },
+    {
+      "kind": "line",
+      "x1": 151.42,
+      "y1": 8.5,
+      "x2": 151.42,
+      "y2": 5.0,
+      "thickness": 0.12
+    },
+    {
+      "kind": "text",
+      "text": "Gb",
+      "x": 126.3,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "Cb",
+      "x": 142.3,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "Db7",
+      "x": 150.3,
+      "y": 3.5,
+      "size": 1.4,
+      "align": "start",
+      "style": "chordSymbol"
+    },
+    {
+      "kind": "text",
+      "text": "Sing",
+      "x": 126.9,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "out",
+      "x": 134.90001,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "the",
+      "x": 142.90001,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "new",
+      "x": 146.90001,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "text",
+      "text": "day",
+      "x": 150.90001,
+      "y": 13.5,
+      "size": 1.4,
+      "align": "center",
+      "style": "lyric"
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 57506,
+      "x": 126.3,
+      "y": 20.5
+    },
+    {
+      "kind": "glyph",
+      "codepoint": 58595,
+      "x": 142.3,
+      "y": 19.0
+    },
+    {
+      "kind": "line",
+      "x1": 141.3,
+      "y1": 6.0,
+      "x2": 141.3,
+      "y2": 10.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 141.3,
+      "y1": 18.0,
+      "x2": 141.3,
+      "y2": 22.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 157.3,
+      "y1": 6.0,
+      "x2": 157.3,
+      "y2": 10.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 157.3,
+      "y1": 18.0,
+      "x2": 157.3,
+      "y2": 22.0,
+      "thickness": 0.156
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 6.0,
+      "x2": 157.3,
+      "y2": 6.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 7.0,
+      "x2": 157.3,
+      "y2": 7.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 8.0,
+      "x2": 157.3,
+      "y2": 8.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 9.0,
+      "x2": 157.3,
+      "y2": 9.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 10.0,
+      "x2": 157.3,
+      "y2": 10.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 18.0,
+      "x2": 157.3,
+      "y2": 18.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 19.0,
+      "x2": 157.3,
+      "y2": 19.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 20.0,
+      "x2": 157.3,
+      "y2": 20.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 21.0,
+      "x2": 157.3,
+      "y2": 21.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 114.5,
+      "y1": 22.0,
+      "x2": 157.3,
+      "y2": 22.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 156.7,
+      "y1": 6.0,
+      "x2": 156.7,
+      "y2": 10.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 157.05,
+      "y1": 6.0,
+      "x2": 157.05,
+      "y2": 10.0,
+      "thickness": 0.5
+    },
+    {
+      "kind": "line",
+      "x1": 156.7,
+      "y1": 18.0,
+      "x2": 156.7,
+      "y2": 22.0,
+      "thickness": 0.13
+    },
+    {
+      "kind": "line",
+      "x1": 157.05,
+      "y1": 18.0,
+      "x2": 157.05,
+      "y2": 22.0,
+      "thickness": 0.5
+    }
+  ]
+}

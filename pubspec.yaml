@@ -1,0 +1,10 @@
+# Dart pub workspace for the Flutter viewer. Run `flutter pub get` here once,
+# then work inside packages/viewer-flutter.
+name: notare_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+workspace:
+  - packages/viewer-flutter

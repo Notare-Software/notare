@@ -1,0 +1,15 @@
+[package]
+name = "notare-engine"
+description = "Notare editing commands, transposition, bar computation, performance order and tempo map"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+notare-model.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "notare-playback"
+description = "Notare MIDI event sequencer and SoundFont synth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+notare-model.workspace = true
+
+[lints]
+workspace = true
