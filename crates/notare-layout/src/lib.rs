@@ -1449,7 +1449,7 @@ impl Engraver<'_, '_> {
             cursor = x + w;
         }
         // Section names, above the first row.
-        let row2 = out.top.unwrap_or(row1).min(row1 - 1.6) - 0.8;
+        let row2 = out.top.unwrap_or(row1).min(row1 - 1.6) - 0.5;
         for b in line.from..line.to {
             let bar = &self.bars[b];
             if bar.section_start {
