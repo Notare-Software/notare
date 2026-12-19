@@ -77,6 +77,10 @@ for (const folder of folders.map((f) => resolve(f))) {
     const ok = share <= MAX_MISMATCH && worst <= MAX_PER_CELL;
     failed ||= !ok;
     writeFileSync(join(diffDir, file), PNG.sync.write(diff));
+    if (!ok) {
+      const top = [...cells.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+      console.log(`     worst squares (x,y in ${CELL}px units: pixels): ${top.map(([k, n]) => `${k}: ${n}`).join(', ')}`);
+    }
     console.log(
       `${ok ? 'ok  ' : 'FAIL'} ${label}/${file}: ${mismatched} of ${ink} ink pixels differ ` +
         `(${(share * 100).toFixed(2)}%), at most ${worst} in one ${CELL}px square`,

@@ -47,11 +47,18 @@ const server = createServer((req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  env: { ...process.env, FONTCONFIG_FILE: process.env.NOTARE_FONTCONFIG ?? join(root, 'scripts/fontconfig/fonts.conf') },
+});
 try {
   const tab = await browser.newPage({ deviceScaleFactor: 1 });
   await tab.goto(url);
   await tab.waitForFunction(() => window.ready === true);
+  console.log(`${browser.version()}, fonts:`, await tab.evaluate(async () => {
+    const { loadFonts } = await import('/packages/viewer-core/dist/index.js');
+    await loadFonts();
+    return ['40px Bravura', '16px Inter', 'bold 16px Inter'].map((f) => `${f}=${document.fonts.check(f)}`).join(' ');
+  }));
   const names = readdirSync(join(root, 'fixtures'))
     .filter((f) => f.endsWith('.notare.json'))
     .map((f) => f.replace('.notare.json', ''))
