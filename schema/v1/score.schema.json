@@ -1,0 +1,561 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Notare-Software/notare/schema/v1/score.schema.json",
+  "title": "Notare score, schema version 1 (DRAFT)",
+  "description": "The score.json inside a .notare file, and the whole of a .notare.json file. DRAFT: version 1 may change until it is frozen at the end of Phase 1. Unknown fields are allowed everywhere so that newer files stay readable; readers keep them and write them back.",
+  "type": "object",
+  "required": [
+    "format",
+    "schemaVersion"
+  ],
+  "properties": {
+    "format": {
+      "const": "notare"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "minReaderVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Oldest reader that may open this file read-only."
+    },
+    "generator": {
+      "type": "string",
+      "description": "The app that wrote the file."
+    },
+    "info": {
+      "$ref": "#/$defs/scoreInfo"
+    },
+    "instruments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/instrument"
+      }
+    },
+    "sections": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/section"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "description": "Sections by id. Sections not in the arrangement sit on the Shelf and are not drawn by the viewer."
+    },
+    "arrangement": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/arrangementEntry"
+      }
+    },
+    "views": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/view"
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "description": "Third-party data keyed by reverse domain name, for example com.example.tool.",
+      "propertyNames": {
+        "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "A short stable id."
+    },
+    "fraction": {
+      "description": "Whole notes as [numerator, denominator]; [3, 8] is a dotted quarter.",
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "integer",
+          "minimum": 1
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "positiveFraction": {
+      "description": "A fraction greater than zero.",
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "integer",
+          "minimum": 1
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "scoreInfo": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "composer": {
+          "type": "string"
+        },
+        "arranger": {
+          "type": "string"
+        },
+        "lyricist": {
+          "type": "string"
+        },
+        "copyright": {
+          "type": "string"
+        },
+        "dedication": {
+          "type": "string"
+        },
+        "opus": {
+          "type": "string"
+        },
+        "organRegistration": {
+          "type": "string"
+        },
+        "custom": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Custom fields, for example ccli."
+        }
+      }
+    },
+    "instrument": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "staves"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "type": "string",
+          "description": "Instrument type, for example trumpet.bflat."
+        },
+        "name": {
+          "type": "string"
+        },
+        "transposition": {
+          "$ref": "#/$defs/interval"
+        },
+        "staves": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/staff"
+          }
+        },
+        "showChordSymbols": {
+          "type": "boolean",
+          "default": false
+        },
+        "playback": {
+          "type": "object",
+          "properties": {
+            "program": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127
+            }
+          }
+        }
+      }
+    },
+    "interval": {
+      "type": "object",
+      "required": [
+        "diatonic",
+        "chromatic"
+      ],
+      "description": "Written pitch relative to sounding pitch. A B-flat trumpet sounds a major second lower: diatonic -1, chromatic -2.",
+      "properties": {
+        "diatonic": {
+          "type": "integer"
+        },
+        "chromatic": {
+          "type": "integer"
+        }
+      }
+    },
+    "staff": {
+      "type": "object",
+      "required": [
+        "id",
+        "clef"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "staffType": {
+          "enum": [
+            "standard",
+            "tab",
+            "percussion"
+          ],
+          "default": "standard"
+        },
+        "clef": {
+          "enum": [
+            "treble",
+            "treble8vb",
+            "bass",
+            "alto",
+            "tenor",
+            "percussion",
+            "tab"
+          ]
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": [
+        "name",
+        "key",
+        "time"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "pickup": {
+          "$ref": "#/$defs/positiveFraction"
+        },
+        "key": {
+          "type": "object",
+          "required": [
+            "fifths"
+          ],
+          "properties": {
+            "fifths": {
+              "type": "integer",
+              "minimum": -7,
+              "maximum": 7
+            }
+          }
+        },
+        "time": {
+          "type": "object",
+          "required": [
+            "beats",
+            "beatType"
+          ],
+          "properties": {
+            "beats": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "beatType": {
+              "enum": [
+                1,
+                2,
+                4,
+                8,
+                16,
+                32,
+                64
+              ]
+            }
+          }
+        },
+        "tempo": {
+          "$ref": "#/$defs/tempo"
+        },
+        "hiddenInstruments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "staves": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "voices"
+            ],
+            "properties": {
+              "voices": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/event"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "chordSymbols": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/chordSymbol"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "lyrics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lyric"
+          }
+        },
+        "endingOf": {
+          "$ref": "#/$defs/id",
+          "description": "For an alternate ending, the shared section it ends."
+        },
+        "endingNumber": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "tempo": {
+      "type": "object",
+      "required": [
+        "beatUnit",
+        "bpm"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "beatUnit": {
+          "$ref": "#/$defs/positiveFraction"
+        },
+        "bpm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "dur"
+      ],
+      "description": "A note, chord or rest. No notes means a rest.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "at": {
+          "$ref": "#/$defs/fraction"
+        },
+        "dur": {
+          "$ref": "#/$defs/positiveFraction"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/note"
+          }
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "required": [
+        "pitch"
+      ],
+      "properties": {
+        "pitch": {
+          "$ref": "#/$defs/pitch"
+        },
+        "tie": {
+          "type": "boolean"
+        }
+      }
+    },
+    "pitch": {
+      "type": "object",
+      "required": [
+        "step",
+        "octave"
+      ],
+      "description": "Sounding (concert) pitch with its spelling.",
+      "properties": {
+        "step": {
+          "enum": [
+            "C",
+            "D",
+            "E",
+            "F",
+            "G",
+            "A",
+            "B"
+          ]
+        },
+        "alter": {
+          "type": "integer",
+          "minimum": -2,
+          "maximum": 2,
+          "default": 0
+        },
+        "octave": {
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 9
+        }
+      }
+    },
+    "chordSymbol": {
+      "type": "object",
+      "required": [
+        "at",
+        "root",
+        "quality"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/fraction"
+        },
+        "root": {
+          "type": "string",
+          "pattern": "^[A-G](b|bb|#|##)?$"
+        },
+        "quality": {
+          "type": "string"
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bass": {
+          "type": "string",
+          "pattern": "^[A-G](b|bb|#|##)?$"
+        }
+      }
+    },
+    "line": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "type": "string",
+          "description": "slur, hairpin.cresc, hairpin.dim, ottava.up, pedal, rit, trill and so on."
+        },
+        "from": {
+          "$ref": "#/$defs/id"
+        },
+        "to": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "lyric": {
+      "type": "object",
+      "required": [
+        "event",
+        "text"
+      ],
+      "properties": {
+        "event": {
+          "$ref": "#/$defs/id"
+        },
+        "text": {
+          "type": "string"
+        },
+        "syllabic": {
+          "enum": [
+            "single",
+            "begin",
+            "middle",
+            "end"
+          ]
+        }
+      }
+    },
+    "arrangementEntry": {
+      "type": "object",
+      "required": [
+        "id",
+        "sectionId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "sectionId": {
+          "$ref": "#/$defs/id"
+        },
+        "lyrics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lyric"
+          },
+          "description": "Replaces the section's lyrics for this entry. Lyrics are the only override."
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "instruments"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "instruments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    }
+  }
+}

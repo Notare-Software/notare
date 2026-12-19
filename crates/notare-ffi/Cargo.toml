@@ -1,0 +1,20 @@
+[package]
+name = "notare-ffi"
+description = "Dart bindings to the Notare core through flutter_rust_bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+notare-model.workspace = true
+notare-layout.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,400 @@
+{
+  "format": "notare",
+  "schemaVersion": 1,
+  "generator": "Notare fixtures",
+  "info": {
+    "title": "Two Endings",
+    "subtitle": "Linked repeat with alternate endings"
+  },
+  "instruments": [
+    {
+      "id": "i-vln",
+      "type": "strings.violin",
+      "name": "Violin",
+      "staves": [
+        {
+          "id": "s-vln",
+          "staffType": "standard",
+          "clef": "treble"
+        }
+      ],
+      "showChordSymbols": false
+    }
+  ],
+  "sections": {
+    "sec-a": {
+      "name": "A",
+      "pickup": [
+        1,
+        8
+      ],
+      "key": {
+        "fifths": 1
+      },
+      "time": {
+        "beats": 6,
+        "beatType": 8
+      },
+      "tempo": {
+        "text": "Lilting",
+        "beatUnit": [
+          3,
+          8
+        ],
+        "bpm": 60
+      },
+      "staves": {
+        "s-vln": {
+          "voices": [
+            [
+              {
+                "id": "e1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e2",
+                "at": [
+                  1,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e3",
+                "at": [
+                  1,
+                  2
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 1,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e4",
+                "at": [
+                  5,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e5",
+                "at": [
+                  7,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e6",
+                "at": [
+                  5,
+                  4
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      },
+      "lines": [
+        {
+          "id": "l1",
+          "type": "slur",
+          "from": "e3",
+          "to": "e4"
+        }
+      ]
+    },
+    "sec-a-end1": {
+      "name": "Ending 1",
+      "key": {
+        "fifths": 1
+      },
+      "time": {
+        "beats": 6,
+        "beatType": 8
+      },
+      "staves": {
+        "s-vln": {
+          "voices": [
+            [
+              {
+                "id": "e1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e2",
+                "at": [
+                  1,
+                  4
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e3",
+                "at": [
+                  3,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e4",
+                "at": [
+                  5,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      },
+      "endingOf": "sec-a",
+      "endingNumber": 1
+    },
+    "sec-a-end2": {
+      "name": "Ending 2",
+      "key": {
+        "fifths": 1
+      },
+      "time": {
+        "beats": 6,
+        "beatType": 8
+      },
+      "staves": {
+        "s-vln": {
+          "voices": [
+            [
+              {
+                "id": "e1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e2",
+                "at": [
+                  3,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      },
+      "endingOf": "sec-a",
+      "endingNumber": 2
+    },
+    "sec-sketch": {
+      "name": "Sketch (on the Shelf)",
+      "key": {
+        "fifths": 1
+      },
+      "time": {
+        "beats": 6,
+        "beatType": 8
+      },
+      "staves": {
+        "s-vln": {
+          "voices": [
+            [
+              {
+                "id": "e1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  3,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "arrangement": [
+    {
+      "id": "a1",
+      "sectionId": "sec-a"
+    },
+    {
+      "id": "a2",
+      "sectionId": "sec-a-end1"
+    },
+    {
+      "id": "a3",
+      "sectionId": "sec-a"
+    },
+    {
+      "id": "a4",
+      "sectionId": "sec-a-end2"
+    }
+  ]
+}
