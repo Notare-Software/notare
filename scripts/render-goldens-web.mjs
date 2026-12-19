@@ -48,7 +48,9 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
 const browser = await chromium.launch({
-  env: { ...process.env, FONTCONFIG_FILE: process.env.NOTARE_FONTCONFIG ?? join(root, 'scripts/fontconfig/fonts.conf') },
+  // Vello draws glyphs unhinted. Chromium's default hinting depends on the
+  // machine, so turn it off to get the same text on every runner.
+  args: ['--font-render-hinting=none'],
 });
 try {
   const tab = await browser.newPage({ deviceScaleFactor: 1 });
