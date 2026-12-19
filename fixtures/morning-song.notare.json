@@ -32,7 +32,7 @@
     {
       "id": "i-tpt",
       "type": "trumpet.bflat",
-      "name": "Trumpet in B-flat",
+      "name": "Trumpet in Bb",
       "transposition": {
         "diatonic": -1,
         "chromatic": -2
