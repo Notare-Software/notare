@@ -41,8 +41,8 @@ The code lives in `crates/notare-layout`: horizontal room in
 | 4 | Ottava lines (8va, 15ma) | 0.6 |
 | 5 | Trills, rit. and accel. | 0.6 |
 | 6 | Chord Symbols | 1.0 |
-| 7 | Bar numbers, tempo marks, Rehearsal Marks, system text (top staff) | 0.5 / 1.0 |
-| 8 | Section names (top staff), outside the whole of row 7 | 0.8 |
+| 7 | Bar numbers, then section names (top staff) | 0.5 / 0.8 |
+| 8 | Tempo marks, Rehearsal Marks, system text (top staff) | 1.0 |
 
 ## Below the staff (1 = closest)
 
@@ -82,9 +82,17 @@ squeezed.
   other expression text starts at the note. Neighbours need 0.8 sp. A hairpin
   starts 0.4 sp after a dynamic at its start, ends 0.4 sp before one at its
   end, and is at least 2.0 sp long; within a bar the notes move apart to fit.
-- **H6. Chord Symbols** start at their beat. Neighbours need 1.0 sp.
+- **H6. Chord Symbols** are centered on their beat's notehead. Neighbours
+  need 1.0 sp.
 - **H7. System row.** Tempo marks, Rehearsal Marks and system text start at
   least 1.0 sp after the one before.
+
+## Slurs
+
+A slur's control points sit 12% of its width in from each end, so it rises
+steeply. Its bulge is at least 0.6 + 0.08 × width sp (up to 3 sp) and grows,
+up to 8 sp, until the curve clears every note, stem and beam it spans by
+0.75 sp. Its ends clear articulations on the notehead side by 0.3 sp.
 
 ## Not covered yet
 

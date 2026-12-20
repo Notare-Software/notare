@@ -310,6 +310,40 @@ impl Out {
         );
     }
 
+    /// A slur: like [`Out::arc`], with its control points nearer the ends
+    /// so it rises steeply and clears the notes it spans. `height` scales
+    /// the bulge as in [`slur_base_y`] and [`SLUR_LIFT`].
+    pub fn slur(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, height: f32, thickness: f32) {
+        let w = x2 - x1;
+        let (c1x, c2x) = (x1 + w * SLUR_REACH, x2 - w * SLUR_REACH);
+        let k = height * 1.33;
+        let inner = (height - height.signum() * thickness) * 1.33;
+        self.path(
+            vec![
+                PathOp::MoveTo { x: x1, y: y1 },
+                PathOp::CubicTo {
+                    x1: c1x,
+                    y1: y1 + k,
+                    x2: c2x,
+                    y2: y2 + k,
+                    x: x2,
+                    y: y2,
+                },
+                PathOp::CubicTo {
+                    x1: c2x,
+                    y1: y2 + inner,
+                    x2: c1x,
+                    y2: y1 + inner,
+                    x: x1,
+                    y: y1,
+                },
+                PathOp::Close,
+            ],
+            true,
+            0.0,
+        );
+    }
+
     /// A small open circle (hairpin niente).
     pub fn circle(&mut self, cx: f32, cy: f32, r: f32, thickness: f32) {
         const K: f32 = 0.552_284_8;
@@ -386,6 +420,39 @@ impl Out {
             other.items.push(shift(item, dx, dy));
         }
     }
+}
+
+/// How far in from each end a slur's control points sit, as a share of its
+/// width. Smaller is steeper at the ends.
+pub(crate) const SLUR_REACH: f32 = 0.12;
+
+/// A slur's bulge at curve parameter `t` is `SLUR_LIFT * t * (1 - t) * height`.
+pub(crate) const SLUR_LIFT: f32 = 3.0 * 1.33;
+
+/// y of the slur's chord (no bulge) at curve parameter `t`.
+pub(crate) fn slur_base_y(y1: f32, y2: f32, t: f32) -> f32 {
+    let u = 1.0 - t;
+    (u * u * u + 3.0 * u * u * t) * y1 + (3.0 * u * t * t + t * t * t) * y2
+}
+
+/// The curve parameter where a slur from `x1` to `x2` passes `x`.
+pub(crate) fn slur_t(x1: f32, x2: f32, x: f32) -> f32 {
+    let w = x2 - x1;
+    let (c1, c2) = (x1 + w * SLUR_REACH, x2 - w * SLUR_REACH);
+    let at = |t: f32| {
+        let u = 1.0 - t;
+        u * u * u * x1 + 3.0 * u * u * t * c1 + 3.0 * u * t * t * c2 + t * t * t * x2
+    };
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..24 {
+        let mid = (lo + hi) / 2.0;
+        if at(mid) < x {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    (lo + hi) / 2.0
 }
 
 /// The box of a line of text: ascent 0.75 and descent 0.25 of its size.

@@ -836,18 +836,19 @@ fn space_bar(
         }
         rows.push(row);
 
-        // H6: Chord Symbols, starting at their position.
+        // H6: Chord Symbols, centered on the beat's notehead.
         if staff.inst.show_chord_symbols {
             let mut row: Vec<Extent> = section
                 .chord_symbols
                 .iter()
                 .filter(|c| c.at >= start && c.at < end)
                 .map(|c| {
-                    let dx = c.offset.map_or(0.0, |o| o.x as f32);
+                    let mid = NOTEHEAD / 2.0 + c.offset.map_or(0.0, |o| o.x as f32);
+                    let w = chord_width(c, options, section, staff.inst);
                     Extent {
                         at: c.at,
-                        left: dx,
-                        right: dx + chord_width(c, options, section, staff.inst),
+                        left: mid - w / 2.0,
+                        right: mid + w / 2.0,
                         gap: 1.0,
                     }
                 })

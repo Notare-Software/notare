@@ -883,21 +883,46 @@ impl Engraver<'_, '_> {
                         g.stem_end.unwrap_or(g.bottom).max(g.bottom) + 0.6
                     }
                 };
-                let segment = |out: &mut Out, x1: f32, y1: f32, x2: f32, y2: f32| {
-                    let w = (x2 - x1).max(1.0);
-                    let h = (0.5 + w * 0.06).min(2.0);
-                    out.arc(x1, y1, x2, y2, if above { -h } else { h }, 0.2);
+                let segment =
+                    |out: &mut Out, x1: f32, y1: f32, x2: f32, y2: f32, inner: (f32, f32)| {
+                        let w = (x2 - x1).max(1.0);
+                        let h = (0.6 + w * 0.08).min(3.0);
+                        let h = slur_height(out, x1, y1, x2, y2, if above { -h } else { h }, inner);
+                        out.slur(x1, y1, x2, y2, h, 0.2);
+                    };
+                // Clear of articulations on the end notes, on the notehead side.
+                let end = |g: &EvGeom| {
+                    let ink = &outs[g.line][s];
+                    let y = end_y(g);
+                    let (x0, x1) = (g.x, g.x + g.head_w);
+                    if above && !g.stem_up {
+                        notes_top(ink, x0, x1).map_or(y, |t| y.min(t - 0.3))
+                    } else if !above && g.stem_up {
+                        notes_bottom(ink, x0, x1).map_or(y, |b| y.max(b + 0.3))
+                    } else {
+                        y
+                    }
                 };
-                let (xa, ya) = (a.x + a.head_w / 2.0, end_y(a));
-                let (xb, yb) = (b.x + b.head_w / 2.0, end_y(b));
+                let (xa, ya) = (a.x + a.head_w / 2.0, end(a));
+                let (xb, yb) = (b.x + b.head_w / 2.0, end(b));
                 if a.line == b.line {
                     // Clear notes in between.
-                    segment(&mut outs[a.line][s], xa, ya, xb, yb);
+                    let inner = (a.x + a.head_w, b.x);
+                    segment(&mut outs[a.line][s], xa, ya, xb, yb, inner);
                 } else {
                     let la = &lines[a.line];
-                    segment(&mut outs[a.line][s], xa, ya, la.right - 0.5, ya);
+                    let inner = (a.x + a.head_w, la.right - 0.5);
+                    segment(&mut outs[a.line][s], xa, ya, la.right - 0.5, ya, inner);
                     let lb = &lines[b.line];
-                    segment(&mut outs[b.line][s], lb.left + lb.header - 0.5, yb, xb, yb);
+                    let inner = (lb.left + lb.header, b.x);
+                    segment(
+                        &mut outs[b.line][s],
+                        lb.left + lb.header - 0.5,
+                        yb,
+                        xb,
+                        yb,
+                        inner,
+                    );
                 }
             }
         }
@@ -1132,7 +1157,9 @@ impl Engraver<'_, '_> {
                     if chord.at >= bar.start() && chord.at < bar.end() {
                         let label =
                             prepare::chord_label(chord, self.options, bar.section, staff.inst);
+                        // Centered on the beat's notehead (rule H6).
                         let x = line.x(self.bars, b, chord.at)
+                            + metrics::NOTEHEAD_BLACK.advance / 2.0
                             + chord.offset.map_or(0.0, |o| o.x as f32);
                         chords.add(MarkKind::ChordSymbol, |o| {
                             o.text(
@@ -1140,7 +1167,7 @@ impl Engraver<'_, '_> {
                                 x,
                                 0.0,
                                 CHORD_SIZE,
-                                Align::Start,
+                                Align::Center,
                                 TextStyle::ChordSymbol,
                             )
                         });
@@ -1367,7 +1394,32 @@ impl Engraver<'_, '_> {
             row.above(out, pad::NOTE);
         }
 
-        // 7. Tempo marks, Rehearsal Marks and system text, never overlapping (H7).
+        // 7. Section names.
+        let mut names = Row::default();
+        for b in line.from..line.to {
+            let bar = &self.bars[b];
+            if bar.section_start {
+                let x = if b == line.from {
+                    line.left
+                } else {
+                    line.bar_x[b - line.from] + 0.3
+                };
+                names.add(MarkKind::SectionName, |o| {
+                    o.text(
+                        &bar.section.name,
+                        x,
+                        0.0,
+                        1.6,
+                        Align::Start,
+                        TextStyle::SectionName,
+                    )
+                });
+            }
+        }
+        names.above(out, pad::SECTION);
+
+        // 8. Tempo marks, Rehearsal Marks and system text, outside the section
+        // names, never overlapping each other (H7).
         let mut items: Vec<(f32, SystemItem)> = Vec::new();
         for b in line.from..line.to {
             let bar = &self.bars[b];
@@ -1425,31 +1477,7 @@ impl Engraver<'_, '_> {
                 cursor = rect.x1;
             }
         }
-        let system_top = row.above(out, pad::SYSTEM);
-
-        // 8. Section names, outside the whole row above.
-        let mut names = Row::default();
-        for b in line.from..line.to {
-            let bar = &self.bars[b];
-            if bar.section_start {
-                let x = if b == line.from {
-                    line.left
-                } else {
-                    line.bar_x[b - line.from] + 0.3
-                };
-                names.add(MarkKind::SectionName, |o| {
-                    o.text(
-                        &bar.section.name,
-                        x,
-                        0.0,
-                        1.6,
-                        Align::Start,
-                        TextStyle::SectionName,
-                    )
-                });
-            }
-        }
-        names.above_limit(out, pad::SECTION, system_top);
+        row.above(out, pad::SYSTEM);
     }
 
     fn timeline(&self, lines: &[LinePlan], boxes: Vec<LineBox>) -> Timeline {
@@ -1572,6 +1600,63 @@ fn draw_tempo(out: &mut Out, tempo: &notare_model::Tempo, x: f32, y: f32) -> f32
         cx += 0.2 + text::text_width(&bpm, 1.5, true);
     }
     cx - x
+}
+
+/// Ink over `x0..x1` other than staff lines: notes and what is drawn on them.
+fn notes_ink(out: &Out, x0: f32, x1: f32) -> impl Iterator<Item = &Rect> {
+    out.ink.iter().filter(move |r| {
+        let staff_line = r.y1 - r.y0 < 0.2 && r.x1 - r.x0 > 3.0;
+        !staff_line && r.x0 < x1 && r.x1 > x0
+    })
+}
+
+/// Highest note ink over `x0..x1`.
+fn notes_top(out: &Out, x0: f32, x1: f32) -> Option<f32> {
+    notes_ink(out, x0, x1).map(|r| r.y0).reduce(f32::min)
+}
+
+/// Lowest note ink over `x0..x1`.
+fn notes_bottom(out: &Out, x0: f32, x1: f32) -> Option<f32> {
+    notes_ink(out, x0, x1).map(|r| r.y1).reduce(f32::max)
+}
+
+/// The bulge of a slur from `(x1, y1)` to `(x2, y2)`: at least `h`
+/// (negative is up), more if needed so the curve clears every note, stem
+/// and beam drawn between `inner.0` and `inner.1` by 0.75 sp. Staff lines and
+/// bar lines are not in the way.
+fn slur_height(out: &Out, x1: f32, y1: f32, x2: f32, y2: f32, h: f32, inner: (f32, f32)) -> f32 {
+    const CLEAR: f32 = 0.75;
+    const MAX: f32 = 8.0;
+    let up = h < 0.0;
+    let mut h = h;
+    for r in &out.ink {
+        if r.x0 < inner.0 || r.x1 > inner.1 || r.x1 <= r.x0 {
+            continue;
+        }
+        let staff_line = r.y1 - r.y0 < 0.2 && r.x1 - r.x0 > inner.1 - inner.0;
+        let barline = out
+            .barlines
+            .iter()
+            .any(|&(b0, b1)| r.x0 >= b0 - 0.01 && r.x1 <= b1 + 0.01);
+        if staff_line || barline {
+            continue;
+        }
+        for x in [r.x0, (r.x0 + r.x1) / 2.0, r.x1] {
+            let t = out::slur_t(x1, x2, x);
+            let lift = out::SLUR_LIFT * t * (1.0 - t);
+            if lift < 0.05 {
+                continue;
+            }
+            let base = out::slur_base_y(y1, y2, t);
+            // The curve's y is base + lift * h.
+            if up {
+                h = h.min((r.y0 - CLEAR - base) / lift);
+            } else {
+                h = h.max((r.y1 + CLEAR - base) / lift);
+            }
+        }
+    }
+    h.clamp(-MAX, MAX)
 }
 
 /// Whether every word of an expression is dynamic letters (`mf`, `sfz`).

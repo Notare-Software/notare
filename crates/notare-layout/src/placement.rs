@@ -93,35 +93,20 @@ impl Row {
         }
     }
 
-    /// Places the row above the staff. Returns the top of what it placed.
-    pub fn above(self, out: &mut Out, pad: f32) -> Option<f32> {
-        self.above_limit(out, pad, None)
-    }
-
-    /// Places the row above the staff and above `limit` (a y) everywhere,
-    /// so an outer row stays outside the whole of an inner one. Returns the
-    /// top of what it placed.
-    pub fn above_limit(self, out: &mut Out, pad: f32, limit: Option<f32>) -> Option<f32> {
-        let mut top: Option<f32> = None;
+    /// Places the row above the staff.
+    pub fn above(self, out: &mut Out, pad: f32) {
         for row in self.rows {
             let y = row
                 .ink
                 .iter()
                 .map(|r| {
-                    let ceiling = out
-                        .top_in(r.x0 - SIDE, r.x1 + SIDE)
-                        .unwrap_or(0.0)
-                        .min(0.0)
-                        .min(limit.unwrap_or(0.0));
+                    let ceiling = out.top_in(r.x0 - SIDE, r.x1 + SIDE).unwrap_or(0.0).min(0.0);
                     ceiling - pad - r.y1
                 })
                 .reduce(f32::min);
             if let Some(y) = y {
-                let t = row.ink.iter().map(|r| r.y0 + y).reduce(f32::min);
-                top = top.into_iter().chain(t).reduce(f32::min);
                 row.append_to(out, 0.0, y);
             }
         }
-        top
     }
 }
