@@ -7,10 +7,11 @@ or system breaks, and the viewers join the sections into one song laid out for
 the device, as one long scrolling line in landscape or wrapped lines in
 portrait.
 
-> **Status: Phase 1 (core and viewers) is done.** The web, Angular and Flutter
-> viewers show scores and scroll them at the written tempo; the editor comes in
-> Phase 2. The file format, schema version 1, is frozen: later changes get a new
-> version and a migration.
+> **Status: Phase 2 (editor MVP) is done.** The desktop editor enters lead
+> sheets and choir scores with Sibelius or Finale Simple keys or the mouse, and
+> runs without a GPU. The web, Angular and Flutter viewers show scores and
+> scroll them at the written tempo. The file format, schema version 1, is
+> frozen: later changes get a new version and a migration.
 
 The product spec, architecture, roadmap and decisions are in
 [`docs/`](docs/README.md).
