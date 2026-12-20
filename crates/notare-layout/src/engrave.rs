@@ -215,6 +215,7 @@ pub(crate) fn engrave_staff(
     staff: &StaffRef<'_>,
     geoms: &mut GeomMap,
     seqs: &mut [Vec<Seq>; 4],
+    tuplets: &mut Vec<TupletMark>,
     options: &crate::Options,
 ) {
     // Staff lines.
@@ -316,7 +317,7 @@ pub(crate) fn engrave_staff(
                     pitches: ev.notes.iter().map(|n| (n.pitch, y_of(n.pos))).collect(),
                 });
             }
-            draw_tuplets(out, bar, staff, &events, &drawn);
+            place_tuplets(tuplets, line_index, bar, staff, &events, &drawn);
         }
 
         // Barline at the end of the bar.
@@ -835,8 +836,50 @@ fn snap_space(y: f32, up: bool) -> f32 {
     }
 }
 
-fn draw_tuplets(
-    out: &mut Out,
+/// A tuplet bracket and number, placed once slurs are known so that it can
+/// sit outside them.
+#[derive(Debug, Clone)]
+pub(crate) struct TupletMark {
+    pub line: usize,
+    pub x0: f32,
+    pub x1: f32,
+    /// y of the bracket line.
+    pub y: f32,
+    /// Above the staff.
+    pub up: bool,
+    pub bracket: bool,
+    pub number: Vec<GlyphMetrics>,
+}
+
+impl TupletMark {
+    /// Draws the bracket and number.
+    pub fn draw(&self, out: &mut Out) {
+        let (x0, x1, y, up) = (self.x0, self.x1, self.y, self.up);
+        let number = &self.number;
+        let width: f32 = number.iter().map(|g| g.advance).sum();
+        let mid = (x0 + x1) / 2.0;
+        let ny = y + 0.6;
+        if self.bracket {
+            let hook = if up { 0.6 } else { -0.6 };
+            let (l, r) = (mid - width / 2.0 - 0.3, mid + width / 2.0 + 0.3);
+            out.line(x0, y + hook, x0, y, THIN);
+            out.line(x0, y, if number.is_empty() { x1 } else { l }, y, THIN);
+            if !number.is_empty() {
+                out.line(r, y, x1, y, THIN);
+            }
+            out.line(x1, y, x1, y + hook, THIN);
+        }
+        let mut nx = mid - width / 2.0;
+        for &g in number {
+            out.glyph(g, nx, ny);
+            nx += g.advance;
+        }
+    }
+}
+
+fn place_tuplets(
+    marks: &mut Vec<TupletMark>,
+    line: usize,
     bar: &BarPlan<'_>,
     staff: &StaffRef<'_>,
     events: &[&Ev<'_>],
@@ -892,24 +935,15 @@ fn draw_tuplets(
                 d
             }
         };
-        let width: f32 = number.iter().map(|g| g.advance).sum();
-        let mid = (x0 + x1) / 2.0;
-        let ny = y + 0.6;
-        if bracket {
-            let hook = if up { 0.6 } else { -0.6 };
-            let (l, r) = (mid - width / 2.0 - 0.3, mid + width / 2.0 + 0.3);
-            out.line(x0, y + hook, x0, y, THIN);
-            out.line(x0, y, if number.is_empty() { x1 } else { l }, y, THIN);
-            if !number.is_empty() {
-                out.line(r, y, x1, y, THIN);
-            }
-            out.line(x1, y, x1, y + hook, THIN);
-        }
-        let mut nx = mid - width / 2.0;
-        for g in number {
-            out.glyph(g, nx, ny);
-            nx += g.advance;
-        }
+        marks.push(TupletMark {
+            line,
+            x0,
+            x1,
+            y,
+            up,
+            bracket,
+            number,
+        });
     }
 }
 

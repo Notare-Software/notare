@@ -244,7 +244,7 @@ The file stores music, not layout. Bars, beams, stems, spacing and line breaks a
     "ccli": "1234567"
   },
   "instruments": [
-    { "id": "i1", "type": "trumpet.bflat", "name": "Trumpet in B-flat",
+    { "id": "i1", "type": "trumpet.bflat", "name": "Trumpet in Bb",
       "transposition": { "diatonic": -1, "chromatic": -2 },
       "staves": [{ "id": "s1", "staffType": "standard", "clef": "treble" }],
       "showChordSymbols": false, "playback": { "program": 56 } }
