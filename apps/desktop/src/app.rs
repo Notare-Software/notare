@@ -4,6 +4,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use std::time::Instant;
+
 use iced::{Point, Size, Task, Vector};
 use notare_engine::edit::{Command, Document, EntryMode, InfoField, Loc, LyricTarget, Outcome};
 use notare_engine::input::{
@@ -14,9 +16,11 @@ use notare_model::{Fraction, Score, Syllabic, Tempo, TextType, TimeSignature};
 use notare_vello::backend::Decision;
 
 use crate::board::{self, Block, BlockKind, Board, BoardOptions};
+use crate::commands::Cmd;
 use crate::files;
 use crate::painter::{Camera, Marks, PreviewPainter};
 use crate::prefs::Preferences;
+use crate::shell::{Drag, KeypadLayout, PANEL_MAX, PANEL_MIN, Shell, Tab};
 use crate::surface::SurfaceEvent;
 
 /// Editing the board or previewing what the viewer draws.
@@ -217,6 +221,51 @@ pub enum Message {
     About(bool),
     /// The smoke test's screenshot.
     Smoke(iced::window::Screenshot),
+    /// A command from the ribbon, a menu, the Keypad or the palette.
+    Run(Cmd),
+    /// The ribbon's tab.
+    RibbonTab(Tab),
+    /// Select a block on the board (a section header).
+    SelectBlock(usize),
+    /// The Command palette's search field.
+    PaletteQuery(String),
+    /// Move the palette's highlight.
+    PaletteMove(i32),
+    /// Run the highlighted palette command.
+    PaletteSubmit,
+    /// Run a palette row.
+    PalettePick(Cmd),
+    /// Close the palette, a dialog, the Start page or a context menu.
+    Dismiss,
+    /// The Keypad's layout.
+    KeypadLayout(KeypadLayout),
+    /// Start dragging the Keypad or a panel edge.
+    DragStart(DragTarget),
+    /// The pointer moved, window coordinates.
+    Pointer(Point),
+    /// The mouse button went up.
+    DragEnd,
+    /// Time passes (toasts expire).
+    Tick(Instant),
+    /// Close a toast.
+    CloseToast(u64),
+    /// Undo from a toast.
+    ToastUndo(u64),
+    /// The system's light or dark setting.
+    SystemDark(bool),
+    /// Open a recent file.
+    OpenRecent(PathBuf),
+}
+
+/// What [`Message::DragStart`] picks up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DragTarget {
+    /// The Keypad's title bar.
+    Keypad,
+    /// The Arrangement panel's edge.
+    LeftPanel,
+    /// The Inspector's edge.
+    RightPanel,
 }
 
 /// The editor.
@@ -263,6 +312,8 @@ pub struct Editor {
     pub forms: Forms,
     /// Showing About.
     pub about: bool,
+    /// The window's chrome: ribbon, panels, Keypad, palette, toasts.
+    pub shell: Shell,
 }
 
 impl Editor {
@@ -316,6 +367,7 @@ impl Editor {
             prefs,
             forms: Forms::default(),
             about: false,
+            shell: Shell::default(),
         };
         editor.refresh_board();
         editor.select_block(Some(0));
@@ -340,7 +392,7 @@ impl Editor {
         self.board_revision
     }
 
-    fn refresh_board(&mut self) {
+    pub(crate) fn refresh_board(&mut self) {
         let rev = self.doc.revision().wrapping_mul(31)
             ^ u64::from(self.board_options.instrument_pitch)
             ^ (self.board_options.expanded.len() as u64) << 40
@@ -419,10 +471,26 @@ impl Editor {
                 && let Some(strip) = &self.board.blocks[bi].strip
                 && let Some(ev) = strip.map.events.iter().find(|e| e.id == *event)
             {
-                marks.events.push((bi, ev.clone()));
+                let voice = self
+                    .doc
+                    .score()
+                    .sections
+                    .get(section)
+                    .and_then(|s| notare_engine::edit::find_event(s, event))
+                    .map_or(0, |(_, v, _)| v);
+                marks.events.push((bi, ev.clone(), voice));
             }
         }
+        if let Some(p) = self.hover {
+            let (bx, by) = self.camera.to_board(p.x, p.y);
+            marks.hover = self.board.hit(bx, by).map(|h| h.block);
+        }
         if self.input.active {
+            marks.input_block = self
+                .input
+                .caret
+                .as_ref()
+                .and_then(|c| self.board.block_of_section(&c.loc.section));
             if let Some(caret) = &self.input.caret
                 && let Some(bi) = self.board.block_of_section(&caret.loc.section)
                 && let Some(strip) = &self.board.blocks[bi].strip
@@ -500,7 +568,7 @@ impl Editor {
         task
     }
 
-    fn apply(&mut self, command: Command) -> Option<Outcome> {
+    pub(crate) fn apply(&mut self, command: Command) -> Option<Outcome> {
         if self.read_only {
             self.status = "This file is from a newer Notare and opens read-only".into();
             return None;
@@ -512,6 +580,7 @@ impl Editor {
             }
             Err(e) => {
                 self.status = e.to_string();
+                self.toast(e.to_string(), true, false);
                 None
             }
         }
@@ -536,7 +605,18 @@ impl Editor {
                 }
             }
             Message::ToggleInput => {
-                return self.key(KeyPress::plain(KeyCode::Letter('n')));
+                if self.input.profile == Profile::Sibelius {
+                    return self.key(KeyPress::plain(KeyCode::Letter('n')));
+                }
+                // Finale Simple has no key for it (N is the natural sign):
+                // start at the caret, or the selected section's start.
+                if self.input.active {
+                    self.input.stop();
+                } else if let Some(caret) =
+                    self.input.caret.clone().or_else(|| self.default_caret())
+                {
+                    self.input.start(caret);
+                }
             }
             Message::Voice(v) => {
                 if let Some(c) = &mut self.input.caret {
@@ -745,7 +825,12 @@ impl Editor {
             Message::TextCancel => self.text_entry = None,
             Message::New(template) => {
                 let score = templates::new_score(template, "Untitled");
+                let shell = std::mem::take(&mut self.shell);
                 *self = Editor::new(score, None, self.renderer.clone(), self.prefs.clone());
+                self.shell = Shell {
+                    start: false,
+                    ..shell
+                };
                 self.status = format!("New {} score", template.name());
             }
             Message::Open => {
@@ -753,6 +838,109 @@ impl Editor {
                     self.open(&path);
                 }
             }
+            Message::OpenRecent(path) => self.open(&path),
+            Message::Run(cmd) => return self.run(cmd),
+            Message::RibbonTab(tab) => {
+                if self.shell.tab == tab {
+                    // Clicking the open tab again collapses or expands the ribbon.
+                    if self.prefs.ribbon_collapsed {
+                        self.prefs.ribbon_collapsed = false;
+                        self.save_prefs();
+                    }
+                }
+                self.shell.tab = tab;
+            }
+            Message::SelectBlock(b) => {
+                self.select_block(Some(b));
+                self.scroll_to_block(b);
+            }
+            Message::PaletteQuery(q) => {
+                if let Some(p) = &mut self.shell.palette {
+                    p.query = q;
+                    p.selected = 0;
+                }
+            }
+            Message::PaletteMove(d) => {
+                let n = crate::overlays::palette_matches(self).len();
+                if let Some(p) = &mut self.shell.palette
+                    && n > 0
+                {
+                    p.selected = (p.selected as i64 + i64::from(d)).rem_euclid(n as i64) as usize;
+                }
+            }
+            Message::PaletteSubmit => {
+                let matches = crate::overlays::palette_matches(self);
+                let pick = self
+                    .shell
+                    .palette
+                    .as_ref()
+                    .and_then(|p| matches.get(p.selected).copied());
+                if let Some(cmd) = pick {
+                    return self.update(Message::PalettePick(cmd));
+                }
+            }
+            Message::PalettePick(cmd) => {
+                self.shell.palette = None;
+                return self.run(cmd);
+            }
+            Message::Dismiss => {
+                if self.shell.context.take().is_none()
+                    && self.shell.palette.take().is_none()
+                    && !std::mem::take(&mut self.shell.preferences)
+                    && !std::mem::take(&mut self.about)
+                {
+                    self.shell.start = false;
+                }
+            }
+            Message::KeypadLayout(layout) => self.shell.keypad_layout = layout,
+            Message::DragStart(target) => {
+                let p = self.shell.pointer;
+                self.shell.drag = Some(match target {
+                    DragTarget::Keypad => Drag::Keypad {
+                        from: p,
+                        at: self.shell.keypad_at,
+                    },
+                    DragTarget::LeftPanel => Drag::LeftPanel {
+                        from: p.x,
+                        width: self.prefs.arrangement_width,
+                    },
+                    DragTarget::RightPanel => Drag::RightPanel {
+                        from: p.x,
+                        width: self.prefs.inspector_width,
+                    },
+                });
+            }
+            Message::Pointer(p) => {
+                self.shell.pointer = p;
+                match self.shell.drag {
+                    Some(Drag::Keypad { from, at }) => {
+                        self.shell.keypad_at = at + Vector::new(from.x - p.x, from.y - p.y);
+                    }
+                    Some(Drag::LeftPanel { from, width }) => {
+                        self.prefs.arrangement_width =
+                            (width + p.x - from).clamp(PANEL_MIN, PANEL_MAX);
+                    }
+                    Some(Drag::RightPanel { from, width }) => {
+                        self.prefs.inspector_width =
+                            (width - (p.x - from)).clamp(PANEL_MIN, PANEL_MAX);
+                    }
+                    None => {}
+                }
+            }
+            Message::DragEnd => {
+                if let Some(drag) = self.shell.drag.take()
+                    && !matches!(drag, Drag::Keypad { .. })
+                {
+                    self.save_prefs();
+                }
+            }
+            Message::Tick(now) => self.shell.toasts.retain(|t| t.until > now),
+            Message::CloseToast(id) => self.shell.toasts.retain(|t| t.id != id),
+            Message::ToastUndo(id) => {
+                self.shell.toasts.retain(|t| t.id != id);
+                return self.update(Message::Undo);
+            }
+            Message::SystemDark(dark) => self.shell.system_dark = dark,
             Message::Save => return self.save(false),
             Message::SaveAs => return self.save(true),
             Message::Zoom(f) => {
@@ -775,7 +963,7 @@ impl Editor {
         Task::none()
     }
 
-    fn save_prefs(&mut self) {
+    pub(crate) fn save_prefs(&mut self) {
         if let Err(e) = self.prefs.save() {
             self.status = format!("Could not save preferences: {e}");
         }
@@ -786,18 +974,28 @@ impl Editor {
         match files::open(path) {
             Ok(opened) => {
                 let read_only = opened.read_only;
+                self.prefs.add_recent(&opened.path);
+                self.save_prefs();
+                let shell = std::mem::take(&mut self.shell);
                 *self = Editor::new(
                     opened.score,
                     Some(opened.path),
                     self.renderer.clone(),
                     self.prefs.clone(),
                 );
+                self.shell = Shell {
+                    start: false,
+                    ..shell
+                };
                 self.read_only = read_only;
                 if read_only {
                     self.status = "This file is from a newer Notare: it opens read-only".into();
                 }
             }
-            Err(e) => self.status = e,
+            Err(e) => {
+                self.toast(e.clone(), true, false);
+                self.status = e;
+            }
         }
     }
 
@@ -822,6 +1020,8 @@ impl Editor {
             Ok(()) => {
                 self.doc.mark_saved();
                 self.path = Some(path.to_owned());
+                self.prefs.add_recent(path);
+                self.save_prefs();
                 self.status = format!("Saved {}", path.display());
             }
             Err(e) => self.status = e,
@@ -935,6 +1135,37 @@ impl Editor {
 
     fn key(&mut self, key: KeyPress) -> Task<Message> {
         let m = key.mods;
+        // Overlays take Escape and the arrows first.
+        if self.shell.palette.is_some() {
+            return match key.code {
+                KeyCode::Escape => self.update(Message::Dismiss),
+                KeyCode::Up => self.update(Message::PaletteMove(-1)),
+                KeyCode::Down => self.update(Message::PaletteMove(1)),
+                KeyCode::Enter => self.update(Message::PaletteSubmit),
+                _ => Task::none(),
+            };
+        }
+        if key.code == KeyCode::Escape
+            && (self.shell.context.is_some()
+                || self.shell.preferences
+                || self.about
+                || self.shell.start)
+        {
+            return self.update(Message::Dismiss);
+        }
+        // Window shortcuts.
+        let window = match key.code {
+            KeyCode::F(9) if !m.command => Some(Cmd::ArrangementPanel),
+            KeyCode::F(10) if !m.command => Some(Cmd::InspectorPanel),
+            KeyCode::F(1) if m.command => Some(Cmd::Ribbon),
+            KeyCode::Letter('k') if m.command && m.shift => Some(Cmd::Palette),
+            KeyCode::Letter('n') if m.command => Some(Cmd::Start),
+            KeyCode::Letter('q') if m.command => Some(Cmd::Quit),
+            _ => None,
+        };
+        if let Some(cmd) = window {
+            return self.run(cmd);
+        }
         // Editor shortcuts first.
         if m.command {
             match key.code {
@@ -1089,12 +1320,48 @@ impl Editor {
                 {
                     self.drag = Some((at, self.camera.offset));
                 } else if button == iced::mouse::Button::Left {
+                    self.shell.context = None;
                     self.click(at, modifiers.shift());
+                } else if button == iced::mouse::Button::Right {
+                    // Select what is under the pointer (outside note input,
+                    // where a click would place a note), then offer its
+                    // commands.
+                    let (bx, by) = self.camera.to_board(at.x, at.y);
+                    let hit = self.board.hit(bx, by);
+                    let header = hit.as_ref().is_some_and(|h| h.header);
+                    let event = hit.as_ref().is_some_and(|h| h.event.is_some());
+                    if !self.input.active {
+                        self.click(at, false);
+                    }
+                    let items = self.context_commands(header, event);
+                    self.shell.context = Some((self.shell.pointer, items));
                 }
             }
-            SurfaceEvent::Released { .. } => self.drag = None,
+            SurfaceEvent::Released { .. } => {
+                self.drag = None;
+                self.shell.drag = None;
+            }
         }
         Task::none()
+    }
+
+    /// A pitch clicked on a staff line or space, with the Keypad's chosen
+    /// accidental (used up) or the key signature's.
+    fn spelled(&mut self, caret: &Caret, pitch: notare_model::Pitch) -> notare_model::Pitch {
+        if let Some(alter) = self.input.accidental.take() {
+            return notare_model::Pitch { alter, ..pitch };
+        }
+        let score = self.doc.score();
+        let Some(section) = score.sections.get(&caret.loc.section) else {
+            return pitch;
+        };
+        let fifths = self
+            .input
+            .shown_key(score, section, &caret.loc.staff, caret.at);
+        notare_model::Pitch {
+            alter: notare_engine::input::key_alter(fifths, pitch.step),
+            ..pitch
+        }
     }
 
     /// A click on the canvas.
@@ -1118,11 +1385,13 @@ impl Editor {
             return;
         }
         self.select_block(Some(hit.block));
-        // Mouse entry in note input.
+        // Mouse entry in note input. Like a typed letter, the note takes
+        // the Keypad's accidental if one is chosen, otherwise the key's.
         if self.input.active && block.editable() {
             if let (Some(event), true) = (hit.event.as_ref().or(hit.column.as_ref()), shift) {
                 // Shift-click adds the pitch to the chord under the pointer.
                 if let Some((_, _, _, caret, pitch, _)) = self.mouse_target(at) {
+                    let pitch = self.spelled(&caret, pitch);
                     let stored = self
                         .input
                         .to_stored(self.doc.score(), &caret.loc.staff, pitch);
@@ -1135,6 +1404,7 @@ impl Editor {
                 return;
             }
             if let Some((_, _, _, caret, pitch, _)) = self.mouse_target(at) {
+                let pitch = self.spelled(&caret, pitch);
                 let stored = self
                     .input
                     .to_stored(self.doc.score(), &caret.loc.staff, pitch);
@@ -1400,7 +1670,7 @@ impl Editor {
     }
 
     /// The Preview painter, once Preview has been laid out.
-    pub fn preview_painter(&self) -> Option<PreviewPainter> {
+    pub fn preview_painter(&self, palette: crate::painter::Palette) -> Option<PreviewPainter> {
         let (_, w, h) = crate::painter::DEVICES[self.preview.device];
         let device = if self.preview.landscape {
             (h, w)
@@ -1423,6 +1693,7 @@ impl Editor {
                     .target
                     .as_ref()
                     .map_or(0, |t| t.len() as u64 * 104_729),
+            palette,
         })
     }
 

@@ -20,7 +20,6 @@ use iced::widget::shader::{self, Viewport};
 use iced::widget::{Canvas, Shader};
 use iced::{Element, Event, Length, Point, Rectangle, Size};
 use notare_vello::Frame;
-use vello::peniko::Color;
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions};
 
 pub use notare_vello::Backend;
@@ -518,6 +517,3 @@ impl VelloPipeline {
         });
     }
 }
-
-/// White, for the canvas background.
-pub const PAPER: Color = Color::WHITE;

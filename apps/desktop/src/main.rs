@@ -8,20 +8,32 @@
 
 mod app;
 mod board;
+mod commands;
 mod files;
 #[cfg(test)]
 mod gate;
+#[cfg(test)]
+mod gate_ribbon;
+mod icons;
 mod keys;
+mod menus;
+mod overlays;
 mod painter;
 mod prefs;
 mod renderer;
+mod ribbon;
+mod shell;
 mod smoke;
+mod style;
 mod surface;
 mod ui;
+mod widgets;
 
 use std::path::PathBuf;
 
-use iced::{Element, Subscription, Task, Theme, event, keyboard, window};
+use std::time::Duration;
+
+use iced::{Element, Subscription, Task, Theme, event, keyboard, system, window};
 use notare_engine::templates::{self, Template};
 use notare_vello::backend::Decision;
 
@@ -41,16 +53,25 @@ fn main() -> iced::Result {
         .find(|a| !a.starts_with("--"))
         .map(PathBuf::from);
     let smoke_test = args.iter().any(|a| a == "--smoke-test");
-    iced::application(
+    let mut app = iced::application(
         move || boot(path.clone(), decision.clone(), prefs.clone(), smoke_test),
         Editor::update,
         view,
     )
     .title(Editor::title)
-    .theme(|_: &Editor| Theme::Light)
+    .theme(|editor: &Editor| -> Theme { editor.look().theme() })
     .subscription(subscription)
-    .window_size((1280.0, 800.0))
-    .run()
+    .default_font(style::UI)
+    .window(window::Settings {
+        size: iced::Size::new(1280.0, 800.0),
+        min_size: Some(iced::Size::new(900.0, 560.0)),
+        icon: icons::brand::window_icon(),
+        ..Default::default()
+    });
+    for font in style::FONTS {
+        app = app.font(font);
+    }
+    app.run()
 }
 
 fn boot(
@@ -67,7 +88,10 @@ fn boot(
     );
     if let Some(path) = path {
         editor.open(&path);
-    } else if smoke_test {
+    } else if !smoke_test {
+        // No file: the Start page.
+        editor.shell.start = true;
+    } else {
         // Something to paint: the sample score.
         let sample = include_str!("../../../fixtures/morning-song.notare.json");
         if let Ok(loaded) = notare_model::load_str(sample) {
@@ -82,10 +106,11 @@ fn boot(
     let scale = window::latest()
         .and_then(window::scale_factor)
         .map(Message::ScaleFactor);
+    let dark = system::theme().map(|mode| Message::SystemDark(mode == iced::theme::Mode::Dark));
     let task = if smoke_test {
-        scale.chain(smoke::screenshot().map(Message::Smoke))
+        Task::batch([dark, scale]).chain(smoke::screenshot().map(Message::Smoke))
     } else {
-        scale
+        Task::batch([dark, scale])
     };
     (editor, task)
 }
@@ -94,7 +119,7 @@ fn view(editor: &Editor) -> Element<'_, Message> {
     ui::view(editor)
 }
 
-fn subscription(_: &Editor) -> Subscription<Message> {
+fn subscription(editor: &Editor) -> Subscription<Message> {
     // Keys no widget took (a focused text box keeps its own keys).
     let keys = keyboard::listen().filter_map(|event| match event {
         keyboard::Event::KeyPressed {
@@ -118,5 +143,11 @@ fn subscription(_: &Editor) -> Subscription<Message> {
         iced::Event::Window(window::Event::Rescaled(s)) => Some(Message::ScaleFactor(s)),
         _ => None,
     });
-    Subscription::batch([keys, scale])
+    let theme =
+        system::theme_changes().map(|mode| Message::SystemDark(mode == iced::theme::Mode::Dark));
+    let mut all = vec![keys, scale, theme];
+    if !editor.shell.toasts.is_empty() {
+        all.push(iced::time::every(Duration::from_millis(250)).map(Message::Tick));
+    }
+    Subscription::batch(all)
 }

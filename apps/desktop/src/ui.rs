@@ -1,478 +1,360 @@
-//! The editor window's widgets.
+//! The editor window: menu bar, ribbon, the Arrangement panel on the left,
+//! the canvas with the floating Keypad, the Inspector on the right and the
+//! status bar, as laid out in `docs/design.md`.
 
-use std::fmt;
 use std::sync::Arc;
 
+use iced::alignment::Vertical;
 use iced::widget::{
-    button, checkbox, column, container, pick_list, row, rule, scrollable, space, text, text_input,
+    Space, button, checkbox, column, container, mouse_area, row, scrollable, stack, text,
 };
 use iced::{Alignment, Element, Length};
 use notare_engine::edit::{EntryMode, InfoField};
-use notare_engine::input::{KeyCode, KeyPress, Mods, PadKey, Profile, TextRequest};
-use notare_engine::templates::{self, Template};
-use notare_model::Fraction;
+use notare_engine::input::TextRequest;
 
-use crate::app::{Editor, EntryAction, Message, Mode, Panel};
+use crate::app::{DragTarget, Editor, Message, Mode, Panel};
 use crate::board::BlockKind;
-use crate::painter::{BoardPainter, DEVICES};
-use crate::surface;
+use crate::commands::Cmd;
+use crate::icons::Icon;
+use crate::painter::{BoardPainter, DEVICES, Palette};
+use crate::ribbon::{KEYS, TIMES, choice, targets};
+use crate::shell::Drag;
+use crate::style::{self, Btn, Look, text_size};
+use crate::widgets::{self, body, caption, heading, hint, hline, title};
+use crate::{menus, overlays, ribbon, surface};
 
-const SMALL: u32 = 12;
-const SIDE_WIDTH: f32 = 250.0;
 /// The id of the lyrics and Chord Symbol box, focused when it opens.
 pub const TEXT_ENTRY: &str = "text-entry";
 
 /// The whole window.
 pub fn view(editor: &Editor) -> Element<'_, Message> {
-    let canvas: Element<'_, Message> = match editor.mode {
-        Mode::Edit => surface::surface(
-            editor.renderer.backend,
-            Arc::new(BoardPainter {
-                board: Arc::clone(&editor.board),
-                camera: editor.camera,
-                marks: editor.marks(),
-                revision: editor.revision(),
-            }),
-            editor.scale,
-            |e| Some(Message::Surface(e)),
-        ),
-        Mode::Preview => match editor.preview_painter() {
-            Some(painter) => surface::surface(
+    let look = editor.look();
+    let mut base = column![
+        menus::view(editor),
+        hline(look),
+        ribbon::view(editor),
+        hline(look)
+    ];
+    let mut body = row![].height(Length::Fill);
+    let left_open = editor.prefs.arrangement_panel;
+    let right_open = editor.prefs.inspector_panel && editor.mode == Mode::Edit;
+    if left_open {
+        let side = match editor.mode {
+            Mode::Edit => left_panel(editor),
+            Mode::Preview => preview_panel(editor),
+        };
+        body = body.push(side).push(edge(editor, DragTarget::LeftPanel));
+    }
+    body = body.push(center(editor));
+    if right_open {
+        body = body
+            .push(edge(editor, DragTarget::RightPanel))
+            .push(inspector(editor));
+    }
+    base = base.push(body).push(hline(look)).push(status_bar(editor));
+    let mut layers = stack![container(base).style(style::window(look))];
+    for overlay in [
+        overlays::context_menu(editor),
+        overlays::palette(editor),
+        overlays::preferences(editor),
+        overlays::about(editor),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        layers = layers.push(overlay);
+    }
+    let root = mouse_area(layers).on_move(Message::Pointer);
+    if editor.shell.drag.is_some() {
+        root.on_release(Message::DragEnd).into()
+    } else {
+        root.into()
+    }
+}
+
+/// A panel edge that can be dragged to resize the panel.
+fn edge(editor: &Editor, target: DragTarget) -> Element<'_, Message> {
+    let look = editor.look();
+    let hot = matches!(
+        (editor.shell.drag, target),
+        (Some(Drag::LeftPanel { .. }), DragTarget::LeftPanel)
+            | (Some(Drag::RightPanel { .. }), DragTarget::RightPanel)
+    );
+    mouse_area(
+        container(
+            container(Space::new())
+                .width(1)
+                .height(Length::Fill)
+                .style(style::handle(look, hot)),
+        )
+        .padding([0, 2])
+        .height(Length::Fill),
+    )
+    .on_press(Message::DragStart(target))
+    .on_release(Message::DragEnd)
+    .interaction(iced::mouse::Interaction::ResizingHorizontally)
+    .into()
+}
+
+/// The canvas with the Keypad and toasts over it, and the text box under it.
+fn center(editor: &Editor) -> Element<'_, Message> {
+    let look = editor.look();
+    let palette = Palette::new(look);
+    let canvas: Element<'_, Message> = if editor.shell.start {
+        overlays::start(editor)
+    } else {
+        match editor.mode {
+            Mode::Edit => surface::surface(
                 editor.renderer.backend,
-                Arc::new(painter),
+                Arc::new(BoardPainter {
+                    board: Arc::clone(&editor.board),
+                    camera: editor.camera,
+                    marks: editor.marks(),
+                    revision: editor.revision(),
+                    palette,
+                }),
                 editor.scale,
                 |e| Some(Message::Surface(e)),
             ),
-            None => container(text("Laying out…")).center(Length::Fill).into(),
-        },
-    };
-    let mut middle = column![canvas].height(Length::Fill);
-    if let Some(entry) = text_entry(editor) {
-        middle = middle.push(entry);
-    }
-    let side = match editor.mode {
-        Mode::Edit => left_panel(editor),
-        Mode::Preview => preview_panel(editor),
-    };
-    let mut body = row![side, rule::vertical(1), middle].height(Length::Fill);
-    if editor.mode == Mode::Edit {
-        body = body.push(rule::vertical(1)).push(inspector(editor));
-    }
-    let mut page = column![toolbar(editor), rule::horizontal(1)];
-    if editor.mode == Mode::Edit {
-        page = page.push(keypad(editor)).push(rule::horizontal(1));
-    }
-    if editor.about {
-        page = page.push(about(editor)).push(rule::horizontal(1));
-    }
-    page.push(body)
-        .push(rule::horizontal(1))
-        .push(status_bar(editor))
-        .into()
-}
-
-fn small(label: impl text::IntoFragment<'static>) -> iced::widget::Text<'static> {
-    text(label).size(SMALL)
-}
-
-fn tool(label: &str, message: Option<Message>) -> Element<'static, Message> {
-    button(small(label.to_owned()))
-        .padding([3, 8])
-        .style(button::secondary)
-        .on_press_maybe(message)
-        .into()
-}
-
-fn toggle(label: &str, on: bool, message: Message) -> Element<'static, Message> {
-    button(small(label.to_owned()))
-        .padding([3, 8])
-        .style(if on {
-            button::primary
-        } else {
-            button::secondary
-        })
-        .on_press(message)
-        .into()
-}
-
-/// A labelled value for pick lists.
-#[derive(Debug, Clone, PartialEq)]
-struct Choice<T> {
-    value: T,
-    label: String,
-}
-
-impl<T> fmt::Display for Choice<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.label)
-    }
-}
-
-fn choice<T>(value: T, label: impl Into<String>) -> Choice<T> {
-    Choice {
-        value,
-        label: label.into(),
-    }
-}
-
-fn toolbar(editor: &Editor) -> Element<'_, Message> {
-    let templates: Vec<Choice<Template>> = Template::ALL
-        .iter()
-        .map(|t| choice(*t, format!("New {}", t.name())))
-        .collect();
-    let new = pick_list(templates, None::<Choice<Template>>, |c| {
-        Message::New(c.value)
-    })
-    .placeholder("New…")
-    .text_size(SMALL)
-    .padding([3, 8]);
-    let undo = editor.doc.undo_label().map(|l| format!("Undo {l}"));
-    let redo = editor.doc.redo_label().map(|l| format!("Redo {l}"));
-    let profiles = vec![
-        choice(Profile::Sibelius, "Sibelius keys"),
-        choice(Profile::FinaleSimple, "Finale Simple keys"),
-    ];
-    let current = profiles
-        .iter()
-        .find(|p| p.value == editor.input.profile)
-        .cloned();
-    let profile = pick_list(profiles, current, |c| Message::Profile(c.value))
-        .text_size(SMALL)
-        .padding([3, 8]);
-    row![
-        new,
-        tool("Open", Some(Message::Open)),
-        tool("Save", Some(Message::Save)),
-        tool("Save As", Some(Message::SaveAs)),
-        rule::vertical(1),
-        tool(
-            undo.as_deref().unwrap_or("Undo"),
-            undo.is_some().then_some(Message::Undo)
-        ),
-        tool(
-            redo.as_deref().unwrap_or("Redo"),
-            redo.is_some().then_some(Message::Redo)
-        ),
-        rule::vertical(1),
-        toggle("Edit", editor.mode == Mode::Edit, Message::Mode(Mode::Edit)),
-        toggle(
-            "Preview",
-            editor.mode == Mode::Preview,
-            Message::Mode(Mode::Preview)
-        ),
-        rule::vertical(1),
-        tool("−", Some(Message::Zoom(0.8))),
-        small(format!("{:.0}%", editor.camera.zoom * 100.0)),
-        tool("+", Some(Message::Zoom(1.25))),
-        tool("Fit", Some(Message::FitWidth)),
-        rule::vertical(1),
-        checkbox(editor.input.mode == EntryMode::Insert)
-            .label("Insert")
-            .on_toggle(Message::InsertMode)
-            .text_size(SMALL),
-        checkbox(!editor.input.instrument_pitch)
-            .label("Concert pitch")
-            .on_toggle(|c| Message::InstrumentPitch(!c))
-            .text_size(SMALL),
-        space().width(Length::Fill),
-        profile,
-        toggle("About", editor.about, Message::About(!editor.about)),
-    ]
-    .spacing(6)
-    .padding([6, 8])
-    .height(38)
-    .align_y(Alignment::Center)
-    .into()
-}
-
-/// The key a Keypad button stands for in the current key map.
-fn pad_key(editor: &Editor, action: Pad) -> KeyPress {
-    let sib = editor.input.profile == Profile::Sibelius;
-    let code = match action {
-        Pad::Rest if sib => KeyCode::Pad(PadKey::Digit(0)),
-        Pad::Rest => KeyCode::Digit(0),
-        Pad::Dot if sib => KeyCode::Pad(PadKey::Dot),
-        Pad::Dot => KeyCode::Symbol('.'),
-        Pad::Tie if sib => KeyCode::Pad(PadKey::Enter),
-        Pad::Tie => KeyCode::Letter('t'),
-        Pad::Natural if sib => KeyCode::Pad(PadKey::Digit(7)),
-        Pad::Natural => KeyCode::Letter('n'),
-        Pad::Sharp if sib => KeyCode::Pad(PadKey::Digit(8)),
-        Pad::Sharp => KeyCode::Symbol('+'),
-        Pad::Flat if sib => KeyCode::Pad(PadKey::Digit(9)),
-        Pad::Flat => KeyCode::Symbol('-'),
-        Pad::Triplet if sib => {
-            return KeyPress::with(
-                KeyCode::Digit(3),
-                Mods {
-                    command: true,
-                    ..Default::default()
-                },
-            );
-        }
-        Pad::Triplet => KeyCode::Digit(9),
-        Pad::Text(kind) => {
-            let letter = match kind {
-                TextRequest::Lyric => 'l',
-                TextRequest::ChordSymbol => 'k',
-                TextRequest::Expression => 'e',
-                TextRequest::Technique => 't',
-                TextRequest::RehearsalMark => 'r',
-            };
-            return KeyPress::with(
-                KeyCode::Letter(letter),
-                Mods {
-                    command: true,
-                    ..Default::default()
-                },
-            );
-        }
-        Pad::Grace => {
-            return KeyPress::with(
-                KeyCode::Letter('g'),
-                Mods {
-                    command: true,
-                    ..Default::default()
-                },
-            );
-        }
-    };
-    KeyPress::plain(code)
-}
-
-#[derive(Debug, Clone, Copy)]
-enum Pad {
-    Rest,
-    Dot,
-    Tie,
-    Natural,
-    Sharp,
-    Flat,
-    Triplet,
-    Grace,
-    Text(TextRequest),
-}
-
-fn keypad(editor: &Editor) -> Element<'_, Message> {
-    let input = &editor.input;
-    let durations = [
-        (Fraction::new(1, 1), "Whole"),
-        (Fraction::new(1, 2), "Half"),
-        (Fraction::new(1, 4), "Quarter"),
-        (Fraction::new(1, 8), "8th"),
-        (Fraction::new(1, 16), "16th"),
-        (Fraction::new(1, 32), "32nd"),
-    ];
-    let mut values = row![].spacing(3);
-    for (dur, label) in durations {
-        values = values.push(toggle(
-            label,
-            input.duration == dur,
-            Message::Keypad(editor.duration_key(dur)),
-        ));
-    }
-    let k = |p| Message::Keypad(pad_key(editor, p));
-    let voice = input.caret.as_ref().map_or(0, |c| c.loc.voice);
-    let mut voices = row![small("Voice")].spacing(3).align_y(Alignment::Center);
-    for v in 0..4 {
-        voices = voices.push(toggle(&(v + 1).to_string(), voice == v, Message::Voice(v)));
-    }
-    row![
-        toggle(
-            if input.active {
-                "Note input: on"
-            } else {
-                "Note input: off"
+            Mode::Preview => match editor.preview_painter(palette) {
+                Some(painter) => surface::surface(
+                    editor.renderer.backend,
+                    Arc::new(painter),
+                    editor.scale,
+                    |e| Some(Message::Surface(e)),
+                ),
+                None => container(hint(look, "Laying out…"))
+                    .center(Length::Fill)
+                    .into(),
             },
-            input.active,
-            Message::ToggleInput
-        ),
-        values,
-        toggle("Dot", input.dots > 0, k(Pad::Dot)),
-        tool("Rest", Some(k(Pad::Rest))),
-        tool("Tie", Some(k(Pad::Tie))),
-        tool("Triplet", Some(k(Pad::Triplet))),
-        tool("Grace", Some(k(Pad::Grace))),
-        rule::vertical(1),
-        toggle("Natural", input.accidental == Some(0), k(Pad::Natural)),
-        toggle("Sharp", input.accidental == Some(1), k(Pad::Sharp)),
-        toggle("Flat", input.accidental == Some(-1), k(Pad::Flat)),
-        rule::vertical(1),
-        voices,
-        rule::vertical(1),
-        tool("Lyrics", Some(k(Pad::Text(TextRequest::Lyric)))),
-        tool("Chord", Some(k(Pad::Text(TextRequest::ChordSymbol)))),
-        tool("Text", Some(k(Pad::Text(TextRequest::Expression)))),
-        tool("Mark", Some(k(Pad::Text(TextRequest::RehearsalMark)))),
-    ]
-    .spacing(6)
-    .padding([5, 8])
-    .height(34)
-    .align_y(Alignment::Center)
-    .into()
+        }
+    };
+    let mut layers = stack![canvas];
+    if let Some(k) = overlays::keypad(editor) {
+        layers = layers.push(k);
+    }
+    if let Some(t) = overlays::toasts(editor) {
+        layers = layers.push(t);
+    }
+    let mut middle = column![layers.width(Length::Fill).height(Length::Fill)];
+    if let Some(entry) = text_entry(editor) {
+        middle = middle.push(hline(look)).push(entry);
+    }
+    middle.width(Length::Fill).height(Length::Fill).into()
+}
+
+fn panel_title<'a>(name: &'a str) -> Element<'a, Message> {
+    heading(name).into()
+}
+
+/// A segmented control: the left panel's tabs.
+fn segments<'a, T: Copy + PartialEq + 'a>(
+    look: Look,
+    options: &[(T, &'static str, u16)],
+    now: T,
+    on: impl Fn(T) -> Message + 'a,
+) -> Element<'a, Message> {
+    let mut r = row![].spacing(2);
+    for (value, label, portion) in options {
+        let active = *value == now;
+        r = r.push(
+            button(
+                text(*label)
+                    .size(text_size::BODY)
+                    .font(if active {
+                        style::UI_SEMIBOLD
+                    } else {
+                        style::UI_MEDIUM
+                    })
+                    .wrapping(text::Wrapping::None)
+                    .width(Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Center),
+            )
+            .width(Length::FillPortion(*portion))
+            .padding([4, 4])
+            .style(style::button(
+                look,
+                if active { Btn::Active } else { Btn::Ghost },
+            ))
+            .on_press(on(*value)),
+        );
+    }
+    container(r).padding(2).style(style::card(look)).into()
 }
 
 fn left_panel(editor: &Editor) -> Element<'_, Message> {
-    let tabs = row![
-        toggle(
-            "Arrangement",
-            editor.panel == Panel::Arrangement,
-            Message::Panel(Panel::Arrangement)
-        ),
-        toggle(
-            "Views",
-            editor.panel == Panel::Views,
-            Message::Panel(Panel::Views)
-        ),
-        toggle(
-            "Score",
-            editor.panel == Panel::Score,
-            Message::Panel(Panel::Score)
-        ),
-    ]
-    .spacing(3);
+    let look = editor.look();
+    let tabs = segments(
+        look,
+        &[
+            (Panel::Arrangement, "Arrangement", 5),
+            (Panel::Views, "Views", 3),
+            (Panel::Score, "Score", 3),
+        ],
+        editor.panel,
+        Message::Panel,
+    );
     let body = match editor.panel {
         Panel::Arrangement => arrangement(editor),
         Panel::Views => views(editor),
         Panel::Score => score_panel(editor),
     };
-    container(column![tabs, scrollable(body).height(Length::Fill)].spacing(8))
-        .padding(8)
-        .width(SIDE_WIDTH)
-        .height(Length::Fill)
-        .into()
+    container(
+        column![
+            tabs,
+            scrollable(container(body).padding([0, 2]))
+                .style(style::scrollbars(look))
+                .height(Length::Fill)
+        ]
+        .spacing(12),
+    )
+    .padding(12)
+    .width(editor.prefs.arrangement_width)
+    .height(Length::Fill)
+    .style(style::window(look))
+    .into()
 }
 
 fn arrangement(editor: &Editor) -> Element<'_, Message> {
+    let look = editor.look();
     let score = editor.doc.score();
     let selected = editor.block().and_then(|b| b.entry);
-    let mut list = column![].spacing(2);
+    let mut list = column![].spacing(1);
     for (i, entry) in score.arrangement.iter().enumerate() {
         let Some(section) = score.sections.get(&entry.section_id) else {
             continue;
         };
-        let source = score.arrangement[..i]
+        let repeat = score.arrangement[..i]
             .iter()
             .any(|e| e.section_id == entry.section_id);
-        let mut label = format!("{}. {}", i + 1, section.name);
-        if source {
-            label.push_str("  (linked repeat)");
+        let (icon, note) = if repeat {
+            (
+                Icon::LinkedRepeat,
+                Some(format!("linked to {}", section.name)),
+            )
         } else if section.ending_of.is_some() {
-            label.push_str("  (ending)");
+            (Icon::AlternateEnding, Some("ending".to_owned()))
+        } else {
+            (Icon::Section, None)
+        };
+        let on = selected == Some(i);
+        let tint = if on {
+            look.chrome.accent
+        } else {
+            look.chrome.text_secondary
+        };
+        let mut label = column![body(section.name.clone())];
+        if let Some(note) = note {
+            label = label.push(caption(look, note));
         }
         list = list.push(
-            button(small(label))
-                .width(Length::Fill)
-                .padding([4, 6])
-                .style(if selected == Some(i) {
-                    button::primary
-                } else {
-                    button::text
-                })
-                .on_press(Message::SelectEntry(i)),
+            button(
+                row![
+                    text(format!("{}", i + 1))
+                        .size(text_size::MONO)
+                        .width(18)
+                        .color(style::color(look.chrome.text_secondary)),
+                    widgets::icon(icon, 16.0, tint),
+                    label
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            )
+            .width(Length::Fill)
+            .padding([5, 6])
+            .style(style::button(
+                look,
+                if on { Btn::RowActive } else { Btn::Row },
+            ))
+            .on_press(Message::SelectEntry(i)),
         );
     }
-    let is_repeat = matches!(
-        editor.block().map(|b| &b.kind),
-        Some(BlockKind::LinkedRepeat { .. })
-    );
-    let has = selected.is_some();
-    let act = |a: EntryAction| has.then_some(Message::Entry(a));
-    let actions = column![
-        row![
-            tool("Up", act(EntryAction::Up)),
-            tool("Down", act(EntryAction::Down)),
-            tool("Remove", act(EntryAction::Delete)),
-        ]
-        .spacing(3),
-        row![
-            tool("Linked repeat", act(EntryAction::LinkedRepeat)),
-            tool("Duplicate", act(EntryAction::Duplicate)),
-        ]
-        .spacing(3),
-        row![
-            tool("Add ending", act(EntryAction::AddEnding)),
-            tool(
-                "Make independent",
-                is_repeat.then_some(Message::Entry(EntryAction::MakeIndependent))
-            ),
-        ]
-        .spacing(3),
-    ]
-    .spacing(3);
+    let mut actions = row![].spacing(2);
+    for cmd in [
+        Cmd::SectionUp,
+        Cmd::SectionDown,
+        Cmd::LinkedRepeat,
+        Cmd::Duplicate,
+        Cmd::AlternateEnding,
+        Cmd::MakeIndependent,
+        Cmd::DeleteSection,
+    ] {
+        actions = actions.push(widgets::square(editor, cmd, 28.0));
+    }
     let add = row![
-        text_input("New section name", &editor.forms.new_section)
+        widgets::field(look, "New section name", &editor.forms.new_section)
             .on_input(Message::NewSectionName)
-            .on_submit(Message::AddSection)
-            .size(SMALL)
-            .padding(4),
-        tool("Add section", Some(Message::AddSection)),
+            .on_submit(Message::AddSection),
+        widgets::icon_action(look, Icon::Plus, "Add", Some(Message::AddSection)),
     ]
-    .spacing(3)
+    .spacing(6)
     .align_y(Alignment::Center);
-    column![list, actions, add].spacing(10).into()
+    column![list, actions, add].spacing(12).into()
 }
 
 fn views(editor: &Editor) -> Element<'_, Message> {
+    let look = editor.look();
     let score = editor.doc.score();
-    let mut col = column![small(
+    let mut col = column![hint(
+        look,
         "A view is a named set of instruments: a part, a lead sheet, a rehearsal score."
     )]
     .spacing(10);
     for view in &score.views {
         let id = view.id.clone();
-        let mut boxes = column![].spacing(2);
+        let mut boxes = column![].spacing(4);
         for inst in &score.instruments {
             let (vid, iid) = (view.id.clone(), inst.id.clone());
             boxes = boxes.push(
                 checkbox(view.instruments.contains(&inst.id))
                     .label(inst.name.clone())
                     .on_toggle(move |_| Message::ToggleViewInstrument(vid.clone(), iid.clone()))
-                    .text_size(SMALL),
+                    .text_size(text_size::BODY)
+                    .style(style::check(look)),
             );
         }
         col = col.push(
             container(
                 column![
-                    text_input("View name", &view.name)
-                        .on_input(move |s| Message::RenameView(id.clone(), s))
-                        .size(SMALL)
-                        .padding(4),
+                    widgets::field(look, "View name", &view.name)
+                        .on_input(move |s| Message::RenameView(id.clone(), s)),
                     boxes,
-                    tool("Delete view", Some(Message::RemoveView(view.id.clone()))),
+                    widgets::icon_action(
+                        look,
+                        Icon::Trash2,
+                        "Delete view",
+                        Some(Message::RemoveView(view.id.clone()))
+                    ),
                 ]
-                .spacing(4),
+                .spacing(8),
             )
-            .padding(6)
-            .style(container::bordered_box),
+            .padding(10)
+            .style(style::card(look)),
         );
     }
     col.push(
         row![
-            text_input("New view name", &editor.forms.new_view)
+            widgets::field(look, "New view name", &editor.forms.new_view)
                 .on_input(Message::NewViewName)
-                .on_submit(Message::AddView)
-                .size(SMALL)
-                .padding(4),
-            tool("Add view", Some(Message::AddView)),
+                .on_submit(Message::AddView),
+            widgets::icon_action(look, Icon::Plus, "Add", Some(Message::AddView)),
         ]
-        .spacing(3)
+        .spacing(6)
         .align_y(Alignment::Center),
     )
     .into()
 }
 
 fn score_panel(editor: &Editor) -> Element<'_, Message> {
+    let look = editor.look();
     let info = &editor.doc.score().info;
     let field = |label: &'static str, value: &Option<String>, f: InfoField| {
         column![
-            small(label),
-            text_input(label, value.as_deref().unwrap_or(""))
-                .on_input(move |s| Message::Info(f, s))
-                .size(SMALL)
-                .padding(4),
+            caption(look, label),
+            widgets::field(look, label, value.as_deref().unwrap_or(""))
+                .on_input(move |s| Message::Info(f, s)),
         ]
-        .spacing(2)
+        .spacing(4)
     };
     let mut col = column![
         field("Title", &info.title, InfoField::Title),
@@ -481,79 +363,73 @@ fn score_panel(editor: &Editor) -> Element<'_, Message> {
         field("Lyricist", &info.lyricist, InfoField::Lyricist),
         field("Arranger", &info.arranger, InfoField::Arranger),
         field("Copyright", &info.copyright, InfoField::Copyright),
-        text("Instruments").size(14),
+        Space::new().height(4),
+        panel_title("Instruments"),
     ]
-    .spacing(6);
+    .spacing(8);
     for inst in &editor.doc.score().instruments {
         col = col.push(
             row![
-                small(inst.name.clone()).width(Length::Fill),
-                tool("Remove", Some(Message::RemoveInstrument(inst.id.clone()))),
+                body(inst.name.clone()).width(Length::Fill),
+                button(widgets::icon(
+                    Icon::Trash2,
+                    16.0,
+                    look.chrome.text_secondary
+                ))
+                .padding(4)
+                .style(style::button(look, Btn::Ghost))
+                .on_press(Message::RemoveInstrument(inst.id.clone())),
             ]
             .align_y(Alignment::Center),
         );
     }
-    let names: Vec<&'static str> = templates::INSTRUMENTS.to_vec();
     col.push(
-        pick_list(names, None::<&'static str>, |n| {
-            Message::AddInstrument(n.to_owned())
-        })
+        widgets::dropdown(
+            look,
+            notare_engine::templates::INSTRUMENTS.to_vec(),
+            None::<&'static str>,
+            |n| Message::AddInstrument(n.to_owned()),
+        )
         .placeholder("Add instrument…")
-        .text_size(SMALL),
+        .width(Length::Fill),
     )
     .into()
 }
 
-const KEYS: [(i8, &str); 15] = [
-    (-7, "C♭ major"),
-    (-6, "G♭ major"),
-    (-5, "D♭ major"),
-    (-4, "A♭ major"),
-    (-3, "E♭ major"),
-    (-2, "B♭ major"),
-    (-1, "F major"),
-    (0, "C major"),
-    (1, "G major"),
-    (2, "D major"),
-    (3, "A major"),
-    (4, "E major"),
-    (5, "B major"),
-    (6, "F♯ major"),
-    (7, "C♯ major"),
-];
-
-const TIMES: [(u32, u32); 9] = [
-    (2, 4),
-    (3, 4),
-    (4, 4),
-    (5, 4),
-    (6, 4),
-    (2, 2),
-    (3, 8),
-    (6, 8),
-    (12, 8),
-];
-
 fn inspector(editor: &Editor) -> Element<'_, Message> {
+    let look = editor.look();
+    let width = editor.prefs.inspector_width;
     let score = editor.doc.score();
+    let shell = |content: Element<'static, Message>| -> Element<'static, Message> {
+        container(scrollable(content).style(style::scrollbars(look)))
+            .padding(12)
+            .width(width)
+            .height(Length::Fill)
+            .style(style::window(look))
+            .into()
+    };
     let Some(block) = editor.block() else {
-        return container(small("Select a section to see its settings."))
-            .padding(8)
-            .width(SIDE_WIDTH)
-            .into();
+        return shell(
+            column![
+                title("Inspector"),
+                hint(look, "Select a section to see its settings.")
+            ]
+            .spacing(8)
+            .into(),
+        );
     };
     let Some(section) = score.sections.get(&block.section) else {
-        return space().width(SIDE_WIDTH).into();
+        return shell(Space::new().into());
     };
     let kind = match block.kind {
         BlockKind::Source => "Section",
         BlockKind::Ending => "Alternate ending",
-        BlockKind::LinkedRepeat { .. } => "Linked repeat (shares the source's music)",
-        BlockKind::Shelf => "On the shelf (not in the arrangement)",
+        BlockKind::LinkedRepeat { .. } => "Linked repeat: shares the source's music",
+        BlockKind::Shelf => "On the Shelf, not in the arrangement",
     };
-    let keys: Vec<Choice<i8>> = KEYS.iter().map(|(f, l)| choice(*f, *l)).collect();
+    let keys: Vec<_> = KEYS.iter().map(|(f, l)| choice(*f, *l)).collect();
     let key_now = keys.iter().find(|k| k.value == section.key.fifths).cloned();
-    let times: Vec<Choice<(u32, u32)>> = TIMES
+    let times: Vec<_> = TIMES
         .iter()
         .map(|(b, t)| choice((*b, *t), format!("{b}/{t}")))
         .collect();
@@ -561,14 +437,14 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
         .iter()
         .find(|t| t.value == (section.time.beats, section.time.beat_type))
         .cloned();
-    let pickups: Vec<Choice<u32>> = (0..4)
+    let pickups: Vec<_> = (0..4)
         .map(|q| {
             choice(
                 q,
                 if q == 0 {
                     "No pick-up".to_owned()
                 } else {
-                    format!("Pick-up: {q} beat{}", if q > 1 { "s" } else { "" })
+                    format!("{q} beat{}", if q > 1 { "s" } else { "" })
                 },
             )
         })
@@ -577,123 +453,166 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
         .pickup
         .map_or(0, |p| (p.to_f64() * 4.0).round().max(0.0) as u32);
     let pickup_now = pickups.iter().find(|p| p.value == quarters).cloned();
-    let label = |s: &'static str| small(s);
-    let mut col = column![
-        text(&section.name).size(16),
-        small(kind),
-        label("Name"),
-        text_input("Section name", &editor.forms.name)
-            .on_input(Message::SectionName)
-            .on_submit(Message::SubmitSectionName)
-            .size(SMALL)
-            .padding(4),
-        label("Key"),
-        pick_list(keys, key_now, |c| Message::SectionKey(c.value)).text_size(SMALL),
-        label("Time"),
-        pick_list(times, time_now, |c| Message::SectionTime(
-            c.value.0, c.value.1
-        ))
-        .text_size(SMALL),
-        pick_list(pickups, pickup_now, |c| Message::SectionPickup(c.value)).text_size(SMALL),
-        label("Tempo"),
-        row![
-            text_input("bpm", &editor.forms.bpm)
-                .on_input(Message::TempoBpm)
-                .on_submit(Message::SubmitTempo)
-                .size(SMALL)
-                .padding(4)
-                .width(60),
-            text_input("Text (Moderato)", &editor.forms.tempo_text)
-                .on_input(Message::TempoText)
-                .on_submit(Message::SubmitTempo)
-                .size(SMALL)
-                .padding(4),
-        ]
-        .spacing(3),
-        tool("Set tempo", Some(Message::SubmitTempo)),
-        label("Transpose section"),
-        row![
-            tool("Down a half step", Some(Message::TransposeSection(-1))),
-            tool("Up", Some(Message::TransposeSection(1))),
-        ]
-        .spacing(3),
-        label("Instruments in this section"),
-    ]
-    .spacing(5);
+    let label = |s: &'static str| caption(look, s);
+    let group = |items: Vec<Element<'static, Message>>| column(items).spacing(6);
+    let mut instruments = column![].spacing(6);
     for inst in &score.instruments {
         let id = inst.id.clone();
-        col = col.push(
+        instruments = instruments.push(
             checkbox(!section.hidden_instruments.contains(&inst.id))
                 .label(inst.name.clone())
                 .on_toggle(move |_| Message::ToggleHidden(id.clone()))
-                .text_size(SMALL),
+                .text_size(text_size::BODY)
+                .style(style::check(look)),
         );
     }
-    col = col.push(tool("Collapse or expand", Some(Message::ToggleCollapsed)));
-    container(scrollable(col.padding(8)))
-        .width(SIDE_WIDTH)
-        .height(Length::Fill)
-        .into()
+    let col = column![
+        column![title(section.name.clone()), hint(look, kind)].spacing(2),
+        group(vec![
+            label("Name").into(),
+            widgets::field(look, "Section name", &editor.forms.name)
+                .on_input(Message::SectionName)
+                .on_submit(Message::SubmitSectionName)
+                .into(),
+        ]),
+        row![
+            column![
+                label("Key"),
+                widgets::dropdown(look, keys, key_now, |c| Message::SectionKey(c.value))
+                    .width(Length::Fill)
+            ]
+            .spacing(6)
+            .width(Length::FillPortion(3)),
+            column![
+                label("Time"),
+                widgets::dropdown(look, times, time_now, |c| Message::SectionTime(
+                    c.value.0, c.value.1
+                ))
+                .width(Length::Fill)
+            ]
+            .spacing(6)
+            .width(Length::FillPortion(2)),
+        ]
+        .spacing(8),
+        group(vec![
+            label("Pick-up").into(),
+            widgets::dropdown(look, pickups, pickup_now, |c| Message::SectionPickup(
+                c.value
+            ))
+            .width(Length::Fill)
+            .into(),
+        ]),
+        column![
+            label("Tempo"),
+            row![
+                widgets::field(look, "bpm", &editor.forms.bpm)
+                    .on_input(Message::TempoBpm)
+                    .on_submit(Message::SubmitTempo)
+                    .width(64),
+                widgets::field(look, "Text (Moderato)", &editor.forms.tempo_text)
+                    .on_input(Message::TempoText)
+                    .on_submit(Message::SubmitTempo),
+            ]
+            .spacing(6),
+            widgets::action(look, "Set tempo", Some(Message::SubmitTempo)),
+        ]
+        .spacing(6),
+        column![
+            label("Transpose section"),
+            row![
+                widgets::small(editor, Cmd::TransposeDown),
+                widgets::small(editor, Cmd::TransposeUp)
+            ]
+            .spacing(4),
+        ]
+        .spacing(6),
+        column![heading("Instruments in this section"), instruments].spacing(8),
+        widgets::small(editor, Cmd::Collapse),
+    ]
+    .spacing(16);
+    shell(col.into())
 }
 
 fn preview_panel(editor: &Editor) -> Element<'_, Message> {
-    let score = editor.doc.score();
-    let mut targets = vec![choice(None, "Full score")];
-    for view in &score.views {
-        targets.push(choice(
-            Some(view.id.clone()),
-            format!("View: {}", view.name),
-        ));
-    }
-    for inst in &score.instruments {
-        targets.push(choice(
-            Some(inst.id.clone()),
-            format!("Part: {}", inst.name),
-        ));
-    }
+    let look = editor.look();
+    let targets = targets(editor);
     let target_now = targets
         .iter()
         .find(|t| t.value == editor.preview.target)
         .cloned();
-    let devices: Vec<Choice<usize>> = DEVICES
-        .iter()
-        .enumerate()
-        .map(|(i, (name, _, _))| choice(i, *name))
-        .collect();
-    let device_now = devices.get(editor.preview.device).cloned();
+    let mut devices = row![].spacing(4);
+    for (i, _) in DEVICES.iter().enumerate() {
+        devices = devices.push(widgets::small(editor, Cmd::Device(i as u8)));
+    }
     let t = editor.preview.transpose;
-    column![
-        text("Preview").size(16),
-        small("What a reader sees in the Notare viewer on this device."),
-        small("Show"),
-        pick_list(targets, target_now, |c| Message::PreviewTarget(c.value)).text_size(SMALL),
-        small("Device"),
-        pick_list(devices, device_now, |c| Message::PreviewDevice(c.value)).text_size(SMALL),
-        checkbox(editor.preview.landscape)
-            .label("Landscape (one long line)")
-            .on_toggle(Message::PreviewLandscape)
-            .text_size(SMALL),
-        small(format!(
-            "Transpose: {}{t} half step{}",
-            if t > 0 { "+" } else { "" },
-            if t.abs() == 1 { "" } else { "s" }
-        )),
-        row![
-            tool("Down", Some(Message::PreviewTranspose(-1))),
-            tool("Up", Some(Message::PreviewTranspose(1))),
+    let col = column![
+        column![
+            title("Preview"),
+            hint(
+                look,
+                "What a reader sees in the Notare viewer on this device."
+            )
         ]
-        .spacing(3),
-        small("Scroll inside the device to page through."),
+        .spacing(4),
+        column![
+            caption(look, "Show"),
+            widgets::dropdown(look, targets, target_now, |c| Message::PreviewTarget(
+                c.value
+            ))
+            .width(Length::Fill)
+        ]
+        .spacing(6),
+        column![caption(look, "Device"), column![devices].spacing(4)].spacing(6),
+        column![
+            caption(look, "Orientation"),
+            row![
+                widgets::small(editor, Cmd::Wrapped),
+                widgets::small(editor, Cmd::Panorama)
+            ]
+            .spacing(4)
+        ]
+        .spacing(6),
+        column![
+            caption(
+                look,
+                format!(
+                    "Transpose: {}{t} half step{}",
+                    if t > 0 { "+" } else { "" },
+                    if t.abs() == 1 { "" } else { "s" }
+                )
+            ),
+            row![
+                widgets::icon_action(
+                    look,
+                    Icon::ArrowDown,
+                    "Down",
+                    Some(Message::PreviewTranspose(-1))
+                ),
+                widgets::icon_action(
+                    look,
+                    Icon::ArrowUp,
+                    "Up",
+                    Some(Message::PreviewTranspose(1))
+                ),
+            ]
+            .spacing(6),
+        ]
+        .spacing(6),
+        hint(look, "Scroll inside the device to page through."),
     ]
-    .spacing(6)
-    .padding(8)
-    .width(SIDE_WIDTH)
-    .into()
+    .spacing(16);
+    container(scrollable(col).style(style::scrollbars(look)))
+        .padding(12)
+        .width(editor.prefs.arrangement_width)
+        .height(Length::Fill)
+        .style(style::window(look))
+        .into()
 }
 
 fn text_entry(editor: &Editor) -> Option<Element<'_, Message>> {
     let entry = editor.text_entry.as_ref()?;
-    let (label, hint) = match entry.kind {
+    let look = editor.look();
+    let (label, hint_text) = match entry.kind {
         TextRequest::Lyric => (
             "Lyrics",
             "Space moves to the next note, a hyphen splits a word, Enter finishes",
@@ -709,79 +628,111 @@ fn text_entry(editor: &Editor) -> Option<Element<'_, Message>> {
     Some(
         container(
             row![
-                small(label),
-                text_input(hint, &entry.value)
+                heading(label).color(style::color(look.chrome.accent)),
+                widgets::field(look, hint_text, &entry.value)
                     .id(TEXT_ENTRY)
                     .on_input(Message::TextInput)
                     .on_submit(Message::TextSubmit)
-                    .size(14)
-                    .padding(5),
-                tool("Done", Some(Message::TextSubmit)),
-                tool("Cancel", Some(Message::TextCancel)),
+                    .size(14),
+                button(body("Done").font(style::UI_SEMIBOLD))
+                    .padding([5, 12])
+                    .style(style::button(look, Btn::Primary))
+                    .on_press(Message::TextSubmit),
+                widgets::action(look, "Cancel", Some(Message::TextCancel)),
             ]
-            .spacing(8)
+            .spacing(10)
             .align_y(Alignment::Center),
         )
-        .padding([6, 8])
-        .style(container::bordered_box)
+        .padding([8, 12])
+        .style(style::tinted(look))
         .into(),
     )
 }
 
-fn about(editor: &Editor) -> Element<'_, Message> {
-    row![
-        small(format!(
-            "Notare {} · Renderer: {} ({})",
-            env!("CARGO_PKG_VERSION"),
-            editor.renderer.backend.name(),
-            editor.renderer.reason
-        )),
-        checkbox(editor.prefs.force_cpu_rendering)
-            .label("Force CPU rendering (next start)")
-            .on_toggle(Message::ForceCpu)
-            .text_size(SMALL),
-    ]
-    .spacing(16)
-    .padding([6, 8])
-    .align_y(Alignment::Center)
-    .into()
-}
-
+/// The status bar: the input mode with its light, messages, the section,
+/// zoom and the file.
 fn status_bar(editor: &Editor) -> Element<'_, Message> {
+    let look = editor.look();
     let input = &editor.input;
-    let mut parts = Vec::new();
-    if editor.read_only {
-        parts.push("Read-only".to_owned());
-    }
-    if input.active {
-        let mut value = format!("{}", input.duration);
-        for _ in 0..input.dots {
-            value.push('.');
-        }
-        parts.push(format!(
-            "Note input · {value} · voice {}{}",
+    let on = input.active;
+    let light = container(Space::new())
+        .width(8)
+        .height(8)
+        .style(style::dot(if on {
+            look.chrome.accent
+        } else {
+            look.chrome.control_border
+        }));
+    let mode = if on {
+        let value = (0..6)
+            .map(crate::commands::duration)
+            .find(|d| d.0 == input.duration)
+            .map(|d| d.1.trim_end_matches(" note").to_owned())
+            .unwrap_or_else(|| input.duration.to_string());
+        let dots = ".".repeat(usize::from(input.dots));
+        format!(
+            "Note input · Voice {} · {value}{dots} · {}",
             input.caret.as_ref().map_or(1, |c| c.loc.voice + 1),
             if input.mode == EntryMode::Insert {
-                " · Insert"
+                "Insert"
             } else {
-                ""
+                "Overwrite"
             }
-        ));
-    }
+        )
+    } else if editor.read_only {
+        "Read-only".to_owned()
+    } else if editor.mode == Mode::Preview {
+        "Preview".to_owned()
+    } else {
+        "Note input off".to_owned()
+    };
+    let mode_text = text(mode)
+        .size(text_size::CAPTION)
+        .font(style::UI_MEDIUM)
+        .color(style::color(if on {
+            look.chrome.accent
+        } else {
+            look.chrome.text_secondary
+        }));
+    let small = |s: String| {
+        text(s)
+            .size(text_size::CAPTION)
+            .font(style::UI_MEDIUM)
+            .color(style::color(look.chrome.text_secondary))
+    };
+    let mut right = row![].spacing(16).align_y(Alignment::Center);
     if let Some(block) = editor.block() {
-        parts.push(block.title.clone());
+        right = right.push(small(block.title.clone()));
     }
-    let path = editor
-        .path
-        .as_ref()
-        .map(|p| p.display().to_string())
-        .unwrap_or_else(|| "Not saved yet".into());
-    row![
-        small(editor.status.clone()).width(Length::Fill),
-        small(parts.join(" · ")),
-        small(path),
-    ]
-    .spacing(16)
-    .padding([4, 8])
+    if !input.instrument_pitch {
+        right = right.push(small("Concert pitch".into()));
+    }
+    if editor.mode == Mode::Edit {
+        right = right.push(small(format!("{:.0}%", editor.camera.zoom * 100.0)));
+    }
+    let file = match (&editor.path, editor.doc.is_dirty()) {
+        (_, true) => "Edited".to_owned(),
+        (Some(p), false) => p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        (None, false) => "Not saved yet".to_owned(),
+    };
+    right = right.push(small(file));
+    container(
+        row![
+            light,
+            mode_text,
+            small(editor.status.clone()).width(Length::Fill),
+            right
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center),
+    )
+    .padding([0, 12])
+    .height(notare_theme::tokens::size::STATUSBAR)
+    .align_y(Vertical::Center)
+    .width(Length::Fill)
+    .style(style::window(look))
     .into()
 }
