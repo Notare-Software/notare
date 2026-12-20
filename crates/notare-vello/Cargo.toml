@@ -12,6 +12,7 @@ publish = false
 [dependencies]
 notare-layout.workspace = true
 vello = "0.7"
+vello_cpu = "0.5"
 pollster = "0.4"
 png = "0.18"
 thiserror.workspace = true

@@ -37,6 +37,14 @@ missing_docs = "warn"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
+# The CPU painter and the layout run in tests and debug builds of the
+# editor; unoptimized they are too slow to use.
+[profile.dev.package.vello_cpu]
+opt-level = 3
+
+[profile.dev.package.vello_common]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 

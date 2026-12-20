@@ -108,7 +108,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Compare with the reference images
-        run: pnpm goldens:compare target/goldens/vello
+        # target/goldens/cpu is written by the CPU backend's test in `cargo test`.
+        run: pnpm goldens:compare target/goldens/vello target/goldens/cpu
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
@@ -130,6 +131,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked -p notare-desktop --all-targets -- -D warnings
       - run: cargo test --locked -p notare-desktop
+      - name: Install a display server and window libraries (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libxkbcommon-x11-0
+      - name: Start the editor with forced CPU rendering (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a cargo run --locked -p notare-desktop -- --smoke-test --cpu-render
+      - name: Start the editor with forced CPU rendering
+        if: runner.os != 'Linux'
+        run: cargo run --locked -p notare-desktop -- --smoke-test --cpu-render
 
   web:
     needs: changes
