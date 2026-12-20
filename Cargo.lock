@@ -2551,6 +2551,7 @@ name = "notare-engine"
 version = "0.0.0"
 dependencies = [
  "notare-model",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
