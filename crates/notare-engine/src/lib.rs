@@ -1,10 +1,13 @@
 //! Notare editing engine.
 //!
-//! Performance order, bar computation, the tempo map, and transposition with
-//! respelling. Editing commands with undo and redo arrive with the editor in
-//! Phase 2.
+//! Performance order, bar computation, the tempo map, transposition with
+//! respelling, editing commands with undo and redo ([`edit`]), the note input
+//! key maps ([`input`]) and new-score templates ([`templates`]).
 
 pub mod bars;
+pub mod edit;
+pub mod input;
+pub mod templates;
 pub mod tempo;
 pub mod transpose;
 
