@@ -9,5 +9,6 @@ export 'src/display_list.dart';
 export 'src/layout.dart';
 export 'src/painter.dart';
 export 'src/playback.dart';
+export 'src/notare_theme.dart';
 export 'src/theme.dart';
 export 'src/viewer.dart';

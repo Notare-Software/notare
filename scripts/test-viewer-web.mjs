@@ -174,7 +174,16 @@ try {
     await tab.evaluate(() => document.getElementById('v').setAttribute('theme', 'dark'));
     await settle();
     const bg = await tab.evaluate(() => getComputedStyle(document.getElementById('v')).backgroundColor);
-    assert.equal(bg, 'rgb(18, 18, 18)');
+    assert.equal(bg, 'rgb(30, 30, 36)');
+  });
+
+  await check('CSS custom properties override the theme', async () => {
+    await tab.evaluate(() => document.getElementById('v').style.setProperty('--notare-page', 'rgb(1, 2, 3)'));
+    await tab.evaluate(() => document.getElementById('v').setAttribute('theme', 'light'));
+    await settle();
+    const bg = await tab.evaluate(() => getComputedStyle(document.getElementById('v')).backgroundColor);
+    assert.equal(bg, 'rgb(1, 2, 3)');
+    await tab.evaluate(() => document.getElementById('v').style.removeProperty('--notare-page'));
   });
 
   await check('a bad score emits error', async () => {

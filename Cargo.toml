@@ -21,6 +21,7 @@ notare-interchange = { path = "crates/notare-interchange" }
 notare-playback = { path = "crates/notare-playback" }
 notare-ffi = { path = "crates/notare-ffi" }
 notare-vello = { path = "crates/notare-vello" }
+notare-theme = { path = "crates/notare-theme" }
 
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "1.0.145", features = ["preserve_order"] }

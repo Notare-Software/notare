@@ -40,6 +40,8 @@ jobs:
               - 'fonts/**'
               - 'scripts/compare-goldens.mjs'
               - 'scripts/check-frozen-schemas.mjs'
+              - 'design/tokens.json'
+              - 'scripts/gen-tokens.mjs'
               - '.github/workflows/ci.yml'
             core: &core
               - 'crates/**'
@@ -238,6 +240,8 @@ jobs:
       - name: Frozen schema versions are unchanged
         run: pnpm check:schemas
       - run: pnpm validate:fixtures
+      - name: Generated design tokens are up to date
+        run: pnpm check:tokens
 
   dco:
     if: github.event_name == 'pull_request'

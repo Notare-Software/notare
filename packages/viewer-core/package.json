@@ -22,7 +22,8 @@
     "./element": {
       "types": "./dist/element.d.ts",
       "default": "./dist/element.js"
-    }
+    },
+    "./tokens.css": "./dist/tokens.css"
   },
   "files": [
     "dist"

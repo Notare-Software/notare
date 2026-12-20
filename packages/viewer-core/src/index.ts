@@ -21,5 +21,6 @@ export { paintDisplayList } from './paint.js';
 export type { PaintContext, PaintOptions } from './paint.js';
 export { autoScrollTarget, jumpTargetMs, Playback, positionAt } from './playback.js';
 export type { JumpTarget, PlaybackEvents, Position } from './playback.js';
-export { THEMES, resolveTheme } from './theme.js';
+export { THEMES, resolveTheme, withOverrides } from './theme.js';
+export { tokens } from './tokens.js';
 export type { Theme, ThemeColors } from './theme.js';

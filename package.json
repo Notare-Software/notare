@@ -14,6 +14,8 @@
     "typecheck": "pnpm -r typecheck",
     "validate:fixtures": "node scripts/validate-fixtures.mjs",
     "check:schemas": "node scripts/check-frozen-schemas.mjs",
+    "tokens": "node scripts/gen-tokens.mjs",
+    "check:tokens": "node scripts/gen-tokens.mjs --check",
     "goldens:web": "node scripts/render-goldens-web.mjs",
     "goldens:compare": "node scripts/compare-goldens.mjs",
     "test:browser": "node scripts/test-viewer-web.mjs"
