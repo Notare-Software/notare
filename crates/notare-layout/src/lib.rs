@@ -2239,7 +2239,7 @@ mod rule_tests {
                         ..Options::default()
                     };
                     let mut checks = Vec::new();
-                    layout_with(&score, &options, Some(&mut checks)).0;
+                    layout_with(&score, &options, Some(&mut checks));
                     for p in check::problems(&checks) {
                         found.push(format!("{name} {mode:?} {w}x{h}: {p}"));
                     }
