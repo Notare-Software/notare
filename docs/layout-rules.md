@@ -59,6 +59,10 @@ Dynamics and hairpins share one baseline; a hairpin is centered 0.5 sp above
 it. Staves are stacked by their overall bounds with at least 1.5 sp between
 them and 8 sp from staff to staff.
 
+A section name sits over the first full bar of its section. A pick-up bar
+before it is left unlabeled; a section that is only a pick-up keeps its name
+over that bar.
+
 ## Horizontal spacing
 
 Each rule is a minimum distance; a bar widens until every minimum holds.

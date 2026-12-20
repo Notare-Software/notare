@@ -1497,11 +1497,24 @@ impl Engraver<'_, '_> {
             row.above(out, pad::NOTE);
         }
 
-        // 7. Section names.
+        // 7. Section names, over the first full bar of the section: a
+        // pick-up is left unlabeled.
         let mut names = Row::default();
         for b in line.from..line.to {
             let bar = &self.bars[b];
-            if bar.section_start {
+            let after_pickup = b > 0 && {
+                let prev = &self.bars[b - 1];
+                prev.section_start && prev.perf.bar.pickup && prev.entry_index == bar.entry_index
+            };
+            let first_full = !bar.perf.bar.pickup && (bar.section_start || after_pickup);
+            // A section that is only a pick-up keeps its name there.
+            let pickup_only = bar.section_start
+                && bar.perf.bar.pickup
+                && self
+                    .bars
+                    .get(b + 1)
+                    .is_none_or(|n| n.entry_index != bar.entry_index);
+            if first_full || pickup_only {
                 let x = if b == line.from {
                     line.left
                 } else {
@@ -2037,6 +2050,26 @@ mod rule_tests {
             }
         }
         found
+    }
+
+    #[test]
+    fn section_names_sit_over_the_first_full_bar() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let text = std::fs::read_to_string(root.join("harbor-lights.notare.json")).unwrap();
+        let score = notare_model::load_str(&text).unwrap().score;
+        let list = layout_panorama(&score, &Options::default());
+        let x_of = |want: &str, style: TextStyle| {
+            list.items.iter().find_map(|i| match i {
+                Item::Text {
+                    text, x, style: s, ..
+                } if text == want && *s == style => Some(*x),
+                _ => None,
+            })
+        };
+        // The Verse's pick-up ("The") comes before its name.
+        let pickup = x_of("The", TextStyle::Lyric).unwrap();
+        let name = x_of("Verse", TextStyle::SectionName).unwrap();
+        assert!(name > pickup + 1.0, "Verse at {name}, pick-up at {pickup}");
     }
 
     #[test]
