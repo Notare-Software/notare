@@ -7,10 +7,12 @@
 //! The viewer joins every arrangement entry in performance order, so linked
 //! repeats and alternate endings are written out in place.
 
+mod check;
 pub mod display;
 mod engrave;
 pub mod metrics;
 mod out;
+mod placement;
 mod prepare;
 pub mod smufl;
 pub mod text;
@@ -22,8 +24,10 @@ use serde::{Deserialize, Serialize};
 pub use display::{Align, DISPLAY_LIST_VERSION, DisplayList, Item, PathOp, TextStyle};
 
 use engrave::{EvGeom, GeomMap, LinePlan, Seq, TupletMark};
-use out::Out;
+use out::{MarkKind, Out, Rect};
+use placement::{Row, pad};
 use prepare::{BarPlan, CHORD_SIZE, LYRIC_SIZE, StaffRef};
+use std::collections::HashMap;
 
 /// Panorama, Wrapped, or chosen from the viewport's orientation.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -227,6 +231,16 @@ const MIN_STAFF_DISTANCE: f32 = 8.0;
 
 /// Lays a score out for the given options.
 pub fn layout(score: &Score, options: &Options) -> Layout {
+    layout_with(score, options, None)
+}
+
+/// [`layout`], also collecting every staff's marks, bar lines and music for
+/// the collision checks.
+fn layout_with(
+    score: &Score,
+    options: &Options,
+    checks: Option<&mut Vec<check::StaffCheck>>,
+) -> Layout {
     let staves = prepare::target_staves(score, options);
     let device = options
         .device
@@ -264,7 +278,7 @@ pub fn layout(score: &Score, options: &Options) -> Layout {
     };
     let width = options.viewport.map_or(110.0, |v| v.width / staff_space);
     let lines = engraver.break_lines(width);
-    let (display_list, timeline) = engraver.draw(&lines);
+    let (display_list, timeline) = engraver.draw(&lines, checks);
     Layout {
         staff_space,
         mode,
@@ -559,7 +573,11 @@ impl Engraver<'_, '_> {
         }
     }
 
-    fn draw(&mut self, lines: &[LinePlan]) -> (DisplayList, Timeline) {
+    fn draw(
+        &mut self,
+        lines: &[LinePlan],
+        mut checks: Option<&mut Vec<check::StaffCheck>>,
+    ) -> (DisplayList, Timeline) {
         let ns = self.staves.len();
         // Pass 1: the music of every staff on every line.
         let mut outs: Vec<Vec<Out>> = Vec::with_capacity(lines.len());
@@ -611,12 +629,14 @@ impl Engraver<'_, '_> {
                 mark.draw(&mut outs[mark.line][s]);
             }
         }
+        let mut music: Vec<Vec<usize>> = vec![vec![0; ns]; lines.len()];
         for (li, line) in lines.iter().enumerate() {
             for s in 0..ns {
                 if !line.staves.contains(&s) {
                     continue;
                 }
                 let out = &mut outs[li][s];
+                music[li][s] = out.ink.len();
                 self.rows(out, lines, li, s, &geoms[s], &seqs[s][0]);
             }
             if let Some(&top) = line.staves.first() {
@@ -651,6 +671,9 @@ impl Engraver<'_, '_> {
                 tops.push((s, top));
             }
             for &(s, top) in &tops {
+                if let Some(checks) = checks.as_deref_mut() {
+                    checks.push(check::StaffCheck::new(&outs[li][s], music[li][s], top));
+                }
                 std::mem::take(&mut outs[li][s]).append_to(&mut list_out, 0.0, top);
             }
             self.connect(&mut list_out, line, &tops);
@@ -860,6 +883,17 @@ impl Engraver<'_, '_> {
         geoms: &GeomMap,
     ) -> Vec<SlurCurve> {
         let mut curves = Vec::new();
+        // The highest and lowest ink over each notehead, staff lines aside.
+        let extents: HashMap<(usize, u32), (f32, f32)> = geoms
+            .values()
+            .map(|g| {
+                let ink = &outs[g.line][s];
+                let (x0, x1) = (g.x + 0.05, g.x + g.head_w - 0.05);
+                let top = notes_top(ink, x0, x1).unwrap_or(g.top).min(g.top);
+                let bottom = notes_bottom(ink, x0, x1).unwrap_or(g.bottom).max(g.bottom);
+                ((g.line, g.x.to_bits()), (top, bottom))
+            })
+            .collect();
         for (entry, performed) in self.order.iter().enumerate() {
             for line in &performed.section.lines {
                 if line.line_type != "slur" {
@@ -884,11 +918,18 @@ impl Engraver<'_, '_> {
                 };
                 // Where the slur may come closest to a note: past the
                 // notehead, or past the stem tip on the stem side.
-                let clear_y = |g: &EvGeom| match (above, g.stem_up, g.stem_end) {
-                    (true, true, Some(end)) => end.min(g.top - 0.8) - 0.5,
-                    (true, _, _) => g.top - 0.8,
-                    (false, false, Some(end)) => end.max(g.bottom + 0.8) + 0.5,
-                    (false, _, _) => g.bottom + 0.8,
+                let clear_y = |g: &EvGeom| {
+                    // Articulations, dots and ledger lines on the notehead side.
+                    let (top, bottom) = extents
+                        .get(&(g.line, g.x.to_bits()))
+                        .copied()
+                        .unwrap_or((g.top, g.bottom));
+                    match (above, g.stem_up, g.stem_end) {
+                        (true, true, Some(end)) => end.min(g.top - 0.8) - 0.5,
+                        (true, _, _) => (g.top - 0.8).min(top - 0.4),
+                        (false, false, Some(end)) => end.max(g.bottom + 0.8) + 0.5,
+                        (false, _, _) => (g.bottom + 0.8).max(bottom + 0.4),
+                    }
                 };
                 // Ends at the stem tip on the stem side (by the stem), else
                 // over the middle of the notehead.
@@ -904,34 +945,42 @@ impl Engraver<'_, '_> {
                     |out: &mut Out, x1: f32, y1: f32, x2: f32, y2: f32, inner: &[EvGeom]| {
                         let w = (x2 - x1).max(1.0);
                         let (mut y1, mut y2) = (y1, y2);
-                        // Keep the slope gentle: move the end nearer the staff out.
-                        let max_rise = (w * 0.12).clamp(0.5, 1.5);
-                        if outside(y2, y1) > max_rise {
-                            y1 = y2 - sign * max_rise;
-                        } else if outside(y1, y2) > max_rise {
-                            y2 = y1 - sign * max_rise;
-                        }
-                        let max_h = (0.6 + w * 0.12).min(2.5);
+                        // The ends stay at their notes, however steep the
+                        // slur. The curve bends further, up to its limit, to
+                        // clear the notes in between; only past that do the
+                        // ends move out.
+                        let max_h = (0.8 + w * 0.15).min(4.0);
                         let mut h = (0.5 + w * 0.06).min(2.0);
-                        // Raise the curve, then the ends, to clear the notes in between.
-                        let need = |h: f32| {
+                        let deficit = |y1: f32, y2: f32, h: f32| {
+                            let points = out::arc_points(x1, y1, x2, y2, sign * h);
                             inner
                                 .iter()
-                                .map(|g| {
-                                    let t = ((g.x + g.head_w / 2.0 - x1) / w).clamp(0.05, 0.95);
-                                    let chord = y1 + (y2 - y1) * t;
-                                    // The curve's offset from the chord at t,
-                                    // close enough for gentle slopes.
-                                    let bulge = h / 0.75 * 3.0 * t * (1.0 - t);
-                                    outside(clear_y(g), chord) - bulge
+                                .filter_map(|g| {
+                                    let cx = g.x + g.head_w / 2.0;
+                                    // The curve's outermost y over the note.
+                                    let cy = points
+                                        .windows(2)
+                                        .filter(|p| {
+                                            p[0].0.min(p[1].0) <= cx && cx <= p[0].0.max(p[1].0)
+                                        })
+                                        .map(|p| {
+                                            let ((ax, ay), (bx, by)) = (p[0], p[1]);
+                                            let t = if (bx - ax).abs() < 1e-4 {
+                                                0.5
+                                            } else {
+                                                (cx - ax) / (bx - ax)
+                                            };
+                                            ay + (by - ay) * t
+                                        })
+                                        .reduce(|a, b| if outside(a, b) > 0.0 { a } else { b })?;
+                                    Some(outside(clear_y(g), cy))
                                 })
                                 .fold(0.0_f32, f32::max)
                         };
-                        let deficit = need(h);
-                        if deficit > 0.0 {
-                            h = (h + deficit * 1.5).min(max_h);
+                        while deficit(y1, y2, h) > 0.0 && h < max_h {
+                            h = (h + 0.25).min(max_h);
                         }
-                        let shift = need(h);
+                        let shift = deficit(y1, y2, h);
                         y1 += sign * shift;
                         y2 += sign * shift;
                         out.arc(x1, y1, x2, y2, sign * h, 0.2)
@@ -983,7 +1032,9 @@ impl Engraver<'_, '_> {
     }
 
     /// Ottavas, Technique and plain text and Chord Symbols above the staff;
-    /// Expression text, hairpins and lyrics below it.
+    /// Everything above and below one staff on one line except the system
+    /// rows: placed nearest the staff first, in the order of the vertical
+    /// tables in `docs/layout-rules.md`.
     fn rows(
         &self,
         out: &mut Out,
@@ -995,13 +1046,7 @@ impl Engraver<'_, '_> {
     ) {
         let line = &lines[li];
         let staff = &self.staves[s];
-        let music_top = out.top.unwrap_or(0.0).min(0.0);
-        let music_bottom = out.bottom.unwrap_or(4.0).max(4.0);
         let in_line = |g: &EvGeom| g.line == li;
-
-        // Ottavas.
-        let mut top = music_top;
-        let mut any_ottava = false;
         let entries: Vec<usize> = {
             let mut e: Vec<usize> = (line.from..line.to)
                 .map(|b| self.bars[b].entry_index)
@@ -1009,7 +1054,98 @@ impl Engraver<'_, '_> {
             e.dedup();
             e
         };
-        let ottava_y = top - 1.0;
+
+        // Text on this staff: Technique and plain text above, Expression
+        // text (dynamics) below, unless placed otherwise.
+        struct Placed {
+            x: f32,
+            head_w: f32,
+            text: String,
+            key: Option<(usize, String)>,
+        }
+        let mut above_items: Vec<(f32, String, TextStyle)> = Vec::new();
+        let mut above_expr: Vec<Placed> = Vec::new();
+        let mut below_expr: Vec<Placed> = Vec::new();
+        for &entry in &entries {
+            let section = self.order[entry].section;
+            for t in &section.texts {
+                if t.system {
+                    continue;
+                }
+                let (x, head_w, key) = if let Some(ev) = &t.event {
+                    match geoms.get(&(entry, ev.clone())) {
+                        Some(g) if in_line(g) => (g.x, g.head_w, Some((entry, ev.clone()))),
+                        _ => continue,
+                    }
+                } else if t.staff.as_deref() == Some(staff.staff.id.as_str()) {
+                    let Some(at) = t.at else { continue };
+                    let Some(b) = self.bar_of(entry, at) else {
+                        continue;
+                    };
+                    if b < line.from || b >= line.to {
+                        continue;
+                    }
+                    (
+                        line.x(self.bars, b, at),
+                        metrics::NOTEHEAD_BLACK.advance,
+                        None,
+                    )
+                } else {
+                    continue;
+                };
+                let x = x + t.offset.map_or(0.0, |o| o.x as f32);
+                let expression = t.text_type == TextType::Expression;
+                let below = match t.placement {
+                    Some(notare_model::Placement::Below) => true,
+                    Some(notare_model::Placement::Above) => false,
+                    None => expression,
+                };
+                if expression {
+                    let item = Placed {
+                        x,
+                        head_w,
+                        text: t.text.clone(),
+                        key,
+                    };
+                    if below {
+                        below_expr.push(item);
+                    } else {
+                        above_expr.push(item);
+                    }
+                } else {
+                    let style = if t.text_type == TextType::Technique {
+                        TextStyle::Technique
+                    } else {
+                        TextStyle::Plain
+                    };
+                    if below {
+                        below_expr.push(Placed {
+                            x,
+                            head_w,
+                            text: t.text.clone(),
+                            key: None,
+                        });
+                    } else {
+                        above_items.push((x, t.text.clone(), style));
+                    }
+                }
+            }
+        }
+
+        // ---- Above the staff ----
+
+        // 3. Technique and plain text, each on its own.
+        for (x, text, style) in above_items {
+            let mut row = Row::default();
+            row.add(MarkKind::Technique, |o| {
+                o.text(&text, x, 0.0, 1.4, Align::Start, style)
+            });
+            row.above(out, pad::NOTE);
+        }
+
+        // 4. Ottava lines (8va and 15ma above, 8vb and 15mb below).
+        let mut ottava_above = Row::default();
+        let mut ottava_below = Row::default();
         for &entry in &entries {
             let section = self.order[entry].section;
             for l in &section.lines {
@@ -1020,52 +1156,33 @@ impl Engraver<'_, '_> {
                     "ottava.15mb" => metrics::QUINDICESIMA_BASSA,
                     _ => continue,
                 };
-                let (Some(a), Some(b)) = (
-                    geoms.get(&(entry, l.from.clone())),
-                    geoms.get(&(entry, l.to.clone())),
-                ) else {
+                let Some((a, b, x1, x2)) = self.span(geoms, entry, l, line, li) else {
                     continue;
                 };
-                if a.line > li || b.line < li {
-                    continue;
-                }
                 let below = l.line_type.ends_with('b');
-                let y = if below { music_bottom + 2.5 } else { ottava_y };
-                let x1 = if a.line == li {
-                    a.x
+                let (starts, ends) = (a.line == li, b.line == li);
+                let row = if below {
+                    &mut ottava_below
                 } else {
-                    line.left + line.header
+                    &mut ottava_above
                 };
-                let x2 = if b.line == li {
-                    b.x + b.head_w
-                } else {
-                    line.right - 0.5
-                };
-                let gx = x1;
-                if a.line == li {
-                    out.glyph(glyph, gx, y);
-                }
-                let start = gx
-                    + if a.line == li {
-                        glyph.advance + 0.3
-                    } else {
-                        0.0
-                    };
-                out.dashed(start, y - 0.6, x2, y - 0.6, 0.5, 0.4);
-                if b.line == li {
-                    let hook = if below { -1.0 } else { 1.0 };
-                    out.line(x2, y - 0.6, x2, y - 0.6 + hook, 0.16);
-                }
-                any_ottava = true;
+                row.add(MarkKind::Ottava, |o| {
+                    if starts {
+                        o.glyph(glyph, x1, 0.0);
+                    }
+                    let start = x1 + if starts { glyph.advance + 0.3 } else { 0.0 };
+                    o.dashed(start, -0.6, x2, -0.6, 0.5, 0.4);
+                    if ends {
+                        let hook = if below { -1.0 } else { 1.0 };
+                        o.line(x2, -0.6, x2, -0.6 + hook, 0.16);
+                    }
+                });
             }
         }
-        if any_ottava {
-            top = out.top.unwrap_or(top).min(top) - 0.4;
-        }
+        ottava_above.above(out, pad::SPAN);
 
-        // Trills, rit. and accel. above the staff; glissandos between notes.
-        let above_y = top - 1.2;
-        let mut any_above = false;
+        // 5. Trills, rit. and accel.; glissandos are drawn between the notes.
+        let mut spans = Row::default();
         for &entry in &entries {
             let section = self.order[entry].section;
             for l in &section.lines {
@@ -1080,30 +1197,32 @@ impl Engraver<'_, '_> {
                 let ends = b.line == li;
                 match kind {
                     "trill" => {
-                        let mut x = x1;
-                        if starts {
-                            out.glyph(metrics::ORNAMENT_TRILL, x, above_y);
-                            x += metrics::ORNAMENT_TRILL.advance + 0.2;
-                        }
-                        let w = metrics::WIGGLE_TRILL.advance;
-                        let end = if ends { x2 + 1.0 } else { x2 };
-                        while x + w <= end {
-                            out.glyph(metrics::WIGGLE_TRILL, x, above_y - 0.3);
-                            x += w;
-                        }
-                        any_above = true;
+                        spans.add(MarkKind::Trill, |o| {
+                            let mut x = x1;
+                            if starts {
+                                o.glyph(metrics::ORNAMENT_TRILL, x, 0.0);
+                                x += metrics::ORNAMENT_TRILL.advance + 0.2;
+                            }
+                            let w = metrics::WIGGLE_TRILL.advance;
+                            let end = if ends { x2 + 1.0 } else { x2 };
+                            while x + w <= end {
+                                o.glyph(metrics::WIGGLE_TRILL, x, -0.3);
+                                x += w;
+                            }
+                        });
                     }
                     "rit" | "accel" => {
-                        let mut x = x1;
-                        if starts {
-                            let label = if kind == "rit" { "rit." } else { "accel." };
-                            out.text(label, x, above_y, 1.4, Align::Start, TextStyle::Technique);
-                            x += text::text_width(label, 1.4, false) + 0.4;
-                        }
-                        if x2 > x + 0.5 {
-                            out.dashed(x, above_y - 0.4, x2, above_y - 0.4, 0.5, 0.4);
-                        }
-                        any_above = true;
+                        spans.add(MarkKind::TempoLine, |o| {
+                            let mut x = x1;
+                            if starts {
+                                let label = if kind == "rit" { "rit." } else { "accel." };
+                                o.text(label, x, 0.0, 1.4, Align::Start, TextStyle::Technique);
+                                x += text::text_width(label, 1.4, false) + 0.4;
+                            }
+                            if x2 > x + 0.5 {
+                                o.dashed(x, -0.4, x2, -0.4, 0.5, 0.4);
+                            }
+                        });
                     }
                     _ => {
                         let ya = (a.top + a.bottom) / 2.0;
@@ -1121,159 +1240,53 @@ impl Engraver<'_, '_> {
                 }
             }
         }
-        if any_above {
-            top = out.top.unwrap_or(top).min(top) - 0.4;
-        }
+        spans.above(out, pad::SPAN);
 
-        // Lyrics sit right under the staff; Expression text and hairpins go
-        // below them when the line has lyrics.
-        let has_lyrics = entries.iter().any(|&entry| {
-            let performed = &self.order[entry];
-            performed
-                .entry
-                .lyrics
-                .as_ref()
-                .unwrap_or(&performed.section.lyrics)
-                .iter()
-                .any(|l| geoms.get(&(entry, l.event.clone())).is_some_and(in_line))
-        });
-        let lyric_y = music_bottom + 2.2;
+        // Dynamics placed above by the user (R5) come next.
+        let mut dyn_above = Row::default();
+        for item in &above_expr {
+            dyn_above.add(expression_kind(&item.text), |o| {
+                draw_expression(o, &item.text, out_x(item), 0.0)
+            });
+        }
+        dyn_above.above(out, pad::DYNAMICS);
 
-        // Technique and plain text above, Expression text below.
-        let expr_y = if has_lyrics {
-            lyric_y + 3.2
-        } else {
-            music_bottom + 2.6
-        };
-        let mut above_items: Vec<(f32, String, TextStyle)> = Vec::new();
-        let mut below_items: Vec<(f32, String)> = Vec::new();
-        for &entry in &entries {
-            let section = self.order[entry].section;
-            for t in &section.texts {
-                if t.system {
-                    continue;
-                }
-                let x = if let Some(ev) = &t.event {
-                    match geoms.get(&(entry, ev.clone())) {
-                        Some(g) if in_line(g) => g.x,
-                        _ => continue,
-                    }
-                } else if t.staff.as_deref() == Some(staff.staff.id.as_str()) {
-                    let Some(at) = t.at else { continue };
-                    let Some(b) = self.bar_of(entry, at) else {
-                        continue;
-                    };
-                    if b < line.from || b >= line.to {
-                        continue;
-                    }
-                    line.x(self.bars, b, at)
-                } else {
-                    continue;
-                };
-                let dx = t.offset.map_or(0.0, |o| o.x as f32);
-                let below = match t.placement {
-                    Some(notare_model::Placement::Below) => true,
-                    Some(notare_model::Placement::Above) => false,
-                    None => t.text_type == TextType::Expression,
-                };
-                if below {
-                    below_items.push((x + dx, t.text.clone()));
-                } else {
-                    let style = if t.text_type == TextType::Technique {
-                        TextStyle::Technique
-                    } else {
-                        TextStyle::Plain
-                    };
-                    above_items.push((x + dx, t.text.clone(), style));
-                }
-            }
-        }
-        if !above_items.is_empty() {
-            let y = top - 0.8;
-            for (x, text, style) in above_items {
-                out.text(&text, x, y, 1.4, Align::Start, style);
-            }
-            top = y - 1.4;
-        }
-        for (x, text) in below_items {
-            draw_expression(out, &text, x, expr_y);
-        }
-        // Hairpins.
-        for &entry in &entries {
-            let section = self.order[entry].section;
-            for l in &section.lines {
-                let cresc = match l.line_type.as_str() {
-                    "hairpin.cresc" => true,
-                    "hairpin.dim" => false,
-                    _ => continue,
-                };
-                let (Some(a), Some(b)) = (
-                    geoms.get(&(entry, l.from.clone())),
-                    geoms.get(&(entry, l.to.clone())),
-                ) else {
-                    continue;
-                };
-                if a.line > li || b.line < li {
-                    continue;
-                }
-                let has_dyn_at_start = section.texts.iter().any(|t| {
-                    t.event.as_deref() == Some(l.from.as_str())
-                        && t.text_type == TextType::Expression
-                });
-                let mut x1 = if a.line == li {
-                    a.x + if has_dyn_at_start { 2.4 } else { 0.0 }
-                } else {
-                    line.left + line.header
-                };
-                let x2 = if b.line == li {
-                    b.x + b.head_w
-                } else {
-                    line.right - 0.5
-                };
-                if x2 - x1 < 2.0 {
-                    x1 = x2 - 2.0;
-                }
-                let y = expr_y - 0.5;
-                let open = 0.6;
-                let (wide, narrow) = if cresc { (x2, x1) } else { (x1, x2) };
-                out.line(narrow, y, wide, y - open, 0.16);
-                out.line(narrow, y, wide, y + open, 0.16);
-                if l.niente {
-                    out.circle(narrow + if cresc { -0.25 } else { 0.25 }, y, 0.25, 0.16);
-                }
-            }
-        }
-
-        // Chord Symbols.
+        // 6. Chord Symbols.
         if staff.inst.show_chord_symbols {
-            let mut any = false;
-            let y = top - 1.0;
+            let mut chords = Row::default();
             for b in line.from..line.to {
                 let bar = &self.bars[b];
                 for chord in &bar.section.chord_symbols {
                     if chord.at >= bar.start() && chord.at < bar.end() {
                         let label =
                             prepare::chord_label(chord, self.options, bar.section, staff.inst);
+                        // Centered on the beat's notehead (rule H6).
                         let x = line.x(self.bars, b, chord.at)
+                            + metrics::NOTEHEAD_BLACK.advance / 2.0
                             + chord.offset.map_or(0.0, |o| o.x as f32);
-                        out.text(
-                            &label,
-                            x,
-                            y,
-                            CHORD_SIZE,
-                            Align::Start,
-                            TextStyle::ChordSymbol,
-                        );
-                        any = true;
+                        chords.add(MarkKind::ChordSymbol, |o| {
+                            o.text(
+                                &label,
+                                x,
+                                0.0,
+                                CHORD_SIZE,
+                                Align::Center,
+                                TextStyle::ChordSymbol,
+                            )
+                        });
                     }
                 }
             }
-            if any {
-                let _ = y;
-            }
+            chords.above(out, pad::CHORDS);
         }
 
-        // Lyrics.
+        // ---- Below the staff ----
+
+        // 3. Ottava lines below.
+        ottava_below.below(out, pad::SPAN);
+
+        // 4. Lyrics, nearest the notes.
+        let mut lyric_row = Row::default();
         for &entry in &entries {
             let performed = &self.order[entry];
             let lyrics = performed
@@ -1297,14 +1310,16 @@ impl Engraver<'_, '_> {
                 let cx = g.x + g.head_w / 2.0;
                 let w = text::text_width(&lyric.text, LYRIC_SIZE, false);
                 if g.line == li {
-                    out.text(
-                        &lyric.text,
-                        cx,
-                        lyric_y,
-                        LYRIC_SIZE,
-                        Align::Center,
-                        TextStyle::Lyric,
-                    );
+                    lyric_row.add(MarkKind::Lyric, |o| {
+                        o.text(
+                            &lyric.text,
+                            cx,
+                            0.0,
+                            LYRIC_SIZE,
+                            Align::Center,
+                            TextStyle::Lyric,
+                        )
+                    });
                 }
                 let hyphen = matches!(lyric.syllabic, Some(Syllabic::Begin | Syllabic::Middle));
                 let end_x = cx + w / 2.0;
@@ -1314,9 +1329,11 @@ impl Engraver<'_, '_> {
                         let start = ng.x + ng.head_w / 2.0 - nw / 2.0;
                         if g.line == li && ng.line == li {
                             let mid = (end_x + start) / 2.0;
-                            out.line(mid - 0.35, lyric_y - 0.5, mid + 0.35, lyric_y - 0.5, 0.14);
+                            lyric_row
+                                .add_part(|o| o.line(mid - 0.35, -0.5, mid + 0.35, -0.5, 0.14));
                         } else if g.line == li {
-                            out.line(end_x + 0.4, lyric_y - 0.5, end_x + 1.1, lyric_y - 0.5, 0.14);
+                            lyric_row
+                                .add_part(|o| o.line(end_x + 0.4, -0.5, end_x + 1.1, -0.5, 0.14));
                         }
                     }
                 } else if lyric.extend && g.line == li {
@@ -1330,33 +1347,103 @@ impl Engraver<'_, '_> {
                     if let Some(last) = last {
                         let x2 = last.geom.x + last.geom.head_w;
                         if x2 > end_x + 0.5 {
-                            out.line(end_x + 0.2, lyric_y + 0.1, x2, lyric_y + 0.1, 0.16);
+                            lyric_row.add_part(|o| o.line(end_x + 0.2, 0.1, x2, 0.1, 0.16));
                         }
                     }
                 }
             }
         }
+        lyric_row.below(out, pad::LYRICS);
 
-        // Pedal lines below everything else.
-        let pedal_y = out.bottom.unwrap_or(music_bottom).max(music_bottom) + 2.6;
+        // 5. Dynamics, hairpins and expression text, below the lyrics.
+        let mut dyn_row = Row::default();
+        let mut dyn_at: HashMap<(usize, String), Rect> = HashMap::new();
+        for item in &below_expr {
+            let rect = dyn_row.add(expression_kind(&item.text), |o| {
+                draw_expression(o, &item.text, out_x(item), 0.0)
+            });
+            if let (Some(rect), Some(key)) = (rect, &item.key) {
+                dyn_at.entry(key.clone()).or_insert(rect);
+            }
+        }
+        for &entry in &entries {
+            let section = self.order[entry].section;
+            for l in &section.lines {
+                let cresc = match l.line_type.as_str() {
+                    "hairpin.cresc" => true,
+                    "hairpin.dim" => false,
+                    _ => continue,
+                };
+                let Some((a, b, _, _)) = self.span(geoms, entry, l, line, li) else {
+                    continue;
+                };
+                // Clear of a dynamic at either end (rule H5).
+                let mut x1 = if a.line == li {
+                    dyn_at
+                        .get(&(entry, l.from.clone()))
+                        .map_or(a.x, |r| r.x1 + 0.4)
+                } else {
+                    line.left + line.header
+                };
+                let x2 = if b.line == li {
+                    dyn_at
+                        .get(&(entry, l.to.clone()))
+                        .map_or(b.x + b.head_w, |r| r.x0 - 0.4)
+                } else {
+                    line.right - 0.5
+                };
+                if x2 - x1 < 2.0 {
+                    x1 = x2 - 2.0;
+                }
+                let niente = l.niente;
+                dyn_row.add(MarkKind::Hairpin, |o| {
+                    let y = -0.5;
+                    let open = 0.6;
+                    let (wide, narrow) = if cresc { (x2, x1) } else { (x1, x2) };
+                    o.line(narrow, y, wide, y - open, 0.16);
+                    o.line(narrow, y, wide, y + open, 0.16);
+                    if niente {
+                        o.circle(narrow + if cresc { -0.25 } else { 0.25 }, y, 0.25, 0.16);
+                    }
+                });
+            }
+        }
+        dyn_row.below(out, pad::DYNAMICS);
+
+        // 6. Pedal lines, below everything else.
+        let mut pedal = Row::default();
         for &entry in &entries {
             let section = self.order[entry].section;
             for l in section.lines.iter().filter(|l| l.line_type == "pedal") {
                 let Some((a, b, x1, x2)) = self.span(geoms, entry, l, line, li) else {
                     continue;
                 };
-                let mut x = x1;
-                if a.line == li {
-                    out.glyph(metrics::PEDAL_PED, x, pedal_y);
-                    x += metrics::PEDAL_PED.advance + 0.3;
-                }
-                let end = if b.line == li { x2 + 0.5 } else { x2 };
-                if end > x {
-                    out.line(x, pedal_y, end, pedal_y, 0.16);
-                }
-                if b.line == li {
-                    out.line(end, pedal_y, end, pedal_y - 1.0, 0.16);
-                }
+                let (starts, ends) = (a.line == li, b.line == li);
+                pedal.add(MarkKind::Pedal, |o| {
+                    let mut x = x1;
+                    if starts {
+                        o.glyph(metrics::PEDAL_PED, x, 0.0);
+                        x += metrics::PEDAL_PED.advance + 0.3;
+                    }
+                    let end = if ends { x2 + 0.5 } else { x2 };
+                    if end > x {
+                        o.line(x, 0.0, end, 0.0, 0.16);
+                    }
+                    if ends {
+                        o.line(end, 0.0, end, -1.0, 0.16);
+                    }
+                });
+            }
+        }
+        pedal.below(out, pad::PEDAL);
+
+        /// Where an expression starts: a word of dynamic letters is centered
+        /// on its notehead (rule H5); other words start at the note.
+        fn out_x(item: &Placed) -> f32 {
+            if is_dynamic(&item.text) {
+                item.x + item.head_w / 2.0 - expression_width(&item.text) / 2.0
+            } else {
+                item.x
             }
         }
     }
@@ -1390,10 +1477,52 @@ impl Engraver<'_, '_> {
         Some((a, b, x1, x2))
     }
 
-    /// Section names, Rehearsal Marks, tempo marks, system text and bar numbers above the top staff.
+    /// Bar numbers, tempo marks, Rehearsal Marks, system text and section
+    /// names above the top staff, after everything else above it.
     fn system_rows(&self, out: &mut Out, line: &LinePlan, li: usize, _lines: usize) {
-        let top = out.top.unwrap_or(0.0).min(-1.0);
-        let row1 = top - 1.0;
+        // Bar number at the start of each Wrapped line after the first.
+        if self.mode == LayoutMode::Wrapped && li > 0 {
+            let number = self.bars[line.from].perf.number.to_string();
+            let mut row = Row::default();
+            row.add(MarkKind::BarNumber, |o| {
+                o.text(
+                    &number,
+                    line.left,
+                    0.0,
+                    1.2,
+                    Align::Start,
+                    TextStyle::BarNumber,
+                )
+            });
+            row.above(out, pad::NOTE);
+        }
+
+        // 7. Section names.
+        let mut names = Row::default();
+        for b in line.from..line.to {
+            let bar = &self.bars[b];
+            if bar.section_start {
+                let x = if b == line.from {
+                    line.left
+                } else {
+                    line.bar_x[b - line.from] + 0.3
+                };
+                names.add(MarkKind::SectionName, |o| {
+                    o.text(
+                        &bar.section.name,
+                        x,
+                        0.0,
+                        SECTION_NAME_SIZE,
+                        Align::Start,
+                        TextStyle::SectionName,
+                    )
+                });
+            }
+        }
+        names.above_at_least(out, pad::SECTION, pad::SECTION - pad::SECTION_MIN);
+
+        // 8. Tempo marks, Rehearsal Marks and system text, outside the section
+        // names, never overlapping each other (H7).
         let mut items: Vec<(f32, SystemItem)> = Vec::new();
         for b in line.from..line.to {
             let bar = &self.bars[b];
@@ -1432,55 +1561,26 @@ impl Engraver<'_, '_> {
             }
         }
         items.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut row = Row::default();
         let mut cursor = f32::NEG_INFINITY;
         for (x, item) in items {
             let x = x.max(cursor + 1.0);
-            let w = match item {
+            let rect = row.add(MarkKind::System, |o| match item {
                 SystemItem::Mark(text) => {
-                    out.boxed_text(text, x, row1, 1.6, TextStyle::RehearsalMark);
-                    text::text_width(text, 1.6, true) + 0.8
+                    o.boxed_text(text, x, 0.0, 1.6, TextStyle::RehearsalMark);
                 }
                 SystemItem::Text(text) => {
-                    out.text(text, x, row1, 1.4, Align::Start, TextStyle::Plain);
-                    text::text_width(text, 1.4, false)
+                    o.text(text, x, 0.0, 1.4, Align::Start, TextStyle::Plain);
                 }
-                SystemItem::Tempo(t) => draw_tempo(out, t, x, row1),
-            };
-            cursor = x + w;
-        }
-        // Section names, above the first row.
-        let row2 = out.top.unwrap_or(row1).min(row1 - 1.6) - 0.5;
-        for b in line.from..line.to {
-            let bar = &self.bars[b];
-            if bar.section_start {
-                let x = if b == line.from {
-                    line.left
-                } else {
-                    line.bar_x[b - line.from] + 0.3
-                };
-                out.text(
-                    &bar.section.name,
-                    x,
-                    row2,
-                    SECTION_NAME_SIZE,
-                    Align::Start,
-                    TextStyle::SectionName,
-                );
+                SystemItem::Tempo(t) => {
+                    draw_tempo(o, t, x, 0.0);
+                }
+            });
+            if let Some(rect) = rect {
+                cursor = rect.x1;
             }
         }
-        // Bar number at the start of each Wrapped line after the first.
-        if self.mode == LayoutMode::Wrapped && li > 0 {
-            let bar = &self.bars[line.from];
-            let number = bar.perf.number;
-            out.text(
-                &number.to_string(),
-                line.left,
-                -1.6,
-                1.2,
-                Align::Start,
-                TextStyle::BarNumber,
-            );
-        }
+        row.above(out, pad::SYSTEM);
     }
 
     fn timeline(&self, lines: &[LinePlan], boxes: Vec<LineBox>) -> Timeline {
@@ -1604,14 +1704,69 @@ fn draw_tempo(out: &mut Out, tempo: &notare_model::Tempo, x: f32, y: f32) -> f32
             cx += 0.6;
         }
         let bpm = if tempo.bpm.fract() == 0.0 {
-            format!("= {}", tempo.bpm as i64)
+            format!("{}", tempo.bpm as i64)
         } else {
-            format!("= {}", tempo.bpm)
+            format!("{}", tempo.bpm)
         };
-        out.text(&bpm, cx + 0.2, y, 1.5, Align::Start, TextStyle::Tempo);
-        cx += 0.2 + text::text_width(&bpm, 1.5, true);
+        // The equals sign as two strokes: every renderer draws lines the same
+        // way, while a text "=" moves by a pixel with each one's hinting.
+        let size = 1.5;
+        let eq = text::text_width("= ", size, true);
+        let (x0, x1) = (cx + 0.2 + 0.08 * size, cx + 0.2 + 0.52 * size);
+        for h in [0.24, 0.45] {
+            out.line(x0, y - h * size, x1, y - h * size, 0.1 * size);
+        }
+        out.text(&bpm, cx + 0.2 + eq, y, size, Align::Start, TextStyle::Tempo);
+        cx += 0.2 + eq + text::text_width(&bpm, size, true);
     }
     cx - x
+}
+
+/// Ink over `x0..x1` other than staff lines: notes and what is drawn on them.
+fn notes_ink(out: &Out, x0: f32, x1: f32) -> impl Iterator<Item = &Rect> {
+    out.ink.iter().filter(move |r| {
+        let staff_line = r.y1 - r.y0 < 0.2 && r.x1 - r.x0 > 3.0;
+        !staff_line && r.x0 < x1 && r.x1 > x0
+    })
+}
+
+/// Highest note ink over `x0..x1`.
+fn notes_top(out: &Out, x0: f32, x1: f32) -> Option<f32> {
+    notes_ink(out, x0, x1).map(|r| r.y0).reduce(f32::min)
+}
+
+/// Lowest note ink over `x0..x1`.
+fn notes_bottom(out: &Out, x0: f32, x1: f32) -> Option<f32> {
+    notes_ink(out, x0, x1).map(|r| r.y1).reduce(f32::max)
+}
+
+/// Whether every word of an expression is dynamic letters (`mf`, `sfz`).
+pub(crate) fn is_dynamic(text: &str) -> bool {
+    let mut words = text.split_whitespace().peekable();
+    words.peek().is_some() && words.all(|w| smufl::dynamic_glyphs(w).is_some())
+}
+
+/// The kind of mark an expression is.
+fn expression_kind(text: &str) -> MarkKind {
+    if is_dynamic(text) {
+        MarkKind::Dynamic
+    } else {
+        MarkKind::Expression
+    }
+}
+
+/// Width of an expression as [`draw_expression`] draws it.
+pub(crate) fn expression_width(text: &str) -> f32 {
+    text.split_whitespace()
+        .enumerate()
+        .map(|(i, word)| {
+            let gap = if i > 0 { 0.5 } else { 0.0 };
+            gap + smufl::dynamic_glyphs(word).map_or_else(
+                || text::text_width(word, 1.4, false),
+                |glyphs| glyphs.iter().map(|g| g.advance).sum(),
+            )
+        })
+        .sum()
 }
 
 /// Expression text: dynamic letters in the music font, other words as text.
@@ -1830,5 +1985,68 @@ mod tests {
         let json = serde_json::to_string(&list).unwrap();
         let back: DisplayList = serde_json::from_str(&json).unwrap();
         assert_eq!(list, back);
+    }
+}
+
+#[cfg(test)]
+mod rule_tests {
+    use super::*;
+
+    /// Every fixture in Panorama and Wrapped, at the golden device sizes.
+    fn all_problems() -> Vec<String> {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        let mut found = Vec::new();
+        let mut names: Vec<_> = std::fs::read_dir(&root)
+            .unwrap()
+            .filter_map(|e| {
+                let p = e.unwrap().path();
+                let n = p
+                    .file_name()?
+                    .to_str()?
+                    .strip_suffix(".notare.json")?
+                    .to_owned();
+                Some((n, p))
+            })
+            .collect();
+        names.sort();
+        for (name, path) in names {
+            let score = notare_model::load_str(&std::fs::read_to_string(&path).unwrap())
+                .unwrap()
+                .score;
+            for (w, h) in [
+                (1280.0, 800.0),
+                (800.0, 1280.0),
+                (390.0, 844.0),
+                (844.0, 390.0),
+            ] {
+                for mode in [LayoutMode::Panorama, LayoutMode::Wrapped] {
+                    let options = Options {
+                        viewport: Some(Viewport {
+                            width: w,
+                            height: h,
+                        }),
+                        layout: mode,
+                        ..Options::default()
+                    };
+                    let mut checks = Vec::new();
+                    layout_with(&score, &options, Some(&mut checks));
+                    for p in check::problems(&checks) {
+                        found.push(format!("{name} {mode:?} {w}x{h}: {p}"));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn marks_never_collide() {
+        let found = all_problems();
+        assert!(
+            found.is_empty(),
+            "{} problems:\n{}",
+            found.len(),
+            found.join("\n")
+        );
     }
 }

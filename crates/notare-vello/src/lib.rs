@@ -159,7 +159,9 @@ pub fn append_to_scene(
                         Align::Center => width / 2.0,
                         Align::End => width,
                     };
-                let origin = Affine::translate((start, f64::from(*y) * s));
+                // Whole-pixel baseline, as the browser and Flutter text
+                // renderers place it, so thin strokes land on the same rows.
+                let origin = Affine::translate((start, (f64::from(*y) * s).round()));
                 scene
                     .draw_glyphs(data)
                     .font_size(px)

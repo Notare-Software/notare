@@ -15,7 +15,7 @@ use crate::prepare::{BarPlan, Ev, StaffRef, key_width, note_value, time_width};
 pub(crate) const STAFF_LINE: f32 = 0.13;
 const STEM: f32 = 0.12;
 const LEDGER: f32 = 0.16;
-const THIN: f32 = 0.16;
+pub(crate) const THIN: f32 = 0.16;
 const THICK: f32 = 0.5;
 const BEAM: f32 = 0.5;
 const BEAM_GAP: f32 = 0.75;
@@ -256,6 +256,7 @@ pub(crate) fn engrave_staff(
         if bar.double_before && b != line.from {
             let x0 = line.bar_x[b - line.from];
             out.line(x0 - 0.55, 0.0, x0 - 0.55, 4.0, THIN);
+            out.barlines.push((x0 - 0.55 - THIN / 2.0, x0 + THIN / 2.0));
         }
         // Clef and key changes inside the bar.
         if let Some(content) = bar.section.staves.get(&staff.staff.id) {
@@ -324,6 +325,12 @@ pub(crate) fn engrave_staff(
         if !bar.join_next {
             let ex = line.end_x(bars, b);
             draw_barline(out, bar.end_barline, ex, 0.0, 4.0);
+            let x0 = match bar.end_barline {
+                BarlineType::Double => ex - 0.55,
+                BarlineType::Final => ex - 0.95,
+                _ => ex,
+            };
+            out.barlines.push((x0 - THIN / 2.0, ex + THIN / 2.0));
         }
     }
 }

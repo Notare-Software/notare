@@ -5,7 +5,107 @@ use crate::display::{Align, Item, PathOp, TextStyle};
 use crate::metrics::GlyphMetrics;
 use crate::text::text_width;
 
-/// Items plus their vertical bounds.
+/// An axis-aligned box in staff spaces, y down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Rect {
+    pub x0: f32,
+    pub x1: f32,
+    pub y0: f32,
+    pub y1: f32,
+}
+
+impl Rect {
+    pub fn new(xa: f32, xb: f32, ya: f32, yb: f32) -> Rect {
+        Rect {
+            x0: xa.min(xb),
+            x1: xa.max(xb),
+            y0: ya.min(yb),
+            y1: ya.max(yb),
+        }
+    }
+
+    /// Whether the two boxes share more than a hairline.
+    pub fn overlaps(&self, other: &Rect) -> bool {
+        const EPS: f32 = 0.01;
+        self.x0 < other.x1 - EPS
+            && other.x0 < self.x1 - EPS
+            && self.y0 < other.y1 - EPS
+            && other.y0 < self.y1 - EPS
+    }
+
+    pub fn union(&self, other: &Rect) -> Rect {
+        Rect {
+            x0: self.x0.min(other.x0),
+            x1: self.x1.max(other.x1),
+            y0: self.y0.min(other.y0),
+            y1: self.y1.max(other.y1),
+        }
+    }
+
+    pub fn shifted(self, dx: f32, dy: f32) -> Rect {
+        Rect {
+            x0: self.x0 + dx,
+            x1: self.x1 + dx,
+            y0: self.y0 + dy,
+            y1: self.y1 + dy,
+        }
+    }
+}
+
+/// What a placed mark is, for the collision rules and their tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MarkKind {
+    Lyric,
+    Dynamic,
+    Hairpin,
+    Expression,
+    Technique,
+    ChordSymbol,
+    Ottava,
+    Trill,
+    TempoLine,
+    Pedal,
+    System,
+    SectionName,
+    BarNumber,
+}
+
+impl MarkKind {
+    /// Marks that must stay clear of bar lines (rule H4).
+    pub fn keeps_off_barlines(self) -> bool {
+        matches!(
+            self,
+            MarkKind::Lyric | MarkKind::Dynamic | MarkKind::Expression | MarkKind::ChordSymbol
+        )
+    }
+}
+
+/// A placed mark: its box and the boxes of the pieces it is drawn with.
+#[derive(Debug, Clone)]
+pub(crate) struct Mark {
+    pub kind: MarkKind,
+    pub rect: Rect,
+    pub parts: Vec<Rect>,
+}
+
+impl Mark {
+    pub fn shifted(&self, dx: f32, dy: f32) -> Mark {
+        Mark {
+            kind: self.kind,
+            rect: self.rect.shifted(dx, dy),
+            parts: self.parts.iter().map(|r| r.shifted(dx, dy)).collect(),
+        }
+    }
+
+    /// Whether any piece of this mark overlaps `r`.
+    pub fn touches(&self, r: &Rect) -> bool {
+        self.rect.overlaps(r) && self.parts.iter().any(|p| p.overlaps(r))
+    }
+}
+
+/// Items plus their vertical bounds, the box of everything drawn (the
+/// skyline), the marks placed and the bar lines, so marks can be stacked
+/// without collisions.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Out {
     pub items: Vec<Item>,
@@ -13,6 +113,12 @@ pub(crate) struct Out {
     pub top: Option<f32>,
     /// Largest y drawn.
     pub bottom: Option<f32>,
+    /// The box of every item drawn, in drawing order.
+    pub ink: Vec<Rect>,
+    /// Marks placed above and below the staff.
+    pub marks: Vec<Mark>,
+    /// The x range of every bar line drawn on this staff.
+    pub barlines: Vec<(f32, f32)>,
 }
 
 impl Out {
@@ -22,12 +128,45 @@ impl Out {
         self.bottom = Some(self.bottom.map_or(b, |t| t.max(b)));
     }
 
+    fn ink_box(&mut self, r: Rect) {
+        self.extend(r.y0, r.y1);
+        self.ink.push(r);
+    }
+
+    /// Records a placed mark drawn with the pieces `parts`.
+    pub fn mark(&mut self, kind: MarkKind, rect: Rect, parts: Vec<Rect>) {
+        self.marks.push(Mark { kind, rect, parts });
+    }
+
+    /// Lowest ink (largest y) over `x0..x1`, if any is there.
+    pub fn bottom_in(&self, x0: f32, x1: f32) -> Option<f32> {
+        self.ink
+            .iter()
+            .filter(|r| r.x0 < x1 && r.x1 > x0)
+            .map(|r| r.y1)
+            .reduce(f32::max)
+    }
+
+    /// Highest ink (smallest y) over `x0..x1`, if any is there.
+    pub fn top_in(&self, x0: f32, x1: f32) -> Option<f32> {
+        self.ink
+            .iter()
+            .filter(|r| r.x0 < x1 && r.x1 > x0)
+            .map(|r| r.y0)
+            .reduce(f32::min)
+    }
+
     pub fn glyph(&mut self, g: GlyphMetrics, x: f32, y: f32) {
         self.glyph_scaled(g, x, y, 1.0);
     }
 
     pub fn glyph_scaled(&mut self, g: GlyphMetrics, x: f32, y: f32, scale: f32) {
-        self.extend(y - g.ne.1 * scale, y - g.sw.1 * scale);
+        self.ink_box(Rect::new(
+            x + g.sw.0 * scale,
+            x + g.ne.0 * scale,
+            y - g.ne.1 * scale,
+            y - g.sw.1 * scale,
+        ));
         self.items.push(Item::Glyph {
             codepoint: g.codepoint,
             x,
@@ -37,8 +176,13 @@ impl Out {
     }
 
     pub fn line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, thickness: f32) {
-        self.extend(y1 - thickness / 2.0, y2 + thickness / 2.0);
-        self.extend(y2 - thickness / 2.0, y1 + thickness / 2.0);
+        let h = thickness / 2.0;
+        self.ink_box(Rect::new(
+            x1.min(x2) - h,
+            x1.max(x2) + h,
+            y1.min(y2) - h,
+            y1.max(y2) + h,
+        ));
         self.items.push(Item::Line {
             x1,
             y1,
@@ -74,7 +218,7 @@ impl Out {
         if text.is_empty() {
             return;
         }
-        self.extend(y - size * 0.75, y + size * 0.25);
+        self.ink_box(text_box(text, x, y, size, align, style));
         self.items.push(Item::Text {
             text: text.to_owned(),
             x,
@@ -86,15 +230,33 @@ impl Out {
     }
 
     pub fn path(&mut self, ops: Vec<PathOp>, fill: bool, thickness: f32) {
+        // A curve stays inside its control points.
+        let mut bounds: Option<Rect> = None;
+        let mut add = |x: f32, y: f32| {
+            let p = Rect::new(x, x, y, y);
+            bounds = Some(bounds.map_or(p, |b| b.union(&p)));
+        };
         for op in &ops {
             match *op {
-                PathOp::MoveTo { y, .. } | PathOp::LineTo { y, .. } => self.extend(y, y),
-                PathOp::CubicTo { y1, y2, y, .. } => {
-                    // The curve stays inside its control points.
-                    self.extend(y1.min(y2).min(y), y1.max(y2).max(y));
+                PathOp::MoveTo { x, y } | PathOp::LineTo { x, y } => add(x, y),
+                PathOp::CubicTo {
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    x,
+                    y,
+                } => {
+                    add(x1, y1);
+                    add(x2, y2);
+                    add(x, y);
                 }
                 PathOp::Close => {}
             }
+        }
+        if let Some(b) = bounds {
+            let h = thickness / 2.0;
+            self.ink_box(Rect::new(b.x0 - h, b.x1 + h, b.y0 - h, b.y1 + h));
         }
         self.items.push(Item::Path {
             ops,
@@ -146,19 +308,16 @@ impl Out {
         let inner = height - height.signum() * thickness;
         let (o1, o2) = (control(0.2, height), control(0.8, height));
         let (i1, i2) = (control(0.2, inner), control(0.8, inner));
-        let points = (0..=16)
-            .map(|i| {
-                let t = i as f32 / 16.0;
-                let u = 1.0 - t;
-                let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-                (
-                    a * x1 + b * o1.0 + c * o2.0 + d * x2,
-                    a * y1 + b * o1.1 + c * o2.1 + d * y2,
-                )
-            })
-            .collect();
-        self.path(
-            vec![
+        let points = arc_points(x1, y1, x2, y2, height);
+        // Ink along the curve itself, not its control points, so marks can
+        // sit close over a slur.
+        let h = thickness.abs() + 0.05;
+        for pair in points.windows(2) {
+            let ((ax, ay), (bx, by)) = (pair[0], pair[1]);
+            self.ink_box(Rect::new(ax, bx, ay.min(by) - h, ay.max(by) + h));
+        }
+        self.items.push(Item::Path {
+            ops: vec![
                 PathOp::MoveTo { x: x1, y: y1 },
                 PathOp::CubicTo {
                     x1: o1.0,
@@ -178,9 +337,9 @@ impl Out {
                 },
                 PathOp::Close,
             ],
-            true,
-            0.0,
-        );
+            fill: true,
+            thickness: 0.0,
+        });
         points
     }
 
@@ -247,10 +406,59 @@ impl Out {
         if let (Some(t), Some(b)) = (self.top, self.bottom) {
             other.extend(t + dy, b + dy);
         }
+        other
+            .ink
+            .extend(self.ink.into_iter().map(|r| r.shifted(dx, dy)));
+        other
+            .marks
+            .extend(self.marks.iter().map(|m| m.shifted(dx, dy)));
+        other
+            .barlines
+            .extend(self.barlines.into_iter().map(|(a, b)| (a + dx, b + dx)));
         for item in self.items {
             other.items.push(shift(item, dx, dy));
         }
     }
+}
+
+/// Points along the outer edge of the curve [`Out::arc`] draws, without
+/// drawing it.
+pub(crate) fn arc_points(x1: f32, y1: f32, x2: f32, y2: f32, height: f32) -> Vec<(f32, f32)> {
+    let (dx, dy) = (x2 - x1, y2 - y1);
+    let len = (dx * dx + dy * dy).sqrt().max(f32::EPSILON);
+    let (nx, ny) = (-dy / len, dx / len);
+    let k = height / 0.75;
+    let o1 = (x1 + dx * 0.2 + nx * k, y1 + dy * 0.2 + ny * k);
+    let o2 = (x1 + dx * 0.8 + nx * k, y1 + dy * 0.8 + ny * k);
+    (0..=16)
+        .map(|i| {
+            let t = i as f32 / 16.0;
+            let u = 1.0 - t;
+            let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+            (
+                a * x1 + b * o1.0 + c * o2.0 + d * x2,
+                a * y1 + b * o1.1 + c * o2.1 + d * y2,
+            )
+        })
+        .collect()
+}
+
+/// The box of a line of text: ascent 0.75 and descent 0.25 of its size.
+pub(crate) fn text_box(
+    text: &str,
+    x: f32,
+    y: f32,
+    size: f32,
+    align: Align,
+    style: TextStyle,
+) -> Rect {
+    let w = text_width(text, size, style.is_bold());
+    let x0 = match align {
+        Align::Start => x,
+        Align::Center => x - w / 2.0,
+        Align::End => x - w,
+    };
+    Rect::new(x0, x0 + w, y - size * 0.75, y + size * 0.25)
 }
 
 /// Moves an item.
