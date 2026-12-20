@@ -1,0 +1,2574 @@
+//! Editing commands with undo and redo.
+//!
+//! Every way of editing (Sibelius and Finale key maps, the mouse, the panels)
+//! goes through [`Command`], applied to a [`Document`]. A command either
+//! changes the score and is recorded for undo, or fails with an [`EditError`]
+//! and changes nothing.
+//!
+//! Undo keeps a copy of the score from before each command. Scores are small
+//! (a few hundred kilobytes at most), so this is cheap and can never get out
+//! of step with the commands.
+
+use notare_model::{
+    ArrangementEntry, Articulation, ChordSymbol, Event, Fraction, Grace, Instrument, Key,
+    KeyChange, Line, Lyric, Note, Pitch, RehearsalMark, Score, Section, StaffContent, Syllabic,
+    Tempo, Text, TextType, TimeChange, TimeSignature, Tuplet, View,
+};
+
+use crate::bars;
+use crate::transpose;
+
+/// How many commands undo remembers.
+pub const UNDO_LIMIT: usize = 500;
+
+/// Where in a section a command works: a staff and a voice (0 to 3).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Loc {
+    /// Section id.
+    pub section: String,
+    /// Staff id.
+    pub staff: String,
+    /// Voice, from 0.
+    pub voice: usize,
+}
+
+/// Overwrite replaces the music under a new note; Insert pushes later music
+/// to the right and the section grows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum EntryMode {
+    /// Replace what is there (the default, as in Sibelius and Finale).
+    #[default]
+    Overwrite,
+    /// Make room by moving everything after the new note to the right.
+    Insert,
+}
+
+/// Where a lyric is stored: on the section itself, or as the lyrics of one
+/// linked repeat in the arrangement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LyricTarget {
+    /// The section's own lyric line.
+    Section(String),
+    /// The lyrics override of an arrangement entry (verse 2, 3 and on).
+    Entry(String),
+}
+
+/// Score information fields that the editor can set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)]
+pub enum InfoField {
+    Title,
+    Subtitle,
+    Composer,
+    Arranger,
+    Lyricist,
+    Copyright,
+    Dedication,
+}
+
+/// One editing action.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Command {
+    // ---- Score ----
+    /// Sets or clears a score information field.
+    SetInfo {
+        /// The field.
+        field: InfoField,
+        /// The new text; `None` or empty clears it.
+        value: Option<String>,
+    },
+    /// Adds an instrument at the end. Its id and staff ids are made unique.
+    AddInstrument {
+        /// The instrument, usually from [`crate::templates::instrument`].
+        instrument: Instrument,
+    },
+    /// Removes an instrument and its music everywhere.
+    RemoveInstrument {
+        /// Instrument id.
+        id: String,
+    },
+    /// Moves an instrument up or down the score.
+    MoveInstrument {
+        /// Current index.
+        from: usize,
+        /// New index.
+        to: usize,
+    },
+    /// Renames an instrument.
+    RenameInstrument {
+        /// Instrument id.
+        id: String,
+        /// Full name.
+        name: String,
+        /// Short name for later lines.
+        short_name: Option<String>,
+    },
+
+    // ---- Sections and arrangement ----
+    /// Adds an empty section after an arrangement entry (or at the end), with
+    /// the key, time and tempo of the section before it.
+    AddSection {
+        /// Name.
+        name: String,
+        /// Arrangement index to insert after; `None` appends.
+        after: Option<usize>,
+    },
+    /// Renames a section.
+    RenameSection {
+        /// Section id.
+        section: String,
+        /// New name.
+        name: String,
+    },
+    /// Sets or clears the pick-up length.
+    SetPickup {
+        /// Section id.
+        section: String,
+        /// Pick-up length; `None` or zero starts on beat 1.
+        pickup: Option<Fraction>,
+    },
+    /// Sets the key signature at the start of a section.
+    SetKey {
+        /// Section id.
+        section: String,
+        /// Sharps (+) or flats (-).
+        fifths: i8,
+    },
+    /// Sets the time signature at the start of a section.
+    SetTime {
+        /// Section id.
+        section: String,
+        /// The time signature.
+        time: TimeSignature,
+    },
+    /// Sets or clears the tempo at the start of a section.
+    SetTempo {
+        /// Section id.
+        section: String,
+        /// The tempo, or `None` to carry on from the section before.
+        tempo: Option<Tempo>,
+    },
+    /// Adds, replaces or removes a key change inside a section.
+    SetKeyChange {
+        /// Section id.
+        section: String,
+        /// Position (after the start).
+        at: Fraction,
+        /// The new key, or `None` to remove the change at `at`.
+        fifths: Option<i8>,
+    },
+    /// Adds, replaces or removes a time signature change inside a section.
+    SetTimeChange {
+        /// Section id.
+        section: String,
+        /// Position (after the start).
+        at: Fraction,
+        /// The new time, or `None` to remove the change at `at`.
+        time: Option<TimeSignature>,
+    },
+    /// Moves every note of a section by half steps and respells its key and
+    /// Chord Symbols.
+    TransposeSection {
+        /// Section id.
+        section: String,
+        /// Half steps up (+) or down (-).
+        semitones: i32,
+        /// Take the other enharmonic spelling.
+        flip: bool,
+    },
+    /// Sets the instruments shrunk to a slim line in a section.
+    SetHiddenInstruments {
+        /// Section id.
+        section: String,
+        /// Instrument ids.
+        instruments: Vec<String>,
+    },
+    /// Moves an arrangement entry.
+    MoveEntry {
+        /// Current index.
+        from: usize,
+        /// New index.
+        to: usize,
+    },
+    /// Removes an arrangement entry. The section is deleted too when no
+    /// other entry plays it.
+    RemoveEntry {
+        /// Arrangement index.
+        index: usize,
+    },
+    /// Adds a linked repeat of an entry's section right after it.
+    LinkedRepeat {
+        /// Arrangement index.
+        index: usize,
+    },
+    /// Copies an entry's section into a new section placed right after it.
+    Duplicate {
+        /// Arrangement index.
+        index: usize,
+    },
+    /// Turns a linked repeat into its own section, keeping its lyrics.
+    MakeIndependent {
+        /// Arrangement index.
+        index: usize,
+    },
+    /// Adds the next alternate ending of a section.
+    AddAlternateEnding {
+        /// The shared section.
+        section: String,
+    },
+
+    // ---- Views ----
+    /// Adds a named view.
+    AddView {
+        /// Name.
+        name: String,
+        /// Instrument ids.
+        instruments: Vec<String>,
+    },
+    /// Renames a view.
+    RenameView {
+        /// View id.
+        id: String,
+        /// New name.
+        name: String,
+    },
+    /// Sets the instruments of a view.
+    SetViewInstruments {
+        /// View id.
+        id: String,
+        /// Instrument ids, in score order.
+        instruments: Vec<String>,
+    },
+    /// Removes a view.
+    RemoveView {
+        /// View id.
+        id: String,
+    },
+
+    // ---- Music ----
+    /// Writes a note, chord or rest. Overwrite replaces what it covers; a note
+    /// crossing a barline is split into tied notes.
+    PlaceEvent {
+        /// Staff and voice.
+        loc: Loc,
+        /// Position in the section.
+        at: Fraction,
+        /// Duration.
+        dur: Fraction,
+        /// Pitches; empty for a rest.
+        pitches: Vec<Pitch>,
+        /// Overwrite or Insert.
+        mode: EntryMode,
+    },
+    /// Fills a beat with a tuplet of rests, ready to be overwritten note by
+    /// note. `ratio` is `[3, 2]` for a triplet.
+    PlaceTuplet {
+        /// Staff and voice.
+        loc: Loc,
+        /// Position in the section.
+        at: Fraction,
+        /// The written value of each note in the tuplet (an eighth for
+        /// eighth-note triplets).
+        unit: Fraction,
+        /// Actual and normal counts.
+        ratio: [u32; 2],
+    },
+    /// Adds a pitch to an existing event (a chord note). Turns a rest into a note.
+    AddPitch {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+        /// The pitch.
+        pitch: Pitch,
+    },
+    /// Changes one note's pitch.
+    SetPitch {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+        /// Index of the note in the event.
+        note: usize,
+        /// The new pitch.
+        pitch: Pitch,
+    },
+    /// Changes every note of an event at once (index for index), keeping ties.
+    SetPitches {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+        /// One pitch per note, in the event's note order.
+        pitches: Vec<Pitch>,
+    },
+    /// Removes one note of a chord; removing the last note makes a rest.
+    RemovePitch {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+        /// Index of the note in the event.
+        note: usize,
+    },
+    /// Deletes an event. In voice 1 the gap shows as rests; tuplet members
+    /// become rests so the tuplet stays whole.
+    DeleteEvent {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+    },
+    /// Changes an event's duration, keeping its pitches (overwrites what the
+    /// longer value covers).
+    SetDuration {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+        /// New duration.
+        dur: Fraction,
+    },
+    /// Ties every note of an event to the next (or unties them all).
+    ToggleTie {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+    },
+    /// Adds or removes an articulation.
+    ToggleArticulation {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+        /// The articulation.
+        articulation: Articulation,
+    },
+    /// Adds a grace note before an event.
+    AddGrace {
+        /// Section id.
+        section: String,
+        /// The event it leads into.
+        event: String,
+        /// Pitch.
+        pitch: Pitch,
+        /// Written value (an eighth is usual).
+        dur: Fraction,
+        /// Slashed (acciaccatura) or not.
+        kind: Grace,
+    },
+    /// Sets or removes the Chord Symbol at a position.
+    SetChordSymbol {
+        /// Section id.
+        section: String,
+        /// Position.
+        at: Fraction,
+        /// The symbol, or `None` to remove it. Its `at` is ignored.
+        chord: Option<ChordSymbol>,
+    },
+    /// Sets or removes the lyric on an event.
+    SetLyric {
+        /// The section, or one linked repeat.
+        target: LyricTarget,
+        /// Event id.
+        event: String,
+        /// Syllable text; `None` or empty removes it.
+        text: Option<String>,
+        /// Where the syllable sits in its word.
+        syllabic: Option<Syllabic>,
+        /// Draw an extender line after it.
+        extend: bool,
+    },
+    /// Sets or removes the Rehearsal Mark at a position.
+    SetRehearsalMark {
+        /// Section id.
+        section: String,
+        /// Position.
+        at: Fraction,
+        /// The text (`"A"`), or `None` to remove the mark.
+        text: Option<String>,
+    },
+    /// Adds Expression, Technique or plain text on an event.
+    AddText {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+        /// Kind.
+        kind: TextType,
+        /// The words (`mf`, `pizz.`).
+        text: String,
+    },
+    /// Removes a text item.
+    RemoveText {
+        /// Section id.
+        section: String,
+        /// Text id.
+        id: String,
+    },
+    /// Adds a slur, hairpin or other line between two events.
+    AddLine {
+        /// Section id.
+        section: String,
+        /// Line type, as in the schema (`slur`, `crescendo`, `diminuendo`).
+        kind: String,
+        /// First event id.
+        from: String,
+        /// Last event id.
+        to: String,
+    },
+    /// Removes a line.
+    RemoveLine {
+        /// Section id.
+        section: String,
+        /// Line id.
+        id: String,
+    },
+}
+
+impl Command {
+    /// A short name for the Undo and Redo menu items.
+    pub fn label(&self) -> &'static str {
+        use Command::*;
+        match self {
+            SetInfo { .. } => "Edit score info",
+            AddInstrument { .. } => "Add instrument",
+            RemoveInstrument { .. } => "Remove instrument",
+            MoveInstrument { .. } => "Move instrument",
+            RenameInstrument { .. } => "Rename instrument",
+            AddSection { .. } => "Add section",
+            RenameSection { .. } => "Rename section",
+            SetPickup { .. } => "Pick-up",
+            SetKey { .. } | SetKeyChange { .. } => "Key signature",
+            SetTime { .. } | SetTimeChange { .. } => "Time signature",
+            SetTempo { .. } => "Tempo",
+            TransposeSection { .. } => "Transpose section",
+            SetHiddenInstruments { .. } => "Hide instruments",
+            MoveEntry { .. } => "Reorder sections",
+            RemoveEntry { .. } => "Delete section",
+            LinkedRepeat { .. } => "Linked repeat",
+            Duplicate { .. } => "Duplicate section",
+            MakeIndependent { .. } => "Make independent",
+            AddAlternateEnding { .. } => "Add alternate ending",
+            AddView { .. } => "Add view",
+            RenameView { .. } => "Rename view",
+            SetViewInstruments { .. } => "Edit view",
+            RemoveView { .. } => "Delete view",
+            PlaceEvent { pitches, .. } if pitches.is_empty() => "Rest",
+            PlaceEvent { .. } => "Note",
+            PlaceTuplet { .. } => "Tuplet",
+            AddPitch { .. } => "Add note to chord",
+            SetPitch { .. } | SetPitches { .. } => "Change pitch",
+            RemovePitch { .. } => "Delete note",
+            DeleteEvent { .. } => "Delete",
+            SetDuration { .. } => "Change duration",
+            ToggleTie { .. } => "Tie",
+            ToggleArticulation { .. } => "Articulation",
+            AddGrace { .. } => "Grace note",
+            SetChordSymbol { .. } => "Chord Symbol",
+            SetLyric { .. } => "Lyric",
+            SetRehearsalMark { .. } => "Rehearsal Mark",
+            AddText { .. } => "Text",
+            RemoveText { .. } => "Delete text",
+            AddLine { .. } => "Line",
+            RemoveLine { .. } => "Delete line",
+        }
+    }
+}
+
+/// Why a command could not be applied. The score is unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum EditError {
+    /// No section with this id.
+    #[error("no section {0:?}")]
+    NoSection(String),
+    /// No event with this id in the section.
+    #[error("no event {0:?}")]
+    NoEvent(String),
+    /// No staff with this id.
+    #[error("no staff {0:?}")]
+    NoStaff(String),
+    /// No instrument, view, line or text with this id.
+    #[error("nothing with id {0:?}")]
+    NotFound(String),
+    /// An arrangement index out of range.
+    #[error("no arrangement entry {0}")]
+    NoEntry(usize),
+    /// A value the score cannot hold.
+    #[error("{0}")]
+    Invalid(&'static str),
+}
+
+/// What a command created, so the editor can select it or move the caret.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Outcome {
+    /// A new or changed event: (section id, event id).
+    pub event: Option<(String, String)>,
+    /// A new section id.
+    pub section: Option<String>,
+    /// A new arrangement index.
+    pub entry: Option<usize>,
+    /// A new id of another kind (instrument, view, text, line).
+    pub id: Option<String>,
+    /// For music: where the next note goes (the end of the new event).
+    pub next_at: Option<Fraction>,
+}
+
+struct Step {
+    label: &'static str,
+    before: Score,
+}
+
+/// A score being edited, with undo and redo.
+pub struct Document {
+    score: Score,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+    /// Bumped on every change, undo and redo, so views know when to re-lay out.
+    revision: u64,
+    saved_revision: u64,
+}
+
+impl Document {
+    /// Starts editing a score.
+    pub fn new(score: Score) -> Self {
+        Document {
+            score,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            revision: 0,
+            saved_revision: 0,
+        }
+    }
+
+    /// The current score.
+    pub fn score(&self) -> &Score {
+        &self.score
+    }
+
+    /// Changes on every edit, undo and redo.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// True when there are changes since the last [`Document::mark_saved`].
+    pub fn is_dirty(&self) -> bool {
+        self.revision != self.saved_revision
+    }
+
+    /// Records that the score was saved.
+    pub fn mark_saved(&mut self) {
+        self.saved_revision = self.revision;
+    }
+
+    /// Applies a command. On success it can be undone; a command that changes
+    /// nothing is not recorded.
+    pub fn apply(&mut self, command: Command) -> Result<Outcome, EditError> {
+        let label = command.label();
+        let mut next = self.score.clone();
+        let outcome = apply(&mut next, command)?;
+        if next != self.score {
+            let before = std::mem::replace(&mut self.score, next);
+            self.undo.push(Step { label, before });
+            if self.undo.len() > UNDO_LIMIT {
+                self.undo.remove(0);
+            }
+            self.redo.clear();
+            self.revision += 1;
+        }
+        Ok(outcome)
+    }
+
+    /// Applies several commands as one undo step. If any fails, none apply.
+    pub fn apply_all(
+        &mut self,
+        label: &'static str,
+        commands: impl IntoIterator<Item = Command>,
+    ) -> Result<Vec<Outcome>, EditError> {
+        let mut next = self.score.clone();
+        let outcomes = commands
+            .into_iter()
+            .map(|c| apply(&mut next, c))
+            .collect::<Result<Vec<_>, _>>()?;
+        if next != self.score {
+            let before = std::mem::replace(&mut self.score, next);
+            self.undo.push(Step { label, before });
+            if self.undo.len() > UNDO_LIMIT {
+                self.undo.remove(0);
+            }
+            self.redo.clear();
+            self.revision += 1;
+        }
+        Ok(outcomes)
+    }
+
+    /// The label of the command Undo would revert.
+    pub fn undo_label(&self) -> Option<&'static str> {
+        self.undo.last().map(|s| s.label)
+    }
+
+    /// The label of the command Redo would apply again.
+    pub fn redo_label(&self) -> Option<&'static str> {
+        self.redo.last().map(|s| s.label)
+    }
+
+    /// Reverts the last command. Returns its label.
+    pub fn undo(&mut self) -> Option<&'static str> {
+        let step = self.undo.pop()?;
+        let after = std::mem::replace(&mut self.score, step.before);
+        self.redo.push(Step {
+            label: step.label,
+            before: after,
+        });
+        self.revision += 1;
+        Some(step.label)
+    }
+
+    /// Applies the last undone command again. Returns its label.
+    pub fn redo(&mut self) -> Option<&'static str> {
+        let step = self.redo.pop()?;
+        let before = std::mem::replace(&mut self.score, step.before);
+        self.undo.push(Step {
+            label: step.label,
+            before,
+        });
+        self.revision += 1;
+        Some(step.label)
+    }
+}
+
+/// Applies a command to a score directly, without undo.
+pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
+    use Command::*;
+    let mut out = Outcome::default();
+    match command {
+        SetInfo { field, value } => {
+            let value = value.filter(|v| !v.trim().is_empty());
+            let info = &mut score.info;
+            *match field {
+                InfoField::Title => &mut info.title,
+                InfoField::Subtitle => &mut info.subtitle,
+                InfoField::Composer => &mut info.composer,
+                InfoField::Arranger => &mut info.arranger,
+                InfoField::Lyricist => &mut info.lyricist,
+                InfoField::Copyright => &mut info.copyright,
+                InfoField::Dedication => &mut info.dedication,
+            } = value;
+        }
+        AddInstrument { mut instrument } => {
+            let base = if instrument.id.is_empty() {
+                format!("i-{}", slug(&instrument.name))
+            } else {
+                instrument.id.clone()
+            };
+            instrument.id = unique_id(score, &base, &[]);
+            let mut taken = vec![instrument.id.clone()];
+            for (n, staff) in instrument.staves.iter_mut().enumerate() {
+                let base = format!("s-{}{}", slug(&instrument.name), staff_suffix(n));
+                staff.id = unique_id(score, &base, &taken);
+                taken.push(staff.id.clone());
+            }
+            out.id = Some(instrument.id.clone());
+            score.instruments.push(instrument);
+        }
+        RemoveInstrument { id } => {
+            let index = score
+                .instruments
+                .iter()
+                .position(|i| i.id == id)
+                .ok_or_else(|| EditError::NotFound(id.clone()))?;
+            let inst = score.instruments.remove(index);
+            for staff in &inst.staves {
+                for section in score.sections.values_mut() {
+                    if let Some(content) = section.staves.shift_remove(&staff.id) {
+                        let gone: Vec<String> = content
+                            .voices
+                            .iter()
+                            .flatten()
+                            .map(|e| e.id.clone())
+                            .collect();
+                        forget_events(section, &gone);
+                    }
+                    section
+                        .texts
+                        .retain(|t| t.staff.as_deref() != Some(&staff.id));
+                }
+            }
+            for section in score.sections.values_mut() {
+                section.hidden_instruments.retain(|i| *i != id);
+            }
+            for view in &mut score.views {
+                view.instruments.retain(|i| *i != id);
+            }
+            for bracket in &mut score.brackets {
+                bracket.instruments.retain(|i| *i != id);
+            }
+            score.brackets.retain(|b| !b.instruments.is_empty());
+        }
+        MoveInstrument { from, to } => {
+            let n = score.instruments.len();
+            if from >= n || to >= n {
+                return Err(EditError::Invalid("no such instrument position"));
+            }
+            let inst = score.instruments.remove(from);
+            score.instruments.insert(to, inst);
+        }
+        RenameInstrument {
+            id,
+            name,
+            short_name,
+        } => {
+            let inst = score
+                .instruments
+                .iter_mut()
+                .find(|i| i.id == id)
+                .ok_or_else(|| EditError::NotFound(id.clone()))?;
+            inst.name = name;
+            inst.short_name = short_name.filter(|s| !s.is_empty());
+        }
+
+        AddSection { name, after } => {
+            let index = match after {
+                Some(i) if i < score.arrangement.len() => i + 1,
+                Some(i) => return Err(EditError::NoEntry(i)),
+                None => score.arrangement.len(),
+            };
+            let template = index
+                .checked_sub(1)
+                .and_then(|i| score.arrangement.get(i))
+                .and_then(|e| score.sections.get(&e.section_id));
+            let section = empty_section(&name, template);
+            let id = unique_section_id(score, &name);
+            score.sections.insert(id.clone(), section);
+            let entry = new_entry(score, &id);
+            score.arrangement.insert(index, entry);
+            out.section = Some(id);
+            out.entry = Some(index);
+        }
+        RenameSection { section, name } => {
+            if name.trim().is_empty() {
+                return Err(EditError::Invalid("a section needs a name"));
+            }
+            section_mut(score, &section)?.name = name;
+        }
+        SetPickup { section, pickup } => {
+            let pickup = pickup.filter(|p| !p.is_zero());
+            if pickup.is_some_and(|p| p < Fraction::ZERO) {
+                return Err(EditError::Invalid("a pick-up cannot be negative"));
+            }
+            let s = section_mut(score, &section)?;
+            if pickup.is_some_and(|p| p >= s.time.bar_length()) {
+                return Err(EditError::Invalid("a pick-up must be shorter than a bar"));
+            }
+            s.pickup = pickup;
+        }
+        SetKey { section, fifths } => {
+            check_fifths(fifths)?;
+            section_mut(score, &section)?.key = Key {
+                fifths,
+                ..Default::default()
+            };
+        }
+        SetTime { section, time } => {
+            check_time(time)?;
+            section_mut(score, &section)?.time = time;
+        }
+        SetTempo { section, tempo } => {
+            if tempo
+                .as_ref()
+                .is_some_and(|t| t.bpm.is_nan() || t.bpm <= 0.0)
+            {
+                return Err(EditError::Invalid("tempo must be positive"));
+            }
+            section_mut(score, &section)?.tempo = tempo;
+        }
+        SetKeyChange {
+            section,
+            at,
+            fifths,
+        } => {
+            let s = section_mut(score, &section)?;
+            s.key_changes.retain(|c| c.at != at);
+            if let Some(fifths) = fifths {
+                check_fifths(fifths)?;
+                if at <= Fraction::ZERO {
+                    s.key = Key {
+                        fifths,
+                        ..Default::default()
+                    };
+                } else {
+                    s.key_changes.push(KeyChange {
+                        at,
+                        key: Key {
+                            fifths,
+                            ..Default::default()
+                        },
+                        extra: Default::default(),
+                    });
+                    s.key_changes.sort_by_key(|c| c.at);
+                }
+            }
+        }
+        SetTimeChange { section, at, time } => {
+            let s = section_mut(score, &section)?;
+            s.time_changes.retain(|c| c.at != at);
+            if let Some(time) = time {
+                check_time(time)?;
+                if at <= Fraction::ZERO {
+                    s.time = time;
+                } else {
+                    s.time_changes.push(TimeChange {
+                        at,
+                        time,
+                        extra: Default::default(),
+                    });
+                    s.time_changes.sort_by_key(|c| c.at);
+                }
+            }
+        }
+        TransposeSection {
+            section,
+            semitones,
+            flip,
+        } => {
+            transpose::transpose_section(section_mut(score, &section)?, semitones, flip);
+        }
+        SetHiddenInstruments {
+            section,
+            instruments,
+        } => {
+            section_mut(score, &section)?.hidden_instruments = instruments;
+        }
+        MoveEntry { from, to } => {
+            let n = score.arrangement.len();
+            if from >= n {
+                return Err(EditError::NoEntry(from));
+            }
+            if to >= n {
+                return Err(EditError::NoEntry(to));
+            }
+            let entry = score.arrangement.remove(from);
+            score.arrangement.insert(to, entry);
+            out.entry = Some(to);
+        }
+        RemoveEntry { index } => {
+            if index >= score.arrangement.len() {
+                return Err(EditError::NoEntry(index));
+            }
+            let entry = score.arrangement.remove(index);
+            if !score
+                .arrangement
+                .iter()
+                .any(|e| e.section_id == entry.section_id)
+            {
+                score.sections.shift_remove(&entry.section_id);
+                for section in score.sections.values_mut() {
+                    if section.ending_of.as_deref() == Some(&entry.section_id) {
+                        section.ending_of = None;
+                        section.ending_number = None;
+                    }
+                }
+            }
+        }
+        LinkedRepeat { index } => {
+            let source = score
+                .arrangement
+                .get(index)
+                .ok_or(EditError::NoEntry(index))?
+                .section_id
+                .clone();
+            let entry = new_entry(score, &source);
+            score.arrangement.insert(index + 1, entry);
+            out.entry = Some(index + 1);
+            out.section = Some(source);
+        }
+        Duplicate { index } => {
+            let entry = score
+                .arrangement
+                .get(index)
+                .ok_or(EditError::NoEntry(index))?
+                .clone();
+            let mut section = score.sections[&entry.section_id].clone();
+            if let Some(lyrics) = entry.lyrics {
+                section.lyrics = lyrics;
+            }
+            section.name = copy_name(score, &section.name);
+            section.ending_of = None;
+            section.ending_number = None;
+            let id = unique_section_id(score, &section.name);
+            score.sections.insert(id.clone(), section);
+            let new = new_entry(score, &id);
+            score.arrangement.insert(index + 1, new);
+            out.section = Some(id);
+            out.entry = Some(index + 1);
+        }
+        MakeIndependent { index } => {
+            let entry = score
+                .arrangement
+                .get(index)
+                .ok_or(EditError::NoEntry(index))?
+                .clone();
+            let mut section = score
+                .sections
+                .get(&entry.section_id)
+                .ok_or_else(|| EditError::NoSection(entry.section_id.clone()))?
+                .clone();
+            if let Some(lyrics) = entry.lyrics {
+                section.lyrics = lyrics;
+            }
+            section.name = copy_name(score, &section.name);
+            let id = unique_section_id(score, &section.name);
+            score.sections.insert(id.clone(), section);
+            let e = &mut score.arrangement[index];
+            e.section_id = id.clone();
+            e.lyrics = None;
+            out.section = Some(id);
+            out.entry = Some(index);
+        }
+        AddAlternateEnding { section } => {
+            let base = score
+                .sections
+                .get(&section)
+                .ok_or_else(|| EditError::NoSection(section.clone()))?
+                .clone();
+            if base.ending_of.is_some() {
+                return Err(EditError::Invalid("an ending cannot have its own endings"));
+            }
+            let endings: Vec<String> = score
+                .sections
+                .iter()
+                .filter(|(_, s)| s.ending_of.as_deref() == Some(&section))
+                .map(|(id, _)| id.clone())
+                .collect();
+            let number = endings.len() as u32 + 1;
+            let mut ending = empty_section(&format!("Ending {number}"), Some(&base));
+            ending.pickup = None;
+            ending.tempo = None;
+            ending.ending_of = Some(section.clone());
+            ending.ending_number = Some(number);
+            let id = unique_section_id(score, &format!("{} end{number}", base.name));
+            score.sections.insert(id.clone(), ending);
+            let last_ending = score
+                .arrangement
+                .iter()
+                .rposition(|e| endings.contains(&e.section_id));
+            let index = match last_ending {
+                Some(i) => {
+                    let repeat = new_entry(score, &section);
+                    score.arrangement.insert(i + 1, repeat);
+                    i + 2
+                }
+                None => {
+                    let first = score
+                        .arrangement
+                        .iter()
+                        .position(|e| e.section_id == section);
+                    first.map_or(score.arrangement.len(), |i| i + 1)
+                }
+            };
+            let entry = new_entry(score, &id);
+            score.arrangement.insert(index, entry);
+            out.section = Some(id);
+            out.entry = Some(index);
+        }
+
+        AddView { name, instruments } => {
+            let id = unique_id(score, &format!("v-{}", slug(&name)), &[]);
+            score.views.push(View {
+                id: id.clone(),
+                name,
+                instruments: in_score_order(score, instruments),
+                extra: Default::default(),
+            });
+            out.id = Some(id);
+        }
+        RenameView { id, name } => {
+            view_mut(score, &id)?.name = name;
+        }
+        SetViewInstruments { id, instruments } => {
+            let instruments = in_score_order(score, instruments);
+            view_mut(score, &id)?.instruments = instruments;
+        }
+        RemoveView { id } => {
+            let before = score.views.len();
+            score.views.retain(|v| v.id != id);
+            if score.views.len() == before {
+                return Err(EditError::NotFound(id));
+            }
+        }
+
+        PlaceEvent {
+            loc,
+            at,
+            dur,
+            pitches,
+            mode,
+        } => {
+            check_staff(score, &loc.staff)?;
+            if loc.voice > 3 {
+                return Err(EditError::Invalid("there are four voices"));
+            }
+            if dur <= Fraction::ZERO || at < Fraction::ZERO {
+                return Err(EditError::Invalid("a note needs a positive duration"));
+            }
+            let section = section_mut(score, &loc.section)?;
+            if mode == EntryMode::Insert {
+                shift_after(section, at, dur);
+            }
+            let (id, end) = place(section, &loc, at, dur, pitches);
+            out.event = Some((loc.section.clone(), id));
+            out.next_at = Some(end);
+        }
+        PlaceTuplet {
+            loc,
+            at,
+            unit,
+            ratio,
+        } => {
+            check_staff(score, &loc.staff)?;
+            if ratio[0] < 2 || ratio[1] < 1 || unit <= Fraction::ZERO {
+                return Err(EditError::Invalid("not a tuplet"));
+            }
+            let section = section_mut(score, &loc.section)?;
+            let actual = i64::from(ratio[0]);
+            let normal = i64::from(ratio[1]);
+            let each = Fraction::new(unit.num() * normal, unit.den() * actual);
+            let span = unit * normal;
+            clear_range(section, &loc, at, at + span);
+            let mut ids = Vec::new();
+            let content = section.staves.entry(loc.staff.clone()).or_default();
+            ensure_voice(content, loc.voice);
+            let base = next_event_number(section);
+            for k in 0..actual {
+                let id = format!("e{}", base + k as u64);
+                ids.push(id.clone());
+                let content = section.staves.get_mut(&loc.staff).expect("just made");
+                insert_sorted(
+                    &mut content.voices[loc.voice],
+                    rest_event(id, at + each * k, each),
+                );
+            }
+            let content = section.staves.get_mut(&loc.staff).expect("just made");
+            let tid = unique_in(
+                content.tuplets.iter().map(|t| t.id.as_str()),
+                "tu",
+                content.tuplets.len() + 1,
+            );
+            content.tuplets.push(Tuplet {
+                id: tid.clone(),
+                from: ids[0].clone(),
+                to: ids[ids.len() - 1].clone(),
+                ratio,
+                bracket: None,
+                number: None,
+                extra: Default::default(),
+            });
+            out.event = Some((loc.section.clone(), ids[0].clone()));
+            out.id = Some(tid);
+            out.next_at = Some(at);
+        }
+        AddPitch {
+            section,
+            event,
+            pitch,
+        } => {
+            let ev = event_mut(score, &section, &event)?;
+            if !ev.notes.iter().any(|n| n.pitch == pitch) {
+                ev.notes.push(note(pitch));
+                ev.notes.sort_by_key(|n| n.pitch.midi());
+            }
+            out.event = Some((section, event));
+        }
+        SetPitch {
+            section,
+            event,
+            note,
+            pitch,
+        } => {
+            let ev = event_mut(score, &section, &event)?;
+            let n = ev
+                .notes
+                .get_mut(note)
+                .ok_or(EditError::Invalid("no such note in the chord"))?;
+            n.pitch = pitch;
+            n.accidental = None;
+            ev.notes.sort_by_key(|n| n.pitch.midi());
+            ev.notes.dedup_by_key(|n| n.pitch);
+            out.event = Some((section, event));
+        }
+        SetPitches {
+            section,
+            event,
+            pitches,
+        } => {
+            let ev = event_mut(score, &section, &event)?;
+            if pitches.len() != ev.notes.len() {
+                return Err(EditError::Invalid("one pitch per note"));
+            }
+            for (n, pitch) in ev.notes.iter_mut().zip(pitches) {
+                if n.pitch != pitch {
+                    n.pitch = pitch;
+                    n.accidental = None;
+                }
+            }
+            ev.notes.sort_by_key(|n| n.pitch.midi());
+            ev.notes.dedup_by_key(|n| n.pitch);
+            out.event = Some((section, event));
+        }
+        RemovePitch {
+            section,
+            event,
+            note,
+        } => {
+            let ev = event_mut(score, &section, &event)?;
+            if note >= ev.notes.len() {
+                return Err(EditError::Invalid("no such note in the chord"));
+            }
+            ev.notes.remove(note);
+            out.event = Some((section, event));
+        }
+        DeleteEvent { section, event } => {
+            let s = section_mut(score, &section)?;
+            let (staff, voice, index) =
+                find_event(s, &event).ok_or_else(|| EditError::NoEvent(event.clone()))?;
+            let content = s.staves.get_mut(&staff).expect("found");
+            let in_tuplet = tuplet_of(content, voice, &event).is_some();
+            let ev = &mut content.voices[voice][index];
+            if in_tuplet && ev.grace.is_none() {
+                ev.notes.clear();
+                ev.articulations.clear();
+            } else {
+                content.voices[voice].remove(index);
+                forget_events(s, std::slice::from_ref(&event));
+            }
+        }
+        SetDuration {
+            section,
+            event,
+            dur,
+        } => {
+            if dur <= Fraction::ZERO {
+                return Err(EditError::Invalid("a note needs a positive duration"));
+            }
+            let s = section_mut(score, &section)?;
+            let (staff, voice, index) =
+                find_event(s, &event).ok_or_else(|| EditError::NoEvent(event.clone()))?;
+            let content = &s.staves[&staff];
+            let ev = &content.voices[voice][index];
+            if ev.grace.is_some() {
+                let ev = &mut s.staves.get_mut(&staff).expect("found").voices[voice][index];
+                ev.dur = dur;
+            } else {
+                let at = ev.at;
+                let pitches: Vec<Pitch> = ev.notes.iter().map(|n| n.pitch).collect();
+                let loc = Loc {
+                    section: section.clone(),
+                    staff,
+                    voice,
+                };
+                let (id, end) = place(s, &loc, at, dur, pitches);
+                out.event = Some((section, id));
+                out.next_at = Some(end);
+            }
+        }
+        ToggleTie { section, event } => {
+            let ev = event_mut(score, &section, &event)?;
+            if ev.notes.is_empty() {
+                return Err(EditError::Invalid("a rest cannot be tied"));
+            }
+            let tie = !ev.notes.iter().all(|n| n.tie);
+            for n in &mut ev.notes {
+                n.tie = tie;
+            }
+        }
+        ToggleArticulation {
+            section,
+            event,
+            articulation,
+        } => {
+            let ev = event_mut(score, &section, &event)?;
+            if let Some(i) = ev.articulations.iter().position(|a| *a == articulation) {
+                ev.articulations.remove(i);
+            } else {
+                ev.articulations.push(articulation);
+            }
+        }
+        AddGrace {
+            section,
+            event,
+            pitch,
+            dur,
+            kind,
+        } => {
+            let s = section_mut(score, &section)?;
+            let (staff, voice, index) =
+                find_event(s, &event).ok_or_else(|| EditError::NoEvent(event.clone()))?;
+            let id = format!("e{}", next_event_number(s));
+            let content = s.staves.get_mut(&staff).expect("found");
+            let at = content.voices[voice][index].at;
+            let mut grace = rest_event(id.clone(), at, dur);
+            grace.notes.push(note(pitch));
+            grace.grace = Some(kind);
+            content.voices[voice].insert(index, grace);
+            out.event = Some((section, id));
+        }
+        SetChordSymbol { section, at, chord } => {
+            let s = section_mut(score, &section)?;
+            s.chord_symbols.retain(|c| c.at != at);
+            if let Some(mut chord) = chord {
+                chord.at = at;
+                s.chord_symbols.push(chord);
+                s.chord_symbols.sort_by_key(|c| c.at);
+            }
+        }
+        SetLyric {
+            target,
+            event,
+            text,
+            syllabic,
+            extend,
+        } => {
+            let text = text.filter(|t| !t.trim().is_empty());
+            let lyrics = match &target {
+                LyricTarget::Section(id) => {
+                    let s = section_mut(score, id)?;
+                    if find_event(s, &event).is_none() {
+                        return Err(EditError::NoEvent(event));
+                    }
+                    &mut s.lyrics
+                }
+                LyricTarget::Entry(id) => {
+                    let index = score
+                        .arrangement
+                        .iter()
+                        .position(|e| e.id == *id)
+                        .ok_or_else(|| EditError::NotFound(id.clone()))?;
+                    let section_id = score.arrangement[index].section_id.clone();
+                    let source = score
+                        .sections
+                        .get(&section_id)
+                        .ok_or(EditError::NoSection(section_id))?;
+                    if find_event(source, &event).is_none() {
+                        return Err(EditError::NoEvent(event));
+                    }
+                    // The first lyric typed on a linked repeat starts its own
+                    // lyric line rather than editing the source's.
+                    score.arrangement[index].lyrics.get_or_insert_with(Vec::new)
+                }
+            };
+            lyrics.retain(|l| l.event != event);
+            if let Some(text) = text {
+                lyrics.push(Lyric {
+                    event: event.clone(),
+                    text,
+                    syllabic,
+                    extend,
+                    offset: None,
+                    extra: Default::default(),
+                });
+            }
+            sort_lyrics(score, &target);
+        }
+        SetRehearsalMark { section, at, text } => {
+            let s = section_mut(score, &section)?;
+            let old = s.rehearsal_marks.iter().position(|m| m.at == at);
+            match (old, text.filter(|t| !t.trim().is_empty())) {
+                (Some(i), Some(text)) => s.rehearsal_marks[i].text = text,
+                (Some(i), None) => {
+                    s.rehearsal_marks.remove(i);
+                }
+                (None, Some(text)) => {
+                    let id = unique_in(
+                        s.rehearsal_marks.iter().map(|m| m.id.as_str()),
+                        "rm",
+                        s.rehearsal_marks.len() + 1,
+                    );
+                    s.rehearsal_marks.push(RehearsalMark {
+                        id: id.clone(),
+                        at,
+                        text,
+                        offset: None,
+                        extra: Default::default(),
+                    });
+                    s.rehearsal_marks.sort_by_key(|m| m.at);
+                    out.id = Some(id);
+                }
+                (None, None) => {}
+            }
+        }
+        AddText {
+            section,
+            event,
+            kind,
+            text,
+        } => {
+            if text.trim().is_empty() {
+                return Err(EditError::Invalid("text is empty"));
+            }
+            let s = section_mut(score, &section)?;
+            if find_event(s, &event).is_none() {
+                return Err(EditError::NoEvent(event));
+            }
+            let id = unique_in(
+                s.texts.iter().map(|t| t.id.as_str()),
+                "t",
+                s.texts.len() + 1,
+            );
+            s.texts.push(Text {
+                id: id.clone(),
+                text_type: kind,
+                text,
+                event: Some(event),
+                staff: None,
+                at: None,
+                system: false,
+                placement: None,
+                offset: None,
+                extra: Default::default(),
+            });
+            out.id = Some(id);
+        }
+        RemoveText { section, id } => {
+            let s = section_mut(score, &section)?;
+            let before = s.texts.len();
+            s.texts.retain(|t| t.id != id);
+            if s.texts.len() == before {
+                return Err(EditError::NotFound(id));
+            }
+        }
+        AddLine {
+            section,
+            kind,
+            from,
+            to,
+        } => {
+            let s = section_mut(score, &section)?;
+            for e in [&from, &to] {
+                if find_event(s, e).is_none() {
+                    return Err(EditError::NoEvent(e.clone()));
+                }
+            }
+            let id = unique_in(
+                s.lines.iter().map(|l| l.id.as_str()),
+                "l",
+                s.lines.len() + 1,
+            );
+            s.lines.push(Line {
+                id: id.clone(),
+                line_type: kind,
+                from,
+                to,
+                niente: false,
+                placement: None,
+                offset: None,
+                extra: Default::default(),
+            });
+            out.id = Some(id);
+        }
+        RemoveLine { section, id } => {
+            let s = section_mut(score, &section)?;
+            let before = s.lines.len();
+            s.lines.retain(|l| l.id != id);
+            if s.lines.len() == before {
+                return Err(EditError::NotFound(id));
+            }
+        }
+    }
+    Ok(out)
+}
+
+// ---------------------------------------------------------------------------
+// Music helpers
+
+/// The plain note values, longest first: whole to 64th, each also dotted.
+const PLAIN: [(i64, i64); 14] = [
+    (3, 2),
+    (1, 1),
+    (3, 4),
+    (1, 2),
+    (3, 8),
+    (1, 4),
+    (3, 16),
+    (1, 8),
+    (3, 32),
+    (1, 16),
+    (3, 64),
+    (1, 32),
+    (3, 128),
+    (1, 64),
+];
+
+/// True when a duration can be written as one note (plain or dotted).
+pub fn is_plain(dur: Fraction) -> bool {
+    PLAIN.iter().any(|&(n, d)| Fraction::new(n, d) == dur)
+}
+
+/// Splits a length into plain values, longest first.
+fn plain_values(mut len: Fraction) -> Vec<Fraction> {
+    let mut out = Vec::new();
+    while len > Fraction::ZERO {
+        let Some(v) = PLAIN
+            .iter()
+            .map(|&(n, d)| Fraction::new(n, d))
+            .find(|v| *v <= len)
+        else {
+            // Shorter than a 64th: keep the remainder as it is.
+            out.push(len);
+            break;
+        };
+        out.push(v);
+        len = len - v;
+    }
+    out
+}
+
+/// Bar starts of a section from 0 up to at least `upto`, continuing with full
+/// bars past the end of the music.
+pub fn bar_starts(section: &Section, upto: Fraction) -> Vec<Fraction> {
+    let bars = bars::section_bars(section);
+    let mut starts: Vec<Fraction> = bars.iter().map(|b| b.start).collect();
+    let (mut at, time) = bars
+        .last()
+        .map(|b| (b.start + b.time.bar_length().max(b.length), b.time))
+        .unwrap_or((Fraction::ZERO, section.time));
+    // A short last bar is only short because the music ends there; past it
+    // the bar is full.
+    if let Some(last) = bars.last()
+        && last.pickup
+    {
+        at = last.end();
+    }
+    while at <= upto {
+        starts.push(at);
+        at = at + time.bar_length();
+    }
+    starts.dedup();
+    starts
+}
+
+/// The bar containing `at`: (start, end).
+pub fn bar_at(section: &Section, at: Fraction) -> (Fraction, Fraction) {
+    let starts = bar_starts(section, at + section.time.bar_length() * 2);
+    let i = starts.iter().rposition(|s| *s <= at).unwrap_or(0);
+    let start = starts[i];
+    let end = starts
+        .get(i + 1)
+        .copied()
+        .unwrap_or(start + bars::time_at(section, start).bar_length());
+    (start, end)
+}
+
+fn note(pitch: Pitch) -> Note {
+    Note {
+        pitch,
+        tie: false,
+        accidental: None,
+        extra: Default::default(),
+    }
+}
+
+fn rest_event(id: String, at: Fraction, dur: Fraction) -> Event {
+    Event {
+        id,
+        at,
+        dur,
+        notes: Vec::new(),
+        stem: None,
+        beam: None,
+        articulations: Vec::new(),
+        slash: false,
+        grace: None,
+        extra: Default::default(),
+    }
+}
+
+fn ensure_voice(content: &mut StaffContent, voice: usize) {
+    while content.voices.len() <= voice {
+        content.voices.push(Vec::new());
+    }
+}
+
+/// Inserts an event keeping the voice in order (grace notes before the event
+/// at the same position).
+fn insert_sorted(voice: &mut Vec<Event>, event: Event) {
+    let i = voice
+        .iter()
+        .position(|e| e.at > event.at || (e.at == event.at && e.grace.is_none()))
+        .unwrap_or(voice.len());
+    voice.insert(i, event);
+}
+
+/// The next free event number in a section (`e<n>`).
+fn next_event_number(section: &Section) -> u64 {
+    section
+        .staves
+        .values()
+        .flat_map(|c| c.voices.iter().flatten())
+        .filter_map(|e| e.id.strip_prefix('e')?.parse::<u64>().ok())
+        .max()
+        .unwrap_or(0)
+        + 1
+}
+
+/// Finds an event: (staff id, voice, index).
+pub fn find_event(section: &Section, id: &str) -> Option<(String, usize, usize)> {
+    for (staff, content) in &section.staves {
+        for (v, voice) in content.voices.iter().enumerate() {
+            if let Some(i) = voice.iter().position(|e| e.id == id) {
+                return Some((staff.clone(), v, i));
+            }
+        }
+    }
+    None
+}
+
+fn tuplet_of<'a>(content: &'a StaffContent, voice: usize, id: &str) -> Option<&'a Tuplet> {
+    let events = content.voices.get(voice)?;
+    let index = events.iter().position(|e| e.id == id)?;
+    content.tuplets.iter().find(|t| {
+        let from = events.iter().position(|e| e.id == t.from);
+        let to = events.iter().position(|e| e.id == t.to);
+        matches!((from, to), (Some(f), Some(t)) if f <= index && index <= t)
+    })
+}
+
+/// Removes references to deleted events: lyrics, texts, lines, tuplets.
+fn forget_events(section: &mut Section, gone: &[String]) {
+    let gone = |id: &str| gone.iter().any(|g| g == id);
+    section.lyrics.retain(|l| !gone(&l.event));
+    section
+        .texts
+        .retain(|t| !t.event.as_deref().is_some_and(&gone));
+    section.lines.retain(|l| !gone(&l.from) && !gone(&l.to));
+    for content in section.staves.values_mut() {
+        content.tuplets.retain(|t| !gone(&t.from) && !gone(&t.to));
+    }
+}
+
+/// Clears `[from, to)` in one voice: events inside are removed, events that
+/// start before and run into it are shortened, and tuplets it touches are
+/// removed whole. Returns the ids removed.
+fn clear_range(section: &mut Section, loc: &Loc, from: Fraction, to: Fraction) -> Vec<String> {
+    let Some(content) = section.staves.get_mut(&loc.staff) else {
+        return Vec::new();
+    };
+    let Some(events) = content.voices.get(loc.voice) else {
+        return Vec::new();
+    };
+    // Tuplets that overlap the range go whole.
+    let mut doomed: Vec<String> = Vec::new();
+    for t in &content.tuplets {
+        let (Some(a), Some(b)) = (
+            events.iter().position(|e| e.id == t.from),
+            events.iter().position(|e| e.id == t.to),
+        ) else {
+            continue;
+        };
+        let start = events[a].at;
+        let end = events[b].at + events[b].dur;
+        if start < to && end > from {
+            doomed.extend(events[a..=b].iter().map(|e| e.id.clone()));
+        }
+    }
+    let events = &mut content.voices[loc.voice];
+    let mut trimmed = Vec::new();
+    for e in events.iter_mut() {
+        if doomed.contains(&e.id) {
+            continue;
+        }
+        if e.grace.is_some() {
+            if e.at >= from && e.at < to {
+                doomed.push(e.id.clone());
+            }
+            continue;
+        }
+        let end = e.at + e.dur;
+        if e.at >= from && e.at < to {
+            doomed.push(e.id.clone());
+        } else if e.at < from && end > from {
+            // Runs into the range: shorten it to end at `from`.
+            trimmed.push((e.id.clone(), e.at, from - e.at));
+        }
+    }
+    events.retain(|e| !doomed.contains(&e.id));
+    forget_events(section, &doomed);
+    // A shortened note becomes a chain of tied plain values.
+    for (id, at, len) in trimmed {
+        rewrite_as_tied(section, loc, &id, at, len);
+    }
+    doomed
+}
+
+/// Rewrites event `id` to last `len` from `at`, as plain values tied
+/// together and split at barlines.
+fn rewrite_as_tied(section: &mut Section, loc: &Loc, id: &str, at: Fraction, len: Fraction) {
+    let pieces = pieces(section, at, len);
+    let mut next = next_event_number(section);
+    let content = section.staves.get_mut(&loc.staff).expect("staff exists");
+    let voice = &mut content.voices[loc.voice];
+    let Some(i) = voice.iter().position(|e| e.id == id) else {
+        return;
+    };
+    let original = voice.remove(i);
+    let rest = original.notes.is_empty();
+    let last_tie: Vec<bool> = original.notes.iter().map(|n| n.tie).collect();
+    for (k, (p_at, p_dur)) in pieces.iter().enumerate() {
+        // Rests left over are dropped: voice 1 fills its gaps with rests.
+        if rest && k > 0 {
+            break;
+        }
+        let mut e = original.clone();
+        if k > 0 {
+            e.id = format!("e{next}");
+            next += 1;
+            e.articulations.clear();
+        }
+        e.at = *p_at;
+        e.dur = *p_dur;
+        let last = k + 1 == pieces.len();
+        for (n, note) in e.notes.iter_mut().enumerate() {
+            note.tie = if last { last_tie[n] } else { true };
+        }
+        insert_sorted(voice, e);
+    }
+}
+
+/// Splits `[at, at + len)` at barlines and into plain values.
+fn pieces(section: &Section, at: Fraction, len: Fraction) -> Vec<(Fraction, Fraction)> {
+    let end = at + len;
+    let starts = bar_starts(section, end);
+    let mut cuts: Vec<Fraction> = starts.into_iter().filter(|s| *s > at && *s < end).collect();
+    cuts.push(end);
+    let mut out = Vec::new();
+    let mut cursor = at;
+    for cut in cuts {
+        for v in plain_values(cut - cursor) {
+            out.push((cursor, v));
+            cursor = cursor + v;
+        }
+    }
+    out
+}
+
+/// Writes an event in overwrite mode. Returns its id and where it ends.
+fn place(
+    section: &mut Section,
+    loc: &Loc,
+    at: Fraction,
+    dur: Fraction,
+    pitches: Vec<Pitch>,
+) -> (String, Fraction) {
+    let end = at + dur;
+    // Writing over an event of exactly this place and length keeps its id, so
+    // lyrics, tuplets and lines stay attached (a note typed into a triplet).
+    if let Some(content) = section.staves.get_mut(&loc.staff) {
+        if let Some(voice) = content.voices.get_mut(loc.voice)
+            && let Some(e) = voice
+                .iter_mut()
+                .find(|e| e.grace.is_none() && e.at == at && e.dur == dur)
+        {
+            set_pitches(e, pitches);
+            return (e.id.clone(), end);
+        }
+        // Inside a tuplet, a note takes the place of the tuplet member that
+        // starts there.
+        let member = content.voices.get(loc.voice).and_then(|voice| {
+            voice
+                .iter()
+                .find(|e| e.grace.is_none() && e.at == at)
+                .filter(|e| tuplet_of(content, loc.voice, &e.id).is_some())
+                .map(|e| (e.id.clone(), e.dur))
+        });
+        if let Some((id, member_dur)) = member {
+            let voice = &mut content.voices[loc.voice];
+            let e = voice.iter_mut().find(|e| e.id == id).expect("found");
+            set_pitches(e, pitches);
+            return (id, at + member_dur);
+        }
+    }
+    clear_range(section, loc, at, end);
+    let pieces = pieces(section, at, dur);
+    let base = next_event_number(section);
+    let content = section.staves.entry(loc.staff.clone()).or_default();
+    ensure_voice(content, loc.voice);
+    let voice = &mut content.voices[loc.voice];
+    let mut first = None;
+    let n = pieces.len();
+    for (k, (p_at, p_dur)) in pieces.into_iter().enumerate() {
+        let id = format!("e{}", base + k as u64);
+        let mut e = rest_event(id.clone(), p_at, p_dur);
+        set_pitches(&mut e, pitches.clone());
+        if k + 1 < n {
+            for note in &mut e.notes {
+                note.tie = true;
+            }
+        }
+        if pitches.is_empty() && k > 0 {
+            // A long rest is written once; the layout fills the remainder.
+            if loc.voice == 0 {
+                break;
+            }
+        }
+        insert_sorted(voice, e);
+        first.get_or_insert(id);
+    }
+    (first.expect("at least one piece"), end)
+}
+
+fn set_pitches(e: &mut Event, mut pitches: Vec<Pitch>) {
+    pitches.sort_by_key(|p| p.midi());
+    pitches.dedup();
+    e.notes = pitches.into_iter().map(note).collect();
+    if e.notes.is_empty() {
+        e.articulations.clear();
+    }
+}
+
+/// Insert mode: moves everything at or after `at` to the right by `by`.
+fn shift_after(section: &mut Section, at: Fraction, by: Fraction) {
+    let shift = |x: &mut Fraction| {
+        if *x >= at {
+            *x = *x + by;
+        }
+    };
+    for content in section.staves.values_mut() {
+        for e in content.voices.iter_mut().flatten() {
+            shift(&mut e.at);
+        }
+        for c in &mut content.clef_changes {
+            shift(&mut c.at);
+        }
+    }
+    for c in &mut section.chord_symbols {
+        shift(&mut c.at);
+    }
+    for c in &mut section.key_changes {
+        shift(&mut c.at);
+    }
+    for c in &mut section.time_changes {
+        shift(&mut c.at);
+    }
+    for c in &mut section.tempo_changes {
+        shift(&mut c.at);
+    }
+    for c in &mut section.barlines {
+        shift(&mut c.at);
+    }
+    for c in &mut section.rehearsal_marks {
+        shift(&mut c.at);
+    }
+    for t in &mut section.texts {
+        if let Some(a) = &mut t.at {
+            shift(a);
+        }
+    }
+}
+
+fn sort_lyrics(score: &mut Score, target: &LyricTarget) {
+    let (section_id, lyrics) = match target {
+        LyricTarget::Section(id) => {
+            let s = score.sections.get_mut(id).expect("checked");
+            let lyrics = std::mem::take(&mut s.lyrics);
+            (id.clone(), lyrics)
+        }
+        LyricTarget::Entry(id) => {
+            let e = score
+                .arrangement
+                .iter_mut()
+                .find(|e| e.id == *id)
+                .expect("checked");
+            (e.section_id.clone(), e.lyrics.take().unwrap_or_default())
+        }
+    };
+    let section = &score.sections[&section_id];
+    let mut keyed: Vec<_> = lyrics
+        .into_iter()
+        .map(|l| {
+            let key = find_event(section, &l.event)
+                .map(|(staff, v, i)| {
+                    let order = section.staves.get_index_of(&staff).unwrap_or(0);
+                    (order, v, section.staves[&staff].voices[v][i].at)
+                })
+                .unwrap_or((usize::MAX, 0, Fraction::ZERO));
+            (key, l)
+        })
+        .collect();
+    keyed.sort_by_key(|a| a.0);
+    let lyrics: Vec<Lyric> = keyed.into_iter().map(|(_, l)| l).collect();
+    match target {
+        LyricTarget::Section(id) => score.sections.get_mut(id).expect("checked").lyrics = lyrics,
+        LyricTarget::Entry(id) => {
+            score
+                .arrangement
+                .iter_mut()
+                .find(|e| e.id == *id)
+                .expect("checked")
+                .lyrics = Some(lyrics);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lookups and ids
+
+fn section_mut<'a>(score: &'a mut Score, id: &str) -> Result<&'a mut Section, EditError> {
+    score
+        .sections
+        .get_mut(id)
+        .ok_or_else(|| EditError::NoSection(id.to_owned()))
+}
+
+fn view_mut<'a>(score: &'a mut Score, id: &str) -> Result<&'a mut View, EditError> {
+    score
+        .views
+        .iter_mut()
+        .find(|v| v.id == id)
+        .ok_or_else(|| EditError::NotFound(id.to_owned()))
+}
+
+fn event_mut<'a>(
+    score: &'a mut Score,
+    section: &str,
+    event: &str,
+) -> Result<&'a mut Event, EditError> {
+    let s = section_mut(score, section)?;
+    let (staff, v, i) = find_event(s, event).ok_or_else(|| EditError::NoEvent(event.into()))?;
+    Ok(&mut s.staves.get_mut(&staff).expect("found").voices[v][i])
+}
+
+fn check_staff(score: &Score, staff: &str) -> Result<(), EditError> {
+    if score
+        .instruments
+        .iter()
+        .any(|i| i.staves.iter().any(|s| s.id == staff))
+    {
+        Ok(())
+    } else {
+        Err(EditError::NoStaff(staff.to_owned()))
+    }
+}
+
+fn check_fifths(fifths: i8) -> Result<(), EditError> {
+    if (-7..=7).contains(&fifths) {
+        Ok(())
+    } else {
+        Err(EditError::Invalid("a key has at most 7 sharps or flats"))
+    }
+}
+
+fn check_time(time: TimeSignature) -> Result<(), EditError> {
+    if time.beats == 0
+        || time.beats > 32
+        || !time.beat_type.is_power_of_two()
+        || time.beat_type > 64
+    {
+        Err(EditError::Invalid("not a time signature"))
+    } else {
+        Ok(())
+    }
+}
+
+fn in_score_order(score: &Score, instruments: Vec<String>) -> Vec<String> {
+    score
+        .instruments
+        .iter()
+        .filter(|i| instruments.contains(&i.id))
+        .map(|i| i.id.clone())
+        .collect()
+}
+
+/// Lower-case letters and digits joined by hyphens.
+pub fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    let out = out.trim_end_matches('-').to_owned();
+    if out.is_empty() { "x".into() } else { out }
+}
+
+fn staff_suffix(n: usize) -> String {
+    if n == 0 {
+        String::new()
+    } else {
+        format!("-{}", n + 1)
+    }
+}
+
+/// True when an id is used in the score's shared id space (instruments,
+/// staves, views) or in `also`.
+fn id_taken(score: &Score, id: &str, also: &[String]) -> bool {
+    score
+        .instruments
+        .iter()
+        .any(|i| i.id == id || i.staves.iter().any(|s| s.id == id))
+        || score.views.iter().any(|v| v.id == id)
+        || also.iter().any(|a| a == id)
+}
+
+fn unique_id(score: &Score, base: &str, also: &[String]) -> String {
+    if !id_taken(score, base, also) {
+        return base.to_owned();
+    }
+    (2..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|id| !id_taken(score, id, also))
+        .expect("some id is free")
+}
+
+fn unique_in<'a>(
+    taken: impl Iterator<Item = &'a str> + Clone,
+    prefix: &str,
+    start: usize,
+) -> String {
+    (start..)
+        .map(|n| format!("{prefix}{n}"))
+        .find(|id| !taken.clone().any(|t| t == id))
+        .expect("some id is free")
+}
+
+fn unique_section_id(score: &Score, name: &str) -> String {
+    let base = format!("sec-{}", slug(name));
+    if !score.sections.contains_key(&base) {
+        return base;
+    }
+    (2..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|id| !score.sections.contains_key(id))
+        .expect("some id is free")
+}
+
+fn new_entry(score: &Score, section: &str) -> ArrangementEntry {
+    let id = unique_in(
+        score.arrangement.iter().map(|e| e.id.as_str()),
+        "a",
+        score.arrangement.len() + 1,
+    );
+    ArrangementEntry {
+        id,
+        section_id: section.to_owned(),
+        lyrics: None,
+        extra: Default::default(),
+    }
+}
+
+/// "Chorus" becomes "Chorus 2", "Chorus 2" becomes "Chorus 3", skipping names in use.
+fn copy_name(score: &Score, name: &str) -> String {
+    let stem = match name.rsplit_once(' ') {
+        Some((stem, n)) if n.parse::<u32>().is_ok() => stem,
+        _ => name,
+    };
+    (2..)
+        .map(|n| format!("{stem} {n}"))
+        .find(|candidate| !score.sections.values().any(|s| s.name == *candidate))
+        .expect("some name is free")
+}
+
+/// An empty section with the key, time and tempo of `template`.
+pub fn empty_section(name: &str, template: Option<&Section>) -> Section {
+    let (key, time, tempo) = match template {
+        Some(t) => {
+            // The key and time in force at the end of the template.
+            let key = t
+                .key_changes
+                .iter()
+                .max_by_key(|c| c.at)
+                .map_or(t.key.clone(), |c| c.key.clone());
+            let time = t
+                .time_changes
+                .iter()
+                .max_by_key(|c| c.at)
+                .map_or(t.time, |c| c.time);
+            (key, time, None)
+        }
+        None => (
+            Key::default(),
+            TimeSignature {
+                beats: 4,
+                beat_type: 4,
+            },
+            None,
+        ),
+    };
+    Section {
+        name: name.to_owned(),
+        pickup: None,
+        key,
+        time,
+        tempo,
+        key_changes: Vec::new(),
+        time_changes: Vec::new(),
+        tempo_changes: Vec::new(),
+        barlines: Vec::new(),
+        rehearsal_marks: Vec::new(),
+        texts: Vec::new(),
+        hidden_instruments: Vec::new(),
+        staves: Default::default(),
+        chord_symbols: Vec::new(),
+        lines: Vec::new(),
+        lyrics: Vec::new(),
+        ending_of: None,
+        ending_number: None,
+        extra: Default::default(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Chord Symbols
+
+/// Reads a Chord Symbol as typed: `C`, `Am7`, `F/A`, `Bbmaj7`, `G7(b9)`,
+/// `Dsus4`, `E°7`, `Cm7b5`. Returns `None` if the root is not a note name.
+pub fn parse_chord(text: &str) -> Option<ChordSymbol> {
+    let text = text.trim();
+    let (main, bass) = match text.split_once('/') {
+        Some((m, b)) => (m, Some(b.trim())),
+        None => (text, None),
+    };
+    let mut chars = main.char_indices().peekable();
+    let (_, letter) = chars.next()?;
+    if !('A'..='G').contains(&letter) {
+        return None;
+    }
+    let mut root_end = 1;
+    while let Some(&(i, c)) = chars.peek() {
+        if c == 'b' || c == '#' {
+            root_end = i + 1;
+            chars.next();
+        } else {
+            break;
+        }
+    }
+    let root = main[..root_end].to_owned();
+    let rest = &main[root_end..];
+    let bass = match bass {
+        Some(b) => {
+            let ok = b.chars().next().is_some_and(|c| ('A'..='G').contains(&c))
+                && b[1..].chars().all(|c| c == 'b' || c == '#');
+            if !ok {
+                return None;
+            }
+            Some(b.to_owned())
+        }
+        None => None,
+    };
+    // Qualities stored as the layout spells them (see notare-layout's smufl).
+    const QUALITIES: [(&str, &str); 14] = [
+        ("m7b5", "halfDim7"),
+        ("ø7", "halfDim7"),
+        ("ø", "halfDim7"),
+        ("°7", "dim7"),
+        ("dim7", "dim7"),
+        ("dim", "dim"),
+        ("°", "dim"),
+        ("maj7", "maj7"),
+        ("maj9", "maj9"),
+        ("m7", "min7"),
+        ("min7", "min7"),
+        ("aug", "aug"),
+        ("+", "aug"),
+        ("7", "7"),
+    ];
+    let (quality, ext) = if let Some((q, stored)) = QUALITIES
+        .iter()
+        .find(|(q, _)| rest.starts_with(q))
+        .filter(|(q, _)| !(*q == "m7" && rest.starts_with("maj")))
+    {
+        (stored.to_string(), &rest[q.len()..])
+    } else if let Some(r) = rest.strip_prefix("min") {
+        ("min".into(), r)
+    } else if rest.starts_with('m') && !rest.starts_with("maj") {
+        ("min".into(), &rest[1..])
+    } else if let Some(r) = rest.strip_prefix("maj") {
+        ("maj".into(), r)
+    } else if rest.is_empty() {
+        ("maj".into(), rest)
+    } else {
+        // `6`, `9`, `sus4`, `13`, `add9`: the number or word is the quality.
+        let end = rest.find('(').unwrap_or(rest.len());
+        (rest[..end].to_owned(), &rest[end..])
+    };
+    let extensions: Vec<String> = ext
+        .trim_matches(|c| c == '(' || c == ')')
+        .split([',', ' ', '(', ')'])
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    Some(ChordSymbol {
+        at: Fraction::ZERO,
+        root,
+        quality,
+        extensions,
+        bass,
+        offset: None,
+        extra: Default::default(),
+    })
+}
+
+/// Writes a Chord Symbol back as text for editing (`Am7/G`).
+pub fn chord_text(chord: &ChordSymbol) -> String {
+    let quality = match chord.quality.as_str() {
+        "maj" => "",
+        "min" => "m",
+        "min7" => "m7",
+        "halfDim7" => "m7b5",
+        "dim" => "dim",
+        "dim7" => "dim7",
+        other => other,
+    };
+    let mut out = format!("{}{}", chord.root, quality);
+    if !chord.extensions.is_empty() {
+        out.push('(');
+        out.push_str(&chord.extensions.join(","));
+        out.push(')');
+    }
+    if let Some(bass) = &chord.bass {
+        out.push('/');
+        out.push_str(bass);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use notare_model::Step;
+
+    fn morning_song() -> Score {
+        notare_model::load_str(include_str!("../../../fixtures/morning-song.notare.json"))
+            .unwrap()
+            .score
+    }
+
+    fn f(n: i64, d: i64) -> Fraction {
+        Fraction::new(n, d)
+    }
+
+    fn p(step: Step, octave: i8) -> Pitch {
+        Pitch {
+            step,
+            alter: 0,
+            octave,
+        }
+    }
+
+    fn voice<'a>(score: &'a Score, section: &str, staff: &str, v: usize) -> &'a [Event] {
+        &score.sections[section].staves[staff].voices[v]
+    }
+
+    fn loc(section: &str, staff: &str) -> Loc {
+        Loc {
+            section: section.into(),
+            staff: staff.into(),
+            voice: 0,
+        }
+    }
+
+    fn assert_valid(score: &Score) {
+        let issues = notare_model::validate(score);
+        assert!(issues.is_empty(), "{issues:?}");
+    }
+
+    #[test]
+    fn undo_and_redo_restore_the_score() {
+        let original = morning_song();
+        let mut doc = Document::new(original.clone());
+        doc.apply(Command::RenameSection {
+            section: "sec-verse".into(),
+            name: "Verse 1".into(),
+        })
+        .unwrap();
+        assert!(doc.is_dirty());
+        assert_eq!(doc.undo_label(), Some("Rename section"));
+        assert_eq!(doc.undo(), Some("Rename section"));
+        assert_eq!(doc.score(), &original);
+        doc.redo();
+        assert_eq!(doc.score().sections["sec-verse"].name, "Verse 1");
+        doc.mark_saved();
+        assert!(!doc.is_dirty());
+    }
+
+    #[test]
+    fn failed_commands_change_nothing() {
+        let mut doc = Document::new(morning_song());
+        let err = doc
+            .apply(Command::SetKey {
+                section: "sec-verse".into(),
+                fifths: 9,
+            })
+            .unwrap_err();
+        assert!(matches!(err, EditError::Invalid(_)));
+        assert_eq!(doc.undo_label(), None);
+        assert_eq!(doc.revision(), 0);
+    }
+
+    #[test]
+    fn overwrite_replaces_and_splits_at_barlines() {
+        let mut score = morning_song();
+        // A half note on beat 4 of the first full bar (bar 1 runs 1/4..5/4).
+        let out = apply(
+            &mut score,
+            Command::PlaceEvent {
+                loc: loc("sec-verse", "s-voice"),
+                at: f(1, 1),
+                dur: f(1, 2),
+                pitches: vec![p(Step::C, 5)],
+                mode: EntryMode::Overwrite,
+            },
+        )
+        .unwrap();
+        assert_eq!(out.next_at, Some(f(3, 2)));
+        let v = voice(&score, "sec-verse", "s-voice", 0);
+        let new: Vec<_> = v
+            .iter()
+            .filter(|e| e.at >= f(1, 1) && e.at < f(3, 2))
+            .collect();
+        assert_eq!(new.len(), 2, "{new:?}");
+        assert_eq!(new[0].dur, f(1, 4));
+        assert!(new[0].notes[0].tie);
+        assert_eq!(new[1].at, f(5, 4));
+        assert!(!new[1].notes[0].tie);
+        // The triplet at 5/4 was overwritten whole, with its slur and lyrics.
+        assert!(
+            score.sections["sec-verse"].staves["s-voice"]
+                .tuplets
+                .is_empty()
+        );
+        assert!(score.sections["sec-verse"].lines.is_empty());
+        assert!(!v.iter().any(|e| e.id == "e5"));
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn overwrite_shortens_the_note_before() {
+        let mut score = morning_song();
+        // e2 is a half note at 1/4; write a quarter at 2/4.
+        apply(
+            &mut score,
+            Command::PlaceEvent {
+                loc: loc("sec-verse", "s-voice"),
+                at: f(1, 2),
+                dur: f(1, 4),
+                pitches: vec![p(Step::D, 5)],
+                mode: EntryMode::Overwrite,
+            },
+        )
+        .unwrap();
+        let v = voice(&score, "sec-verse", "s-voice", 0);
+        let e2 = v.iter().find(|e| e.id == "e2").unwrap();
+        assert_eq!(e2.dur, f(1, 4));
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn same_place_and_length_keeps_the_id_and_lyric() {
+        let mut score = morning_song();
+        let out = apply(
+            &mut score,
+            Command::PlaceEvent {
+                loc: loc("sec-verse", "s-voice"),
+                at: f(1, 4),
+                dur: f(1, 2),
+                pitches: vec![p(Step::E, 4)],
+                mode: EntryMode::Overwrite,
+            },
+        )
+        .unwrap();
+        assert_eq!(out.event.unwrap().1, "e2");
+        assert!(
+            score.sections["sec-verse"]
+                .lyrics
+                .iter()
+                .any(|l| l.event == "e2")
+        );
+    }
+
+    #[test]
+    fn insert_pushes_later_music() {
+        let mut score = morning_song();
+        let before = voice(&score, "sec-verse", "s-voice", 0).len();
+        apply(
+            &mut score,
+            Command::PlaceEvent {
+                loc: loc("sec-verse", "s-voice"),
+                at: f(1, 4),
+                dur: f(1, 4),
+                pitches: vec![p(Step::A, 4)],
+                mode: EntryMode::Insert,
+            },
+        )
+        .unwrap();
+        let v = voice(&score, "sec-verse", "s-voice", 0);
+        assert_eq!(v.len(), before + 1);
+        assert_eq!(v.iter().find(|e| e.id == "e2").unwrap().at, f(1, 2));
+        let chords = &score.sections["sec-verse"].chord_symbols;
+        assert_eq!(chords[0].at, f(1, 2));
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn tuplets_fill_with_rests_then_take_notes() {
+        let mut score = morning_song();
+        let l = loc("sec-chorus", "s-voice");
+        apply(
+            &mut score,
+            Command::PlaceTuplet {
+                loc: l.clone(),
+                at: f(0, 1),
+                unit: f(1, 8),
+                ratio: [3, 2],
+            },
+        )
+        .unwrap();
+        let out = apply(
+            &mut score,
+            Command::PlaceEvent {
+                loc: l.clone(),
+                at: f(1, 12),
+                dur: f(1, 12),
+                pitches: vec![p(Step::G, 4)],
+                mode: EntryMode::Overwrite,
+            },
+        )
+        .unwrap();
+        assert_eq!(out.next_at, Some(f(1, 6)));
+        let content = &score.sections["sec-chorus"].staves["s-voice"];
+        assert_eq!(content.tuplets.len(), 1);
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn voices_and_grace_notes() {
+        let mut score = morning_song();
+        let out = apply(
+            &mut score,
+            Command::PlaceEvent {
+                loc: Loc {
+                    voice: 1,
+                    ..loc("sec-chorus", "s-voice")
+                },
+                at: Fraction::ZERO,
+                dur: f(1, 2),
+                pitches: vec![p(Step::C, 4)],
+                mode: EntryMode::Overwrite,
+            },
+        )
+        .unwrap();
+        let (_, id) = out.event.unwrap();
+        apply(
+            &mut score,
+            Command::AddGrace {
+                section: "sec-chorus".into(),
+                event: id.clone(),
+                pitch: p(Step::D, 4),
+                dur: f(1, 8),
+                kind: Grace::Acciaccatura,
+            },
+        )
+        .unwrap();
+        let v = voice(&score, "sec-chorus", "s-voice", 1);
+        assert_eq!(v.len(), 2);
+        assert!(v[0].grace.is_some());
+        assert_eq!(v[1].id, id);
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn delete_in_voice_one_leaves_a_gap() {
+        let mut score = morning_song();
+        apply(
+            &mut score,
+            Command::DeleteEvent {
+                section: "sec-verse".into(),
+                event: "e3".into(),
+            },
+        )
+        .unwrap();
+        let s = &score.sections["sec-verse"];
+        assert!(find_event(s, "e3").is_none());
+        assert!(!s.lyrics.iter().any(|l| l.event == "e3"));
+        // A tuplet member becomes a rest so the tuplet stays whole.
+        apply(
+            &mut score,
+            Command::DeleteEvent {
+                section: "sec-verse".into(),
+                event: "e6".into(),
+            },
+        )
+        .unwrap();
+        let s = &score.sections["sec-verse"];
+        let (staff, v, i) = find_event(s, "e6").unwrap();
+        assert!(s.staves[&staff].voices[v][i].is_rest());
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn sections_linked_repeats_and_endings() {
+        let mut score = morning_song();
+        let out = apply(
+            &mut score,
+            Command::AddSection {
+                name: "Bridge".into(),
+                after: Some(1),
+            },
+        )
+        .unwrap();
+        let id = out.section.unwrap();
+        assert_eq!(score.arrangement[2].section_id, id);
+        // The new section takes its key from the chorus before it.
+        assert_eq!(
+            score.sections[&id].key.fifths,
+            score.sections["sec-chorus"].key.fifths
+        );
+
+        apply(&mut score, Command::LinkedRepeat { index: 2 }).unwrap();
+        assert_eq!(score.arrangement[3].section_id, id);
+
+        // Typing lyrics on the repeat makes its own lyric line.
+        apply(
+            &mut score,
+            Command::PlaceEvent {
+                loc: loc(&id, "s-voice"),
+                at: Fraction::ZERO,
+                dur: f(1, 4),
+                pitches: vec![p(Step::F, 4)],
+                mode: EntryMode::Overwrite,
+            },
+        )
+        .unwrap();
+        let entry_id = score.arrangement[3].id.clone();
+        apply(
+            &mut score,
+            Command::SetLyric {
+                target: LyricTarget::Entry(entry_id),
+                event: "e1".into(),
+                text: Some("Two".into()),
+                syllabic: None,
+                extend: false,
+            },
+        )
+        .unwrap();
+        assert!(score.sections[&id].lyrics.is_empty());
+        assert_eq!(score.arrangement[3].lyrics.as_ref().unwrap()[0].text, "Two");
+
+        apply(&mut score, Command::MakeIndependent { index: 3 }).unwrap();
+        let independent = &score.arrangement[3];
+        assert_ne!(independent.section_id, id);
+        assert!(independent.lyrics.is_none());
+        assert_eq!(score.sections[&independent.section_id].name, "Bridge 2");
+        assert_eq!(
+            score.sections[&independent.section_id].lyrics[0].text,
+            "Two"
+        );
+
+        // Endings: Verse, Ending 1, Verse (linked), Ending 2.
+        let mut score = morning_song();
+        score.arrangement.truncate(2);
+        apply(
+            &mut score,
+            Command::AddAlternateEnding {
+                section: "sec-verse".into(),
+            },
+        )
+        .unwrap();
+        apply(
+            &mut score,
+            Command::AddAlternateEnding {
+                section: "sec-verse".into(),
+            },
+        )
+        .unwrap();
+        let ids: Vec<_> = score
+            .arrangement
+            .iter()
+            .map(|e| e.section_id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "sec-verse",
+                "sec-verse-end1",
+                "sec-verse",
+                "sec-verse-end2",
+                "sec-chorus"
+            ]
+        );
+        assert_eq!(score.sections["sec-verse-end2"].ending_number, Some(2));
+        assert_valid(&score);
+
+        // Deleting the last entry of a section deletes the section.
+        let n = score.arrangement.len();
+        apply(&mut score, Command::RemoveEntry { index: n - 1 }).unwrap();
+        assert!(!score.sections.contains_key("sec-chorus"));
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn duplicate_and_transpose() {
+        let mut score = morning_song();
+        let out = apply(&mut score, Command::Duplicate { index: 1 }).unwrap();
+        let id = out.section.unwrap();
+        assert_eq!(score.sections[&id].name, "Chorus 2");
+        apply(
+            &mut score,
+            Command::TransposeSection {
+                section: id.clone(),
+                semitones: 1,
+                flip: false,
+            },
+        )
+        .unwrap();
+        assert_ne!(
+            score.sections[&id].key.fifths,
+            score.sections["sec-chorus"].key.fifths
+        );
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn views_and_instruments() {
+        let mut score = morning_song();
+        let trumpet = score.instruments[1].id.clone();
+        let out = apply(
+            &mut score,
+            Command::AddView {
+                name: "Horns".into(),
+                instruments: vec![trumpet],
+            },
+        )
+        .unwrap();
+        let view = out.id.unwrap();
+        assert!(score.views.iter().any(|v| v.id == view));
+        let inst = crate::templates::instrument("Alto").unwrap();
+        let out = apply(&mut score, Command::AddInstrument { instrument: inst }).unwrap();
+        let alto = out.id.unwrap();
+        assert_eq!(score.instruments.last().unwrap().id, alto);
+        apply(&mut score, Command::RemoveInstrument { id: alto }).unwrap();
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn chord_symbols_round_trip() {
+        for text in [
+            "C", "Am7", "F/A", "Bbmaj7", "G7(b9)", "Dsus4", "Cm7b5", "Ebdim7", "A6",
+        ] {
+            let chord = parse_chord(text).unwrap_or_else(|| panic!("{text}"));
+            assert_eq!(chord_text(&chord), text);
+        }
+        assert_eq!(parse_chord("Am7").unwrap().quality, "min7");
+        assert_eq!(parse_chord("F/A").unwrap().bass.as_deref(), Some("A"));
+        assert!(parse_chord("H7").is_none());
+    }
+
+    #[test]
+    fn plain_values_split() {
+        assert_eq!(plain_values(f(5, 8)), vec![f(1, 2), f(1, 8)]);
+        assert_eq!(plain_values(f(3, 4)), vec![f(3, 4)]);
+        assert!(is_plain(f(3, 8)));
+        assert!(!is_plain(f(5, 8)));
+    }
+}

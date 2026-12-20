@@ -203,6 +203,89 @@ pub struct RehearsalMarkPoint {
     pub ms: f64,
 }
 
+/// Where things are in a layout, for the editor's hit testing: staves, bars
+/// and events, in staff spaces like the display list.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct EditorMap {
+    /// Every staff on every line.
+    pub staves: Vec<StaffBox>,
+    /// Every bar on every line.
+    pub bars: Vec<BarBox>,
+    /// Every event drawn (not grace notes or filler rests).
+    pub events: Vec<EventBox>,
+}
+
+/// One staff on one line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StaffBox {
+    /// Line index.
+    pub line: usize,
+    /// Instrument id.
+    pub instrument: String,
+    /// Staff id.
+    pub staff: String,
+    /// y of the top staff line.
+    pub top: f32,
+    /// The clef at the start of the line.
+    pub clef: notare_model::Clef,
+}
+
+/// One bar on one line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BarBox {
+    /// Line index.
+    pub line: usize,
+    /// Arrangement entry index (in performance order).
+    pub entry: usize,
+    /// Section time of the bar's start.
+    pub start: Fraction,
+    /// Section time of the bar's end.
+    pub end: Fraction,
+    /// x of the barline before it.
+    pub left: f32,
+    /// x of the barline after it.
+    pub right: f32,
+    /// Section time to x for each rhythmic column, ending with the bar end.
+    pub columns: Vec<(Fraction, f32)>,
+}
+
+impl BarBox {
+    /// x of a section-time position in the bar.
+    pub fn x(&self, at: Fraction) -> f32 {
+        let cols = &self.columns;
+        match cols.iter().position(|c| c.0 >= at) {
+            None => self.right,
+            Some(0) => cols[0].1,
+            Some(i) if cols[i].0 == at => cols[i].1,
+            Some(i) => {
+                let (a0, x0) = cols[i - 1];
+                let (a1, x1) = cols[i];
+                let t = ((at - a0).to_f64() / (a1 - a0).to_f64()) as f32;
+                x0 + (x1 - x0) * t
+            }
+        }
+    }
+}
+
+/// One drawn event.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EventBox {
+    /// Arrangement entry index (in performance order).
+    pub entry: usize,
+    /// Staff id.
+    pub staff: String,
+    /// Event id.
+    pub id: String,
+    /// Left edge of the notehead or rest.
+    pub x: f32,
+    /// Width of the notehead or rest.
+    pub width: f32,
+    /// Top of the highest notehead.
+    pub top: f32,
+    /// Bottom of the lowest notehead.
+    pub bottom: f32,
+}
+
 /// Starting staff size in pixels for a device class.
 fn base_staff_space(device: DeviceClass) -> f32 {
     match device {
@@ -231,6 +314,12 @@ const MIN_STAFF_DISTANCE: f32 = 8.0;
 
 /// Lays a score out for the given options.
 pub fn layout(score: &Score, options: &Options) -> Layout {
+    layout_with(score, options, None).0
+}
+
+/// [`layout`], also returning where every staff, bar and event is, for the
+/// editor.
+pub fn layout_for_editor(score: &Score, options: &Options) -> (Layout, EditorMap) {
     layout_with(score, options, None)
 }
 
@@ -240,7 +329,7 @@ fn layout_with(
     score: &Score,
     options: &Options,
     checks: Option<&mut Vec<check::StaffCheck>>,
-) -> Layout {
+) -> (Layout, EditorMap) {
     let staves = prepare::target_staves(score, options);
     let device = options
         .device
@@ -278,13 +367,16 @@ fn layout_with(
     };
     let width = options.viewport.map_or(110.0, |v| v.width / staff_space);
     let lines = engraver.break_lines(width);
-    let (display_list, timeline) = engraver.draw(&lines, checks);
-    Layout {
-        staff_space,
-        mode,
-        display_list,
-        timeline,
-    }
+    let (display_list, timeline, map) = engraver.draw(&lines, checks);
+    (
+        Layout {
+            staff_space,
+            mode,
+            display_list,
+            timeline,
+        },
+        map,
+    )
 }
 
 /// Lays the whole arrangement out as one Panorama line.
@@ -577,7 +669,7 @@ impl Engraver<'_, '_> {
         &mut self,
         lines: &[LinePlan],
         mut checks: Option<&mut Vec<check::StaffCheck>>,
-    ) -> (DisplayList, Timeline) {
+    ) -> (DisplayList, Timeline, EditorMap) {
         let ns = self.staves.len();
         // Pass 1: the music of every staff on every line.
         let mut outs: Vec<Vec<Out>> = Vec::with_capacity(lines.len());
@@ -690,6 +782,7 @@ impl Engraver<'_, '_> {
         let width = lines.iter().map(|l| l.right).fold(0.0, f32::max) + 0.5;
         let height = y - LINE_GAP + TOP_MARGIN;
         let timeline = self.timeline(lines, boxes);
+        let map = self.editor_map(lines, &staff_tops, &geoms);
         (
             DisplayList {
                 version: DISPLAY_LIST_VERSION,
@@ -698,7 +791,77 @@ impl Engraver<'_, '_> {
                 items,
             },
             timeline,
+            map,
         )
+    }
+
+    /// Staves, bars and events for the editor's hit testing.
+    fn editor_map(
+        &self,
+        lines: &[LinePlan],
+        staff_tops: &[Vec<(usize, f32)>],
+        geoms: &[GeomMap],
+    ) -> EditorMap {
+        let mut map = EditorMap::default();
+        for (li, line) in lines.iter().enumerate() {
+            for &(s, top) in &staff_tops[li] {
+                let st = &self.staves[s];
+                let first = &self.bars[line.from];
+                map.staves.push(StaffBox {
+                    line: li,
+                    instrument: st.inst.id.clone(),
+                    staff: st.staff.id.clone(),
+                    top,
+                    clef: prepare::clef_at(first.section, st.staff, first.start()),
+                });
+                for ((entry, id), g) in &geoms[s] {
+                    if g.line != li {
+                        continue;
+                    }
+                    map.events.push(EventBox {
+                        entry: *entry,
+                        staff: st.staff.id.clone(),
+                        id: id.clone(),
+                        x: g.x,
+                        width: g.head_w,
+                        top: top + g.top,
+                        bottom: top + g.bottom,
+                    });
+                }
+            }
+            for b in line.from..line.to {
+                let bar = &self.bars[b];
+                let n = bar.cols.len();
+                let columns = bar
+                    .cols
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &(at, _))| {
+                        let x = if i + 1 == n {
+                            line.end_x(self.bars, b)
+                        } else {
+                            line.x(self.bars, b, at)
+                        };
+                        (at, x)
+                    })
+                    .collect();
+                map.bars.push(BarBox {
+                    line: li,
+                    entry: bar.entry_index,
+                    start: bar.start(),
+                    end: bar.end(),
+                    left: line.bar_x[b - line.from],
+                    right: line.end_x(self.bars, b),
+                    columns,
+                });
+            }
+        }
+        map.events.sort_by(|a, b| {
+            (a.entry, &a.staff, a.x)
+                .partial_cmp(&(b.entry, &b.staff, b.x))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        map
     }
 
     /// Brackets, braces, names, the opening line and barlines joined across grouped staves.
@@ -1990,6 +2153,40 @@ mod tests {
         // The intro's short bar and the verse pick-up are one bar.
         assert_eq!(tl.entries[1].bar, 2);
         assert!(tl.bars.windows(2).all(|w| w[1].number == w[0].number + 1));
+    }
+
+    #[test]
+    fn editor_map_finds_staves_bars_and_events() {
+        let score = harbor_lights();
+        let (l, map) = layout_for_editor(&score, &Options::default());
+        assert_eq!(l.mode, LayoutMode::Panorama);
+        let staff_count: usize = score.instruments.iter().map(|i| i.staves.len()).sum();
+        assert_eq!(map.staves.len(), staff_count);
+        assert!(map.staves.windows(2).all(|w| w[0].top < w[1].top));
+        assert!(map.bars.windows(2).all(|w| w[0].right <= w[1].left + 0.01));
+        // Every event box sits on a bar of its entry, at that bar's x for its time.
+        let sec = &score.sections[&score.arrangement[0].section_id];
+        let (staff, ev) = sec
+            .staves
+            .iter()
+            .find_map(|(staff, c)| Some((staff, c.voices[0].iter().find(|e| !e.is_rest())?)))
+            .unwrap();
+        let b = map
+            .events
+            .iter()
+            .find(|b| b.entry == 0 && b.id == ev.id && &b.staff == staff)
+            .unwrap();
+        let bar = map
+            .bars
+            .iter()
+            .find(|bar| bar.entry == 0 && bar.start <= ev.at && ev.at < bar.end)
+            .unwrap();
+        assert!(
+            (bar.x(ev.at) - b.x).abs() < 1.0,
+            "{} vs {}",
+            bar.x(ev.at),
+            b.x
+        );
     }
 
     #[test]
