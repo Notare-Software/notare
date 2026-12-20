@@ -12,5 +12,7 @@
 - [Phase 1](phase-1.md): what Phase 1 delivered and how its gate was met.
 - [Phase 2](phase-2.md): what Phase 2 (the editor MVP) delivered and how its
   gate was met.
+- [Design system](design.md): the logo, brand colors, app icons, and how the
+  editor, viewers and website look.
 - [Development](development.md): building, testing, golden images, the CI
   layout, rendering backends and the editor's keys.

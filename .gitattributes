@@ -8,3 +8,6 @@ crates/notare-ffi/src/frb_generated.rs linguist-generated=true
 packages/viewer-flutter/lib/src/rust/** linguist-generated=true
 packages/viewer-flutter/rust_builder/cargokit/** linguist-vendored=true
 *.ttf binary
+*.ico binary
+*.icns binary
+*.jpg binary
