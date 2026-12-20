@@ -745,59 +745,159 @@ fn space_bar(
         cols.push((at, x));
     }
 
-    // Room for lyrics and Chord Symbols.
-    let mut needs: Vec<(Fraction, Fraction, f32)> = Vec::new();
-    let mut tail = 0.0f32;
+    // Room for lyrics, dynamics and Chord Symbols (rules H3 to H6). Each
+    // mark is an extent around its column: (time, left, right), measured
+    // from the column's x.
+    struct Extent {
+        at: Fraction,
+        left: f32,
+        right: f32,
+        /// Space after it to the next one in its row.
+        gap: f32,
+    }
     let lyrics = performed.entry.lyrics.as_ref().unwrap_or(&section.lyrics);
+    let mut rows: Vec<Vec<Extent>> = Vec::new();
+    // Hairpins inside the bar: (from, to, minimum distance between them).
+    let mut pins: Vec<(Fraction, Fraction, f32)> = Vec::new();
     for (s, staff) in staves.iter().enumerate() {
-        let mut items: Vec<(Fraction, f32, bool)> = lyrics
+        let find = |id: &str| {
+            bar.cells[s]
+                .iter()
+                .find(|e| e.src.is_some_and(|src| src.id == id))
+        };
+        // H3: lyrics, centered on the notehead.
+        let mut row: Vec<Extent> = lyrics
             .iter()
             .filter_map(|l| {
-                bar.cells[s]
-                    .iter()
-                    .find(|e| e.src.is_some_and(|src| src.id == l.event))
-                    .map(|e| {
-                        let hyphen = matches!(
-                            l.syllabic,
-                            Some(notare_model::Syllabic::Begin | notare_model::Syllabic::Middle)
-                        );
-                        (e.at, text_width(&l.text, LYRIC_SIZE, false), hyphen)
-                    })
+                let e = find(&l.event)?;
+                let hyphen = matches!(
+                    l.syllabic,
+                    Some(notare_model::Syllabic::Begin | notare_model::Syllabic::Middle)
+                );
+                let w = text_width(&l.text, LYRIC_SIZE, false);
+                let c = head_width(e) / 2.0;
+                Some(Extent {
+                    at: e.at,
+                    left: c - w / 2.0,
+                    right: c + w / 2.0,
+                    gap: if hyphen { 1.6 } else { 0.8 },
+                })
             })
             .collect();
-        items.sort_by_key(|i| i.0);
-        for w in items.windows(2) {
-            let gap = if w[0].2 { 1.6 } else { 0.8 };
-            needs.push((w[0].0, w[1].0, (w[0].1 + w[1].1) / 2.0 + gap));
+        row.sort_by_key(|x| x.at);
+        rows.push(row);
+
+        // H5: dynamics centered on the notehead, other expression text
+        // starting at the note.
+        let mut row: Vec<Extent> = Vec::new();
+        for t in &section.texts {
+            if t.system || t.text_type != notare_model::TextType::Expression {
+                continue;
+            }
+            let (at, head) = if let Some(ev) = &t.event {
+                match find(ev) {
+                    Some(e) => (e.at, head_width(e)),
+                    None => continue,
+                }
+            } else if t.staff.as_deref() == Some(staff.staff.id.as_str()) {
+                match t.at {
+                    Some(at) if at >= start && at < end => (at, NOTEHEAD),
+                    _ => continue,
+                }
+            } else {
+                continue;
+            };
+            let w = crate::expression_width(&t.text);
+            let dx = t.offset.map_or(0.0, |o| o.x as f32);
+            let left = if crate::is_dynamic(&t.text) {
+                head / 2.0 - w / 2.0
+            } else {
+                0.0
+            } + dx;
+            row.push(Extent {
+                at,
+                left,
+                right: left + w,
+                gap: 0.8,
+            });
         }
-        if let Some(last) = items.last() {
-            needs.push((last.0, end, last.1 / 2.0 + if last.2 { 1.2 } else { 0.6 }));
+        row.sort_by(|a, b| a.at.cmp(&b.at).then(a.left.total_cmp(&b.left)));
+        for l in &section.lines {
+            if !l.line_type.starts_with("hairpin") {
+                continue;
+            }
+            let (Some(a), Some(b)) = (find(&l.from), find(&l.to)) else {
+                continue;
+            };
+            let dyn_at = |at: Fraction| row.iter().find(|x| x.at == at);
+            let from = dyn_at(a.at).map_or(0.0, |d| d.right + 0.4);
+            let to = dyn_at(b.at).map_or(head_width(b), |d| d.left - 0.4);
+            pins.push((a.at, b.at, from - to + 2.0));
         }
+        rows.push(row);
+
+        // H6: Chord Symbols, starting at their position.
         if staff.inst.show_chord_symbols {
-            let mut chords: Vec<(Fraction, f32)> = section
+            let mut row: Vec<Extent> = section
                 .chord_symbols
                 .iter()
                 .filter(|c| c.at >= start && c.at < end)
-                .map(|c| (c.at, chord_width(c, options, section, staff.inst)))
+                .map(|c| {
+                    let dx = c.offset.map_or(0.0, |o| o.x as f32);
+                    Extent {
+                        at: c.at,
+                        left: dx,
+                        right: dx + chord_width(c, options, section, staff.inst),
+                        gap: 1.0,
+                    }
+                })
                 .collect();
-            chords.sort_by_key(|c| c.0);
-            for w in chords.windows(2) {
-                needs.push((w[0].0, w[1].0, w[0].1 + 1.0));
-            }
-            if let Some(last) = chords.last() {
-                tail = tail.max(last.1 - (cols.last().unwrap().1 - bar_x(&cols, last.0)) + 0.5);
-            }
+            row.sort_by_key(|x| x.at);
+            rows.push(row);
         }
     }
+
+    // H4: clear of the opening bar line, by moving every column right.
+    let shift = rows
+        .iter()
+        .flatten()
+        .map(|x| BARLINE_CLEARANCE + crate::engrave::THIN / 2.0 - (bar_x(&cols, x.at) + x.left))
+        .fold(0.0f32, f32::max);
+    if shift > 0.0 {
+        for col in cols.iter_mut() {
+            col.1 += shift;
+        }
+    }
+    // H3, H5, H6: neighbours in a row, and hairpins long enough.
+    let mut needs: Vec<(Fraction, Fraction, f32)> = pins;
+    for row in &rows {
+        for w in row.windows(2) {
+            needs.push((w[0].at, w[1].at, w[0].right + w[0].gap - w[1].left));
+        }
+    }
+    needs.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
     for (a, b, min) in needs {
         let (xa, xb) = (bar_x(&cols, a), bar_x(&cols, b));
-        if xb - xa < min {
+        if b > a && xb - xa < min {
             let add = min - (xb - xa);
             for col in cols.iter_mut().filter(|c| c.0 >= b) {
                 col.1 += add;
             }
         }
     }
+    // H4: clear of the closing bar line, by widening the bar's end.
+    // A double or final bar line is drawn left of the bar's end.
+    let barline_w = match bar.end_barline {
+        BarlineType::Double => 0.55,
+        BarlineType::Final => 0.95,
+        _ => 0.0,
+    } + crate::engrave::THIN / 2.0;
+    let end_x = cols.last().map_or(0.0, |c| c.1) - barline_w;
+    let tail = rows
+        .iter()
+        .flatten()
+        .map(|x| bar_x(&cols, x.at) + x.right + BARLINE_CLEARANCE - end_x)
+        .fold(0.0f32, f32::max);
     if tail > 0.0
         && let Some(last) = cols.last_mut()
     {
@@ -816,6 +916,22 @@ fn bar_x(cols: &[(Fraction, f32)], at: Fraction) -> f32 {
         .find(|c| c.0 >= at)
         .or(cols.last())
         .map_or(0.0, |c| c.1)
+}
+
+/// Room kept between bar lines and lyrics, dynamics, expression text and
+/// Chord Symbols, in staff spaces (rule H4).
+pub(crate) const BARLINE_CLEARANCE: f32 = 0.5;
+
+/// Width of a black notehead.
+const NOTEHEAD: f32 = crate::metrics::NOTEHEAD_BLACK.advance;
+
+/// Width of an event's notehead, as engraving draws it.
+fn head_width(ev: &Ev<'_>) -> f32 {
+    if ev.written >= Fraction::new(1, 1) {
+        crate::metrics::NOTEHEAD_WHOLE.advance
+    } else {
+        NOTEHEAD
+    }
 }
 
 /// Lyric font size in staff spaces.

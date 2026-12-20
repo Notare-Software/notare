@@ -1425,9 +1425,9 @@ impl Engraver<'_, '_> {
                 cursor = rect.x1;
             }
         }
-        row.above(out, pad::SYSTEM);
+        let system_top = row.above(out, pad::SYSTEM);
 
-        // 8. Section names.
+        // 8. Section names, outside the whole row above.
         let mut names = Row::default();
         for b in line.from..line.to {
             let bar = &self.bars[b];
@@ -1449,7 +1449,7 @@ impl Engraver<'_, '_> {
                 });
             }
         }
-        names.above(out, pad::SECTION);
+        names.above_limit(out, pad::SECTION, system_top);
     }
 
     fn timeline(&self, lines: &[LinePlan], boxes: Vec<LineBox>) -> Timeline {
@@ -1575,7 +1575,7 @@ fn draw_tempo(out: &mut Out, tempo: &notare_model::Tempo, x: f32, y: f32) -> f32
 }
 
 /// Whether every word of an expression is dynamic letters (`mf`, `sfz`).
-fn is_dynamic(text: &str) -> bool {
+pub(crate) fn is_dynamic(text: &str) -> bool {
     let mut words = text.split_whitespace().peekable();
     words.peek().is_some() && words.all(|w| smufl::dynamic_glyphs(w).is_some())
 }

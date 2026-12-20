@@ -15,7 +15,7 @@ use crate::prepare::{BarPlan, Ev, StaffRef, key_width, note_value, time_width};
 pub(crate) const STAFF_LINE: f32 = 0.13;
 const STEM: f32 = 0.12;
 const LEDGER: f32 = 0.16;
-const THIN: f32 = 0.16;
+pub(crate) const THIN: f32 = 0.16;
 const THICK: f32 = 0.5;
 const BEAM: f32 = 0.5;
 const BEAM_GAP: f32 = 0.75;
