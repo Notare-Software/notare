@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 pub use display::{Align, DISPLAY_LIST_VERSION, DisplayList, Item, PathOp, TextStyle};
 
-use engrave::{EvGeom, GeomMap, LinePlan, Seq};
+use engrave::{EvGeom, GeomMap, LinePlan, Seq, TupletMark};
 use out::{MarkKind, Out, Rect};
 use placement::{Row, pad};
 use prepare::{BarPlan, CHORD_SIZE, LYRIC_SIZE, StaffRef};
@@ -583,6 +583,7 @@ impl Engraver<'_, '_> {
         let mut outs: Vec<Vec<Out>> = Vec::with_capacity(lines.len());
         let mut geoms: Vec<GeomMap> = vec![GeomMap::new(); ns];
         let mut seqs: Vec<[Vec<Seq>; 4]> = (0..ns).map(|_| Default::default()).collect();
+        let mut tuplets: Vec<Vec<TupletMark>> = vec![Vec::new(); ns];
         for (li, line) in lines.iter().enumerate() {
             let mut row = Vec::new();
             for s in 0..ns {
@@ -596,16 +597,37 @@ impl Engraver<'_, '_> {
                     &self.staves[s],
                     &mut geoms[s],
                     &mut seqs[s],
+                    &mut tuplets[s],
                     self.options,
                 );
                 row.push(out);
             }
             outs.push(row);
         }
-        // Pass 2: ties, slurs, and everything above and below the staves.
+        // Pass 2: ties, slurs, tuplets outside the slurs, and everything
+        // above and below the staves.
         for s in 0..ns {
             self.ties(&mut outs, lines, s, &seqs[s]);
-            self.slurs(&mut outs, lines, s, &geoms[s]);
+            let slurs = self.slurs(&mut outs, lines, s, &geoms[s]);
+            for mark in &mut tuplets[s] {
+                // Move the bracket out past any slur on its side beneath it.
+                for slur in slurs
+                    .iter()
+                    .filter(|c| c.line == mark.line && c.above == mark.up)
+                {
+                    for &(x, y) in &slur.points {
+                        if x < mark.x0 - 0.3 || x > mark.x1 + 0.3 {
+                            continue;
+                        }
+                        mark.y = if mark.up {
+                            mark.y.min(y - 1.0)
+                        } else {
+                            mark.y.max(y + 1.6)
+                        };
+                    }
+                }
+                mark.draw(&mut outs[mark.line][s]);
+            }
         }
         let mut music: Vec<Vec<usize>> = vec![vec![0; ns]; lines.len()];
         for (li, line) in lines.iter().enumerate() {
@@ -853,7 +875,25 @@ impl Engraver<'_, '_> {
         }
     }
 
-    fn slurs(&self, outs: &mut [Vec<Out>], lines: &[LinePlan], s: usize, geoms: &GeomMap) {
+    fn slurs(
+        &self,
+        outs: &mut [Vec<Out>],
+        lines: &[LinePlan],
+        s: usize,
+        geoms: &GeomMap,
+    ) -> Vec<SlurCurve> {
+        let mut curves = Vec::new();
+        // The highest and lowest ink over each notehead, staff lines aside.
+        let extents: HashMap<(usize, u32), (f32, f32)> = geoms
+            .values()
+            .map(|g| {
+                let ink = &outs[g.line][s];
+                let (x0, x1) = (g.x + 0.05, g.x + g.head_w - 0.05);
+                let top = notes_top(ink, x0, x1).unwrap_or(g.top).min(g.top);
+                let bottom = notes_bottom(ink, x0, x1).unwrap_or(g.bottom).max(g.bottom);
+                ((g.line, g.x.to_bits()), (top, bottom))
+            })
+            .collect();
         for (entry, performed) in self.order.iter().enumerate() {
             for line in &performed.section.lines {
                 if line.line_type != "slur" {
@@ -865,67 +905,122 @@ impl Engraver<'_, '_> {
                 ) else {
                     continue;
                 };
+                // Below when every stemmed note at the ends has its stem up,
+                // otherwise above: mixed stems take the slur above.
+                let stemmed: Vec<&EvGeom> = [a, b]
+                    .into_iter()
+                    .filter(|g| g.stem_end.is_some())
+                    .collect();
                 let above = match line.placement {
                     Some(notare_model::Placement::Above) => true,
                     Some(notare_model::Placement::Below) => false,
-                    None => !(a.stem_up && a.stem_end.is_some()),
+                    None => stemmed.is_empty() || !stemmed.iter().all(|g| g.stem_up),
                 };
-                let end_y = |g: &EvGeom| {
-                    if above {
-                        if !g.stem_up {
-                            g.stem_end.unwrap_or(g.top).min(g.top) - 0.6
-                        } else {
-                            g.top - 0.9
-                        }
-                    } else if g.stem_up {
-                        g.bottom + 0.9
-                    } else {
-                        g.stem_end.unwrap_or(g.bottom).max(g.bottom) + 0.6
+                // Where the slur may come closest to a note: past the
+                // notehead, or past the stem tip on the stem side.
+                let clear_y = |g: &EvGeom| {
+                    // Articulations, dots and ledger lines on the notehead side.
+                    let (top, bottom) = extents
+                        .get(&(g.line, g.x.to_bits()))
+                        .copied()
+                        .unwrap_or((g.top, g.bottom));
+                    match (above, g.stem_up, g.stem_end) {
+                        (true, true, Some(end)) => end.min(g.top - 0.8) - 0.5,
+                        (true, _, _) => (g.top - 0.8).min(top - 0.4),
+                        (false, false, Some(end)) => end.max(g.bottom + 0.8) + 0.5,
+                        (false, _, _) => (g.bottom + 0.8).max(bottom + 0.4),
                     }
                 };
+                // Ends at the stem tip on the stem side (by the stem), else
+                // over the middle of the notehead.
+                let end_x = |g: &EvGeom| match (above, g.stem_up, g.stem_end.is_some()) {
+                    (true, true, true) => g.x + g.head_w - 0.1,
+                    (false, false, true) => g.x + 0.1,
+                    _ => g.x + g.head_w / 2.0,
+                };
+                let sign = if above { -1.0 } else { 1.0 };
+                // How far `y` is outside (+) or inside (-) of `limit`.
+                let outside = |y: f32, limit: f32| (y - limit) * sign;
                 let segment =
-                    |out: &mut Out, x1: f32, y1: f32, x2: f32, y2: f32, inner: (f32, f32)| {
+                    |out: &mut Out, x1: f32, y1: f32, x2: f32, y2: f32, inner: &[EvGeom]| {
                         let w = (x2 - x1).max(1.0);
-                        let h = (0.6 + w * 0.08).min(3.0);
-                        let h = slur_height(out, x1, y1, x2, y2, if above { -h } else { h }, inner);
-                        out.slur(x1, y1, x2, y2, h, 0.2);
+                        let (mut y1, mut y2) = (y1, y2);
+                        // Keep the slope gentle: move the end nearer the staff out.
+                        let max_rise = (w * 0.12).clamp(0.5, 1.5);
+                        if outside(y2, y1) > max_rise {
+                            y1 = y2 - sign * max_rise;
+                        } else if outside(y1, y2) > max_rise {
+                            y2 = y1 - sign * max_rise;
+                        }
+                        let max_h = (0.6 + w * 0.12).min(2.5);
+                        let mut h = (0.5 + w * 0.06).min(2.0);
+                        // Raise the curve, then the ends, to clear the notes in between.
+                        let need = |h: f32| {
+                            inner
+                                .iter()
+                                .map(|g| {
+                                    let t = ((g.x + g.head_w / 2.0 - x1) / w).clamp(0.05, 0.95);
+                                    let chord = y1 + (y2 - y1) * t;
+                                    // The curve's offset from the chord at t,
+                                    // close enough for gentle slopes.
+                                    let bulge = h / 0.75 * 3.0 * t * (1.0 - t);
+                                    outside(clear_y(g), chord) - bulge
+                                })
+                                .fold(0.0_f32, f32::max)
+                        };
+                        let deficit = need(h);
+                        if deficit > 0.0 {
+                            h = (h + deficit * 1.5).min(max_h);
+                        }
+                        let shift = need(h);
+                        y1 += sign * shift;
+                        y2 += sign * shift;
+                        out.arc(x1, y1, x2, y2, sign * h, 0.2)
                     };
-                // Clear of articulations on the end notes, on the notehead side.
-                let end = |g: &EvGeom| {
-                    let ink = &outs[g.line][s];
-                    let y = end_y(g);
-                    let (x0, x1) = (g.x, g.x + g.head_w);
-                    if above && !g.stem_up {
-                        notes_top(ink, x0, x1).map_or(y, |t| y.min(t - 0.3))
-                    } else if !above && g.stem_up {
-                        notes_bottom(ink, x0, x1).map_or(y, |b| y.max(b + 0.3))
-                    } else {
-                        y
-                    }
+                let inner_notes = |line: usize, x1: f32, x2: f32| -> Vec<EvGeom> {
+                    geoms
+                        .values()
+                        .filter(|g| {
+                            g.line == line
+                                && !g.is_rest
+                                && g.x > x1 + 0.2
+                                && g.x + g.head_w < x2 - 0.2
+                        })
+                        .copied()
+                        .collect()
                 };
-                let (xa, ya) = (a.x + a.head_w / 2.0, end(a));
-                let (xb, yb) = (b.x + b.head_w / 2.0, end(b));
+                let (xa, ya) = (end_x(a), clear_y(a));
+                let (xb, yb) = (end_x(b), clear_y(b));
                 if a.line == b.line {
-                    // Clear notes in between.
-                    let inner = (a.x + a.head_w, b.x);
-                    segment(&mut outs[a.line][s], xa, ya, xb, yb, inner);
+                    let inner = inner_notes(a.line, xa, xb);
+                    let points = segment(&mut outs[a.line][s], xa, ya, xb, yb, &inner);
+                    curves.push(SlurCurve {
+                        line: a.line,
+                        above,
+                        points,
+                    });
                 } else {
                     let la = &lines[a.line];
-                    let inner = (a.x + a.head_w, la.right - 0.5);
-                    segment(&mut outs[a.line][s], xa, ya, la.right - 0.5, ya, inner);
+                    let inner = inner_notes(a.line, xa, la.right);
+                    let points = segment(&mut outs[a.line][s], xa, ya, la.right - 0.5, ya, &inner);
+                    curves.push(SlurCurve {
+                        line: a.line,
+                        above,
+                        points,
+                    });
                     let lb = &lines[b.line];
-                    let inner = (lb.left + lb.header, b.x);
-                    segment(
-                        &mut outs[b.line][s],
-                        lb.left + lb.header - 0.5,
-                        yb,
-                        xb,
-                        yb,
-                        inner,
-                    );
+                    let x1 = lb.left + lb.header - 0.5;
+                    let inner = inner_notes(b.line, x1, xb);
+                    let points = segment(&mut outs[b.line][s], x1, yb, xb, yb, &inner);
+                    curves.push(SlurCurve {
+                        line: b.line,
+                        above,
+                        points,
+                    });
                 }
             }
         }
+        curves
     }
 
     /// Ottavas, Technique and plain text and Chord Symbols above the staff;
@@ -1409,7 +1504,7 @@ impl Engraver<'_, '_> {
                         &bar.section.name,
                         x,
                         0.0,
-                        1.6,
+                        SECTION_NAME_SIZE,
                         Align::Start,
                         TextStyle::SectionName,
                     )
@@ -1564,6 +1659,15 @@ impl Engraver<'_, '_> {
 
 const NAME_SIZE: f32 = 1.5;
 
+/// A drawn slur segment: points along its outer edge, for placing tuplets.
+struct SlurCurve {
+    line: usize,
+    above: bool,
+    points: Vec<(f32, f32)>,
+}
+/// Section names: larger than the other text above the staff, so they read as headings.
+const SECTION_NAME_SIZE: f32 = 2.0;
+
 enum SystemItem<'a> {
     Tempo(&'a notare_model::Tempo),
     Mark(&'a str),
@@ -1626,45 +1730,6 @@ fn notes_top(out: &Out, x0: f32, x1: f32) -> Option<f32> {
 /// Lowest note ink over `x0..x1`.
 fn notes_bottom(out: &Out, x0: f32, x1: f32) -> Option<f32> {
     notes_ink(out, x0, x1).map(|r| r.y1).reduce(f32::max)
-}
-
-/// The bulge of a slur from `(x1, y1)` to `(x2, y2)`: at least `h`
-/// (negative is up), more if needed so the curve clears every note, stem
-/// and beam drawn between `inner.0` and `inner.1` by 0.75 sp. Staff lines and
-/// bar lines are not in the way.
-fn slur_height(out: &Out, x1: f32, y1: f32, x2: f32, y2: f32, h: f32, inner: (f32, f32)) -> f32 {
-    const CLEAR: f32 = 0.75;
-    const MAX: f32 = 8.0;
-    let up = h < 0.0;
-    let mut h = h;
-    for r in &out.ink {
-        if r.x0 < inner.0 || r.x1 > inner.1 || r.x1 <= r.x0 {
-            continue;
-        }
-        let staff_line = r.y1 - r.y0 < 0.2 && r.x1 - r.x0 > inner.1 - inner.0;
-        let barline = out
-            .barlines
-            .iter()
-            .any(|&(b0, b1)| r.x0 >= b0 - 0.01 && r.x1 <= b1 + 0.01);
-        if staff_line || barline {
-            continue;
-        }
-        for x in [r.x0, (r.x0 + r.x1) / 2.0, r.x1] {
-            let t = out::slur_t(x1, x2, x);
-            let lift = out::SLUR_LIFT * t * (1.0 - t);
-            if lift < 0.05 {
-                continue;
-            }
-            let base = out::slur_base_y(y1, y2, t);
-            // The curve's y is base + lift * h.
-            if up {
-                h = h.min((r.y0 - CLEAR - base) / lift);
-            } else {
-                h = h.max((r.y1 + CLEAR - base) / lift);
-            }
-        }
-    }
-    h.clamp(-MAX, MAX)
 }
 
 /// Whether every word of an expression is dynamic letters (`mf`, `sfz`).

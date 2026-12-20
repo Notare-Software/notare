@@ -279,81 +279,69 @@ impl Out {
     }
 
     /// A curve from `(x1, y1)` to `(x2, y2)` bulging by `height` (negative is
-    /// up), drawn as a filled crescent: a slur or a tie.
-    pub fn arc(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, height: f32, thickness: f32) {
-        let w = x2 - x1;
-        let (c1x, c2x) = (x1 + w * 0.25, x1 + w * 0.75);
+    /// up), drawn as a filled crescent: a slur or a tie. The bulge is measured
+    /// at right angles to the line between the ends, so the curve stays
+    /// symmetric when the ends are at different heights, and it is
+    /// `thickness` thick in the middle, tapering to the ends. Returns points
+    /// along the outer edge.
+    pub fn arc(
+        &mut self,
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        height: f32,
+        thickness: f32,
+    ) -> Vec<(f32, f32)> {
+        let (dx, dy) = (x2 - x1, y2 - y1);
+        let len = (dx * dx + dy * dy).sqrt().max(f32::EPSILON);
+        // Unit normal pointing down when the chord is horizontal; a negative
+        // height bulges the other way.
+        let (nx, ny) = (-dy / len, dx / len);
+        // Control points a fifth of the way in from each end give steep ends
+        // and a flatter middle. A cubic Bézier with both controls pushed out
+        // by k peaks at 0.75 k, so k = height / 0.75.
+        let control = |t: f32, h: f32| {
+            let k = h / 0.75;
+            (x1 + dx * t + nx * k, y1 + dy * t + ny * k)
+        };
         let inner = height - height.signum() * thickness;
-        self.path(
-            vec![
-                PathOp::MoveTo { x: x1, y: y1 },
-                PathOp::CubicTo {
-                    x1: c1x,
-                    y1: y1 + height * 1.33,
-                    x2: c2x,
-                    y2: y2 + height * 1.33,
-                    x: x2,
-                    y: y2,
-                },
-                PathOp::CubicTo {
-                    x1: c2x,
-                    y1: y2 + inner * 1.33,
-                    x2: c1x,
-                    y2: y1 + inner * 1.33,
-                    x: x1,
-                    y: y1,
-                },
-                PathOp::Close,
-            ],
-            true,
-            0.0,
-        );
-    }
-
-    /// A slur: like [`Out::arc`], with its control points nearer the ends
-    /// so it rises steeply and clears the notes it spans. `height` scales
-    /// the bulge as in [`slur_base_y`] and [`SLUR_LIFT`].
-    pub fn slur(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, height: f32, thickness: f32) {
-        let w = x2 - x1;
-        let (c1x, c2x) = (x1 + w * SLUR_REACH, x2 - w * SLUR_REACH);
-        let k = height * 1.33;
-        let inner = (height - height.signum() * thickness) * 1.33;
+        let (o1, o2) = (control(0.2, height), control(0.8, height));
+        let (i1, i2) = (control(0.2, inner), control(0.8, inner));
+        let points = (0..=16)
+            .map(|i| {
+                let t = i as f32 / 16.0;
+                let u = 1.0 - t;
+                let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+                (
+                    a * x1 + b * o1.0 + c * o2.0 + d * x2,
+                    a * y1 + b * o1.1 + c * o2.1 + d * y2,
+                )
+            })
+            .collect::<Vec<(f32, f32)>>();
         // Ink along the curve itself, not its control points, so marks can
         // sit close over a slur.
-        let at = |t: f32| {
-            let u = 1.0 - t;
-            let x = u * u * u * x1 + 3.0 * u * u * t * c1x + 3.0 * u * t * t * c2x + t * t * t * x2;
-            let y = slur_base_y(y1, y2, t) + SLUR_LIFT * t * u * height;
-            (x, y)
-        };
-        let mut prev = at(0.0);
-        for i in 1..=16 {
-            let p = at(i as f32 / 16.0);
-            let h = thickness + 0.05;
-            self.ink_box(Rect::new(
-                prev.0,
-                p.0,
-                prev.1.min(p.1) - h,
-                prev.1.max(p.1) + h,
-            ));
-            prev = p;
+        let h = thickness.abs() + 0.05;
+        for pair in points.windows(2) {
+            let ((ax, ay), (bx, by)) = (pair[0], pair[1]);
+            self.ink_box(Rect::new(ax, bx, ay.min(by) - h, ay.max(by) + h));
         }
         self.items.push(Item::Path {
             ops: vec![
                 PathOp::MoveTo { x: x1, y: y1 },
                 PathOp::CubicTo {
-                    x1: c1x,
-                    y1: y1 + k,
-                    x2: c2x,
-                    y2: y2 + k,
+                    x1: o1.0,
+                    y1: o1.1,
+                    x2: o2.0,
+                    y2: o2.1,
                     x: x2,
                     y: y2,
                 },
                 PathOp::CubicTo {
-                    x1: c2x,
-                    y1: y2 + inner,
-                    x2: c1x,
-                    y2: y1 + inner,
+                    x1: i2.0,
+                    y1: i2.1,
+                    x2: i1.0,
+                    y2: i1.1,
                     x: x1,
                     y: y1,
                 },
@@ -362,6 +350,7 @@ impl Out {
             fill: true,
             thickness: 0.0,
         });
+        points
     }
 
     /// A small open circle (hairpin niente).
@@ -440,39 +429,6 @@ impl Out {
             other.items.push(shift(item, dx, dy));
         }
     }
-}
-
-/// How far in from each end a slur's control points sit, as a share of its
-/// width. Smaller is steeper at the ends.
-pub(crate) const SLUR_REACH: f32 = 0.12;
-
-/// A slur's bulge at curve parameter `t` is `SLUR_LIFT * t * (1 - t) * height`.
-pub(crate) const SLUR_LIFT: f32 = 3.0 * 1.33;
-
-/// y of the slur's chord (no bulge) at curve parameter `t`.
-pub(crate) fn slur_base_y(y1: f32, y2: f32, t: f32) -> f32 {
-    let u = 1.0 - t;
-    (u * u * u + 3.0 * u * u * t) * y1 + (3.0 * u * t * t + t * t * t) * y2
-}
-
-/// The curve parameter where a slur from `x1` to `x2` passes `x`.
-pub(crate) fn slur_t(x1: f32, x2: f32, x: f32) -> f32 {
-    let w = x2 - x1;
-    let (c1, c2) = (x1 + w * SLUR_REACH, x2 - w * SLUR_REACH);
-    let at = |t: f32| {
-        let u = 1.0 - t;
-        u * u * u * x1 + 3.0 * u * u * t * c1 + 3.0 * u * t * t * c2 + t * t * t * x2
-    };
-    let (mut lo, mut hi) = (0.0f32, 1.0f32);
-    for _ in 0..24 {
-        let mid = (lo + hi) / 2.0;
-        if at(mid) < x {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    (lo + hi) / 2.0
 }
 
 /// The box of a line of text: ascent 0.75 and descent 0.25 of its size.

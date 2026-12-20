@@ -41,7 +41,7 @@ The code lives in `crates/notare-layout`: horizontal room in
 | 4 | Ottava lines (8va, 15ma) | 0.6 |
 | 5 | Trills, rit. and accel. | 0.6 |
 | 6 | Chord Symbols | 1.0 |
-| 7 | Bar numbers, then section names (top staff), always at least 3 sp above the staff | 0.5 / 0.8 |
+| 7 | Bar numbers, then section names (2 sp Inter Bold, top staff), always at least 3 sp above the staff | 0.5 / 0.8 |
 | 8 | Tempo marks, Rehearsal Marks, system text (top staff) | 1.0 |
 
 ## Below the staff (1 = closest)
@@ -89,12 +89,14 @@ squeezed.
 
 ## Slurs
 
-A slur's control points sit 12% of its width in from each end, so it rises
-steeply. Its bulge is at least 0.6 + 0.08 × width sp (up to 3 sp) and grows,
-up to 8 sp, until the curve clears every note, stem and beam it spans by
-0.75 sp. Its ends clear articulations on the notehead side by 0.3 sp. The
-skyline follows the curve itself, not its control points, so marks above a
-slur sit close to it.
+A slur goes above unless every stemmed note at its ends has its stem up. Its
+ends sit past the notehead, or by the stem tip on the stem side, and clear
+articulations on the notehead side by 0.4 sp. The slope is limited, so the
+end nearer the staff moves out on a steep run. The curve has steep ends and a
+flatter middle; it rises, then its ends move out, until it clears the notes
+in between. Tuplet brackets move outside any slur on their side. The skyline
+follows the curve itself, not its control points, so marks above a slur sit
+close to it.
 
 The = in a metronome mark is drawn as two strokes rather than text, so every
 renderer puts it on the same pixels.

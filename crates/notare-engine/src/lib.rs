@@ -90,7 +90,7 @@ mod tests {
         let score = notare_model::load_str(text).unwrap().score;
         let meta = meta(&score);
         assert_eq!(meta.title.as_deref(), Some("Morning Song"));
-        assert_eq!(meta.instruments, ["Voice", "Trumpet in B-flat"]);
+        assert_eq!(meta.instruments, ["Voice", "Trumpet in Bb"]);
         // Verse: pick-up + 2 bars; chorus: 2 bars; twice, then the final chorus.
         assert_eq!(meta.bars, Some(3 + 2 + 3 + 2));
         assert!(meta.duration_seconds.unwrap() > 0.0);
