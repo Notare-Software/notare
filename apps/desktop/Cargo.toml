@@ -15,6 +15,8 @@ path = "src/main.rs"
 
 [dependencies]
 notare-model.workspace = true
+notare-engine.workspace = true
+indexmap.workspace = true
 notare-layout.workspace = true
 notare-vello.workspace = true
 iced = { workspace = true, features = ["wgpu", "tiny-skia", "canvas", "image", "advanced"] }
@@ -22,6 +24,7 @@ vello = "0.7"
 serde.workspace = true
 serde_json.workspace = true
 dirs = "6"
+rfd = "0.18"
 
 [lints]
 workspace = true

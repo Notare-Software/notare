@@ -1,0 +1,608 @@
+//! The Phase 2 gate, end to end: a lead sheet and a 4-part choir score are
+//! entered through the editor's own messages (keys from both key maps, mouse
+//! clicks on the canvas, the side panels), saved, opened again, validated
+//! and painted with the CPU renderer.
+
+use iced::keyboard::Modifiers;
+use iced::{Point, Size, mouse};
+use notare_engine::input::{KeyCode, KeyPress, Mods, PadKey, Profile, TextRequest};
+use notare_engine::templates::{Template, new_score};
+use notare_model::Score;
+use notare_vello::backend::{Backend, Decision};
+
+use crate::app::{Editor, EntryAction, Message, Mode};
+use crate::board::BlockKind;
+use crate::painter::BoardPainter;
+use crate::prefs::Preferences;
+use crate::surface::{Painter, SurfaceEvent};
+
+fn editor(template: Template) -> Editor {
+    let mut ed = Editor::new(
+        new_score(template, ""),
+        None,
+        Decision {
+            backend: Backend::Cpu,
+            reason: "gate test".into(),
+        },
+        Preferences::default(),
+    );
+    let _ = ed.update(Message::Surface(SurfaceEvent::Resized(Size::new(
+        1600.0, 1200.0,
+    ))));
+    ed
+}
+
+fn send(ed: &mut Editor, key: KeyPress) {
+    let _ = ed.update(Message::Key(key));
+}
+
+fn plain(ed: &mut Editor, code: KeyCode) {
+    send(ed, KeyPress::plain(code));
+}
+
+fn cmd(ed: &mut Editor, letter: char) {
+    send(
+        ed,
+        KeyPress::with(
+            KeyCode::Letter(letter),
+            Mods {
+                command: true,
+                ..Default::default()
+            },
+        ),
+    );
+}
+
+fn alt(ed: &mut Editor, digit: u8) {
+    send(
+        ed,
+        KeyPress::with(
+            KeyCode::Digit(digit),
+            Mods {
+                alt: true,
+                ..Default::default()
+            },
+        ),
+    );
+}
+
+fn letters(ed: &mut Editor, s: &str) {
+    for c in s.chars().filter(|c| !c.is_whitespace()) {
+        plain(ed, KeyCode::Letter(c));
+    }
+}
+
+fn pad(ed: &mut Editor, d: u8) {
+    plain(ed, KeyCode::Pad(PadKey::Digit(d)));
+}
+
+/// Clicks a board position (staff spaces).
+fn click_board(ed: &mut Editor, x: f32, y: f32, shift: bool) {
+    let (sx, sy) = ed.camera.to_screen(x, y);
+    let _ = ed.update(Message::Surface(SurfaceEvent::Pressed {
+        at: Point::new(sx, sy),
+        button: mouse::Button::Left,
+        modifiers: if shift {
+            Modifiers::SHIFT
+        } else {
+            Modifiers::empty()
+        },
+    }));
+    let _ = ed.update(Message::Surface(SurfaceEvent::Released {
+        at: Point::new(sx, sy),
+        button: mouse::Button::Left,
+    }));
+}
+
+fn block_of_section(ed: &Editor, section: &str) -> usize {
+    ed.board
+        .blocks
+        .iter()
+        .position(|b| b.section == section && b.editable())
+        .expect("section on the board")
+}
+
+/// Clicks the start of a bar on a staff of a block, away from any note.
+fn click_bar(ed: &mut Editor, block: usize, staff: usize, bar: usize) {
+    let b = &ed.board.blocks[block];
+    let strip = b.strip.as_ref().expect("expanded");
+    let (ox, oy) = b.strip_origin();
+    let staff_box = &strip.map.staves[staff];
+    let bar_box = &strip.map.bars[bar];
+    // Above the staff's top line, between the barline and the first note.
+    let x = ox + bar_box.left + 0.3;
+    let y = oy + staff_box.top - 0.5;
+    click_board(ed, x, y, false);
+}
+
+/// Clicks an event's notehead area in a block.
+fn click_event(ed: &mut Editor, block: usize, event: &str) {
+    let b = &ed.board.blocks[block];
+    let strip = b.strip.as_ref().expect("expanded");
+    let (ox, oy) = b.strip_origin();
+    let e = strip
+        .map
+        .events
+        .iter()
+        .find(|e| e.id == event)
+        .unwrap_or_else(|| panic!("event {event} on the board"));
+    click_board(
+        ed,
+        ox + e.x + e.width / 2.0,
+        oy + (e.top + e.bottom) / 2.0,
+        false,
+    );
+}
+
+fn voice<'a>(score: &'a Score, section: &str, staff: &str, v: usize) -> &'a [notare_model::Event] {
+    score.sections[section]
+        .staves
+        .get(staff)
+        .and_then(|s| s.voices.get(v))
+        .map_or(&[], Vec::as_slice)
+}
+
+fn notes(score: &Score, section: &str, staff: &str) -> Vec<String> {
+    voice(score, section, staff, 0)
+        .iter()
+        .filter(|e| !e.notes.is_empty())
+        .map(|e| e.id.clone())
+        .collect()
+}
+
+/// Types text into the open text box: each item is one keystroke burst
+/// (a syllable ending with a space or hyphen moves on).
+fn type_text(ed: &mut Editor, items: &[&str]) {
+    for item in items {
+        let current = ed
+            .text_entry
+            .as_ref()
+            .map(|t| t.value.clone())
+            .expect("text box open");
+        let _ = ed.update(Message::TextInput(format!("{current}{item}")));
+    }
+}
+
+/// Paints with the CPU renderer, keeps a PNG in target/gate for a look,
+/// and counts the dark pixels.
+fn ink(painter: &dyn Painter, w: u32, h: u32, name: &str) -> usize {
+    let image = notare_vello::cpu::render_frame(&painter.frame(w, h, 1.0));
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/gate");
+    if std::fs::create_dir_all(&dir).is_ok() {
+        let _ = std::fs::write(dir.join(format!("{name}.png")), image.to_png());
+    }
+    image
+        .rgba
+        .chunks_exact(4)
+        .filter(|p| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]) < 200)
+        .count()
+}
+
+/// Saves, opens again and checks the round trip and validity.
+fn round_trip(ed: &mut Editor, name: &str) -> Score {
+    let dir = std::env::temp_dir().join(format!("notare-gate-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    ed.save_to(&path);
+    assert!(!ed.doc.is_dirty(), "{}", ed.status);
+    let opened = crate::files::open(&path).unwrap();
+    assert!(!opened.read_only);
+    // Saving stamps the generator; everything else comes back as it was.
+    let mut saved = ed.doc.score().clone();
+    saved.generator = opened.score.generator.clone();
+    assert_eq!(opened.score, saved);
+    let _ = std::fs::remove_dir_all(&dir);
+    let issues = notare_model::validate(&opened.score);
+    assert!(issues.is_empty(), "{issues:?}");
+    opened.score
+}
+
+fn board_painter(ed: &Editor) -> BoardPainter {
+    BoardPainter {
+        board: ed.board.clone(),
+        camera: ed.camera,
+        marks: ed.marks(),
+        revision: ed.revision(),
+    }
+}
+
+#[test]
+fn a_lead_sheet_end_to_end() {
+    let mut ed = editor(Template::LeadSheet);
+    let _ = ed.update(Message::Info(
+        notare_engine::edit::InfoField::Title,
+        "Harbor Song".into(),
+    ));
+    let verse = ed.selected_section().unwrap().to_owned();
+    let staff = "s-voice";
+
+    // Section settings from the Inspector.
+    let _ = ed.update(Message::SectionKey(-1));
+    let _ = ed.update(Message::TempoText("Moderato".into()));
+    let _ = ed.update(Message::TempoBpm("92".into()));
+    let _ = ed.update(Message::SubmitTempo);
+    let _ = ed.update(Message::SectionPickup(1));
+
+    // Sibelius: N starts note input at the section's start.
+    plain(&mut ed, KeyCode::Letter('n'));
+    assert!(ed.input.active);
+    // Pick-up: one quarter C.
+    pad(&mut ed, 4);
+    letters(&mut ed, "c");
+    // Bar 1: F G A C (quarters).
+    letters(&mut ed, "f g a c");
+    // Bar 2: D (half), C (half).
+    pad(&mut ed, 5);
+    letters(&mut ed, "d c");
+    // Bar 3: B flat, A, G, a dotted... plain quarters with a flat.
+    pad(&mut ed, 4);
+    pad(&mut ed, 9); // flat
+    letters(&mut ed, "b");
+    letters(&mut ed, "a g");
+    // An eighth-note pair.
+    pad(&mut ed, 3);
+    letters(&mut ed, "f e");
+    // Bar 4: a whole-note F, tied from nothing; then stop.
+    pad(&mut ed, 6);
+    letters(&mut ed, "f");
+    plain(&mut ed, KeyCode::Escape);
+    assert!(!ed.input.active);
+
+    let score = ed.doc.score();
+    let ids = notes(score, &verse, staff);
+    assert_eq!(ids.len(), 13, "{:?}", voice(score, &verse, staff, 0));
+    let flat = voice(score, &verse, staff, 0)
+        .iter()
+        .find(|e| {
+            e.notes
+                .first()
+                .is_some_and(|n| n.pitch.step == notare_model::Step::B)
+        })
+        .expect("the B flat");
+    assert_eq!(flat.notes[0].pitch.alter, -1);
+
+    // Chord Symbols: click the first note, Ctrl+K, type, Space moves on.
+    let block = block_of_section(&ed, &verse);
+    click_event(&mut ed, block, &ids[0]);
+    assert_eq!(
+        ed.input.selected.as_ref().map(|s| s.1.as_str()),
+        Some(ids[0].as_str())
+    );
+    cmd(&mut ed, 'k');
+    assert_eq!(
+        ed.text_entry.as_ref().map(|t| t.kind),
+        Some(TextRequest::ChordSymbol)
+    );
+    // Pick-up: none; bar 1 F; bar 2 Bb on D; then C7 and F.
+    type_text(
+        &mut ed,
+        &[
+            " ", "F ", " ", " ", " ", "Bb ", "C7 ", "Gm7 ", " ", " ", " ", "F/A",
+        ],
+    );
+    let _ = ed.update(Message::TextSubmit);
+    assert!(ed.text_entry.is_none());
+    let chords = &ed.doc.score().sections[&verse].chord_symbols;
+    assert_eq!(chords.len(), 5, "{chords:?}");
+
+    // Lyrics: a hyphen splits a word, a space moves to the next note.
+    let block = block_of_section(&ed, &verse);
+    click_event(&mut ed, block, &ids[0]);
+    cmd(&mut ed, 'l');
+    type_text(
+        &mut ed,
+        &[
+            "The ", "har-", "bor ", "lights ", "are ", "shin-", "ing ", "on ", "the ", "wa-",
+            "ter ",
+        ],
+    );
+    let _ = ed.update(Message::TextSubmit);
+    let s = &ed.doc.score().sections[&verse];
+    assert_eq!(s.lyrics.len(), 11, "{:?}", s.lyrics);
+    let har = s.lyrics.iter().find(|l| l.event == ids[1]).unwrap();
+    assert_eq!(har.text, "har");
+    assert_eq!(har.syllabic, Some(notare_model::Syllabic::Begin));
+
+    // A Rehearsal Mark at bar 1.
+    click_event(&mut ed, block, &ids[1]);
+    cmd(&mut ed, 'r');
+    assert_eq!(ed.text_entry.as_ref().unwrap().value, "A");
+    let _ = ed.update(Message::TextSubmit);
+    assert_eq!(ed.doc.score().sections[&verse].rehearsal_marks.len(), 1);
+
+    // A grace note before bar 2's D, and a tie on the last two notes' pitch.
+    let block = block_of_section(&ed, &verse);
+    click_event(&mut ed, block, &ids[5]);
+    cmd(&mut ed, 'g');
+    let graces = voice(ed.doc.score(), &verse, staff, 0)
+        .iter()
+        .filter(|e| e.grace.is_some())
+        .count();
+    assert_eq!(graces, 1);
+
+    // Mouse entry: a chorus, with notes placed by clicking on the staff.
+    let _ = ed.update(Message::NewSectionName("Chorus".into()));
+    let _ = ed.update(Message::AddSection);
+    let chorus = ed.selected_section().unwrap().to_owned();
+    assert_ne!(chorus, verse);
+    let cb = block_of_section(&ed, &chorus);
+    click_bar(&mut ed, cb, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    assert!(ed.input.active);
+    pad(&mut ed, 5);
+    for k in 0..2 {
+        // Click on the middle line at the caret's position: one half note each.
+        let b = &ed.board.blocks[cb];
+        let strip = b.strip.as_ref().unwrap();
+        let (ox, oy) = b.strip_origin();
+        let caret = ed.input.caret.clone().unwrap();
+        let x = crate::board::x_of(&strip.map, caret.at).unwrap_or(strip.map.bars[0].left + 1.0);
+        let top = strip.map.staves[0].top;
+        click_board(
+            &mut ed,
+            ox + x + 0.2,
+            oy + top + 2.0 - k as f32 * 0.5,
+            false,
+        );
+    }
+    plain(&mut ed, KeyCode::Escape);
+    let chorus_notes = notes(ed.doc.score(), &chorus, staff);
+    assert_eq!(
+        chorus_notes.len(),
+        2,
+        "{:?}",
+        voice(ed.doc.score(), &chorus, staff, 0)
+    );
+    // Shift-click adds a pitch to the chord under the pointer.
+    {
+        plain(&mut ed, KeyCode::Letter('n'));
+        let b = &ed.board.blocks[cb];
+        let strip = b.strip.as_ref().unwrap();
+        let (ox, oy) = b.strip_origin();
+        let e = strip
+            .map
+            .events
+            .iter()
+            .find(|e| e.id == chorus_notes[0])
+            .unwrap();
+        let (x, y) = (ox + e.x + e.width / 2.0, oy + strip.map.staves[0].top + 1.0);
+        click_board(&mut ed, x, y, true);
+        plain(&mut ed, KeyCode::Escape);
+    }
+    let first = &voice(ed.doc.score(), &chorus, staff, 0)
+        .iter()
+        .find(|e| e.id == chorus_notes[0])
+        .unwrap()
+        .notes;
+    assert_eq!(first.len(), 2, "{first:?}");
+
+    // Arrangement: Verse, 1st ending, the Verse again (a linked repeat with
+    // its own lyrics), 2nd ending, Chorus. Adding endings repeats the
+    // section they end.
+    let _ = ed.update(Message::SelectEntry(0));
+    let _ = ed.update(Message::Entry(EntryAction::AddEnding));
+    let _ = ed.update(Message::SelectEntry(0));
+    let _ = ed.update(Message::Entry(EntryAction::AddEnding));
+    let arrangement: Vec<_> = ed
+        .doc
+        .score()
+        .arrangement
+        .iter()
+        .map(|e| e.section_id.clone())
+        .collect();
+    assert_eq!(arrangement.len(), 5, "{arrangement:?}");
+    assert_eq!(arrangement[0], verse);
+    assert_eq!(arrangement[2], verse);
+    assert_eq!(arrangement[4], chorus);
+    let endings: Vec<String> = ed
+        .doc
+        .score()
+        .sections
+        .iter()
+        .filter(|(_, s)| s.ending_of.as_deref() == Some(verse.as_str()))
+        .map(|(id, _)| id.clone())
+        .collect();
+    assert_eq!(endings.len(), 2, "{arrangement:?}");
+
+    // Each ending gets a bar of music.
+    for ending in &endings {
+        let eb = block_of_section(&ed, ending);
+        click_bar(&mut ed, eb, 0, 0);
+        plain(&mut ed, KeyCode::Letter('n'));
+        pad(&mut ed, 6);
+        letters(&mut ed, "f");
+        plain(&mut ed, KeyCode::Escape);
+        assert_eq!(notes(ed.doc.score(), ending, staff).len(), 1);
+    }
+
+    // The linked repeat: expand it, select its first note and type verse 2.
+    let repeat_entry = ed
+        .doc
+        .score()
+        .arrangement
+        .iter()
+        .enumerate()
+        .skip(1)
+        .find(|(_, e)| e.section_id == verse)
+        .map(|(i, _)| i)
+        .unwrap();
+    let rb = ed.board.block_of_entry(repeat_entry).unwrap();
+    assert!(matches!(
+        ed.board.blocks[rb].kind,
+        BlockKind::LinkedRepeat {
+            expanded: false,
+            ..
+        }
+    ));
+    let header = (ed.board.blocks[rb].x + 2.0, ed.board.blocks[rb].y + 1.0);
+    click_board(&mut ed, header.0, header.1, false);
+    let rb = ed.board.block_of_entry(repeat_entry).unwrap();
+    assert!(matches!(
+        ed.board.blocks[rb].kind,
+        BlockKind::LinkedRepeat { expanded: true, .. }
+    ));
+    // Typing notes in a linked repeat is refused; its lyrics are its own.
+    click_event(&mut ed, rb, &ids[0]);
+    letters(&mut ed, "c");
+    assert!(ed.status.contains("linked repeat"), "{}", ed.status);
+    cmd(&mut ed, 'l');
+    type_text(&mut ed, &["When ", "even-", "ing ", "falls "]);
+    let _ = ed.update(Message::TextSubmit);
+    let own = ed.doc.score().arrangement[repeat_entry]
+        .lyrics
+        .as_ref()
+        .unwrap();
+    assert_eq!(own.len(), 4, "{own:?}");
+
+    // Undo and redo the last syllable.
+    let before = ed.doc.score().clone();
+    let _ = ed.update(Message::Undo);
+    assert_ne!(ed.doc.score(), &before);
+    let _ = ed.update(Message::Redo);
+    assert_eq!(ed.doc.score(), &before);
+
+    // Saved, opened again, valid, and painted with the CPU renderer.
+    let score = round_trip(&mut ed, "harbor-song.notare");
+    assert_eq!(score.info.title.as_deref(), Some("Harbor Song"));
+    let _ = ed.update(Message::FitWidth);
+    assert!(ink(&board_painter(&ed), 1200, 900, "lead-sheet-board") > 3000);
+    let _ = ed.update(Message::Mode(Mode::Preview));
+    let preview = ed.preview_painter().expect("Preview laid out");
+    assert!(ink(&preview, 900, 900, "lead-sheet-preview") > 3000);
+    // The viewer's layout plays through the arrangement: the verse twice.
+    let timeline = notare_layout::layout(&score, &notare_layout::Options::default()).timeline;
+    assert!(timeline.total_ms > 0.0);
+}
+
+#[test]
+fn a_four_part_choir_score_end_to_end() {
+    let mut ed = editor(Template::ChoirSatb);
+    // Set directly: the Profile message also saves preferences to disk.
+    ed.input.profile = Profile::FinaleSimple;
+    let _ = ed.update(Message::Info(
+        notare_engine::edit::InfoField::Title,
+        "Evening Hymn".into(),
+    ));
+    let verse = ed.selected_section().unwrap().to_owned();
+    let staves: Vec<String> = ed
+        .doc
+        .score()
+        .instruments
+        .iter()
+        .flat_map(|i| i.staves.iter().map(|s| s.id.clone()))
+        .collect();
+    assert_eq!(staves.len(), 4);
+    // Finale Simple: choose a value (5 = half) and type letters; Enter
+    // places a note at the caret's height.
+    let parts = [("e g", "c"), ("c d", "c"), ("g b", "e"), ("c g", "c")];
+    for (i, (bar1, bar2)) in parts.iter().enumerate() {
+        let b = block_of_section(&ed, &verse);
+        click_bar(&mut ed, b, i, 0);
+        plain(&mut ed, KeyCode::Digit(5));
+        assert!(ed.input.active, "staff {i}: {}", ed.status);
+        letters(&mut ed, bar1);
+        plain(&mut ed, KeyCode::Digit(6));
+        letters(&mut ed, bar2);
+        plain(&mut ed, KeyCode::Escape);
+        assert_eq!(
+            notes(ed.doc.score(), &verse, &staves[i]).len(),
+            3,
+            "staff {i}"
+        );
+    }
+    // A second voice in the alto: Alt+2, then two quarters and a half.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 1, 0);
+    plain(&mut ed, KeyCode::Digit(4));
+    alt(&mut ed, 2);
+    letters(&mut ed, "a b");
+    plain(&mut ed, KeyCode::Digit(5));
+    letters(&mut ed, "c");
+    plain(&mut ed, KeyCode::Escape);
+    let v2 = voice(ed.doc.score(), &verse, &staves[1], 1);
+    assert_eq!(
+        v2.iter().filter(|e| !e.notes.is_empty()).count(),
+        3,
+        "{v2:?}"
+    );
+    // Lyrics under the soprano and the bass.
+    for staff in [&staves[0], &staves[3]] {
+        let ids = notes(ed.doc.score(), &verse, staff);
+        let b = block_of_section(&ed, &verse);
+        click_event(&mut ed, b, &ids[0]);
+        cmd(&mut ed, 'l');
+        type_text(&mut ed, &["Now ", "the ", "day"]);
+        let _ = ed.update(Message::TextSubmit);
+        let with = ed.doc.score().sections[&verse]
+            .lyrics
+            .iter()
+            .filter(|l| ids.contains(&l.event))
+            .count();
+        assert_eq!(with, 3);
+    }
+    // A second section and a linked repeat, so the arrangement reads
+    // Verse, Verse (2), Amen.
+    let _ = ed.update(Message::SelectEntry(0));
+    let _ = ed.update(Message::Entry(EntryAction::LinkedRepeat));
+    let _ = ed.update(Message::SelectEntry(1));
+    let _ = ed.update(Message::NewSectionName("Amen".into()));
+    let _ = ed.update(Message::AddSection);
+    let amen = ed.selected_section().unwrap().to_owned();
+    for (i, pitch) in ["f", "c", "a", "f"].iter().enumerate() {
+        let b = block_of_section(&ed, &amen);
+        click_bar(&mut ed, b, i, 0);
+        plain(&mut ed, KeyCode::Digit(6));
+        letters(&mut ed, pitch);
+        plain(&mut ed, KeyCode::Escape);
+        assert_eq!(notes(ed.doc.score(), &amen, &staves[i]).len(), 1);
+    }
+    assert_eq!(ed.doc.score().arrangement.len(), 3);
+
+    // A view for the women's voices.
+    let _ = ed.update(Message::NewViewName("Women".into()));
+    let _ = ed.update(Message::AddView);
+    let view = ed.doc.score().views[0].id.clone();
+    let tenor = ed.doc.score().instruments[2].id.clone();
+    let bass = ed.doc.score().instruments[3].id.clone();
+    let _ = ed.update(Message::ToggleViewInstrument(view.clone(), tenor));
+    let _ = ed.update(Message::ToggleViewInstrument(view.clone(), bass));
+    assert_eq!(ed.doc.score().views[0].instruments.len(), 2);
+
+    let score = round_trip(&mut ed, "evening-hymn.notare.json");
+    assert_eq!(score.instruments.len(), 4);
+    let _ = ed.update(Message::FitWidth);
+    assert!(ink(&board_painter(&ed), 1200, 900, "choir-board") > 3000);
+    let _ = ed.update(Message::Mode(Mode::Preview));
+    let _ = ed.update(Message::PreviewTarget(Some(view)));
+    let preview = ed.preview_painter().expect("Preview laid out");
+    assert!(ink(&preview, 900, 900, "choir-preview") > 2000);
+}
+
+#[test]
+fn fast_typing_in_the_lyrics_box_keeps_syllables_apart() {
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    plain(&mut ed, KeyCode::Letter('n'));
+    letters(&mut ed, "c d e");
+    plain(&mut ed, KeyCode::Escape);
+    let ids = notes(ed.doc.score(), &verse, "s-voice");
+    let block = block_of_section(&ed, &verse);
+    click_event(&mut ed, block, &ids[0]);
+    cmd(&mut ed, 'l');
+    // Keys typed before the box is drawn again arrive on top of the
+    // syllable that already moved on.
+    for value in ["l", "la", "la-", "la-l", "la-la", "la-la ", "la-la t"] {
+        let _ = ed.update(Message::TextInput(value.into()));
+    }
+    let _ = ed.update(Message::TextSubmit);
+    let lyrics: Vec<_> = ed.doc.score().sections[&verse]
+        .lyrics
+        .iter()
+        .map(|l| (l.text.as_str(), l.syllabic))
+        .collect();
+    use notare_model::Syllabic::*;
+    assert_eq!(
+        lyrics,
+        [("la", Some(Begin)), ("la", Some(End)), ("t", Some(Single))]
+    );
+}

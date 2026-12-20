@@ -1,0 +1,1480 @@
+//! The editor: state, messages and update. The window's widgets are in
+//! [`crate::ui`].
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use iced::{Point, Size, Task, Vector};
+use notare_engine::edit::{Command, Document, EntryMode, InfoField, Loc, LyricTarget, Outcome};
+use notare_engine::input::{
+    Caret, Effect, KeyCode, KeyPress, Mods, NoteInput, PadKey, Profile, TextRequest,
+};
+use notare_engine::templates::{self, Template};
+use notare_model::{Fraction, Score, Syllabic, Tempo, TextType, TimeSignature};
+use notare_vello::backend::Decision;
+
+use crate::board::{self, Block, BlockKind, Board, BoardOptions};
+use crate::files;
+use crate::painter::{Camera, Marks, PreviewPainter};
+use crate::prefs::Preferences;
+use crate::surface::SurfaceEvent;
+
+/// Editing the board or previewing what the viewer draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// The section canvas.
+    Edit,
+    /// The viewer's layout in a device frame.
+    Preview,
+}
+
+/// The left panel's tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    /// The arrangement list.
+    Arrangement,
+    /// Named views.
+    Views,
+    /// Score info and instruments.
+    Score,
+}
+
+/// Actions on the selected arrangement entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryAction {
+    /// Add a linked repeat after it.
+    LinkedRepeat,
+    /// Copy it into a new section.
+    Duplicate,
+    /// Turn a linked repeat into its own section.
+    MakeIndependent,
+    /// Add the next alternate ending of its section.
+    AddEnding,
+    /// Remove it from the arrangement.
+    Delete,
+    /// Move it up.
+    Up,
+    /// Move it down.
+    Down,
+}
+
+/// Text being typed into the score: lyrics, Chord Symbols and so on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextEntry {
+    /// What is being typed.
+    pub kind: TextRequest,
+    /// The text box's contents.
+    pub value: String,
+    /// Section id.
+    pub section: String,
+    /// The event the text goes on.
+    pub event: String,
+    /// For lyrics: the section's own line or a linked repeat's.
+    pub target: LyricTarget,
+    /// For lyrics: the last syllable ended with a hyphen.
+    pub in_word: bool,
+    /// What the box held when it last moved on. Keys typed before the box
+    /// is drawn again arrive on top of it, and it is taken off.
+    pub committed: String,
+}
+
+/// Preview settings.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PreviewState {
+    /// `None` for the full score, or a view or instrument id.
+    pub target: Option<String>,
+    /// Half steps.
+    pub transpose: i32,
+    /// Index into [`crate::painter::DEVICES`].
+    pub device: usize,
+    /// Landscape (Panorama) rather than portrait (Wrapped).
+    pub landscape: bool,
+    /// Scroll inside the device.
+    pub scroll: Vector,
+}
+
+/// Text fields in the side panels, kept until submitted.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Forms {
+    /// Section name.
+    pub name: String,
+    /// Tempo in beats per minute.
+    pub bpm: String,
+    /// Tempo text.
+    pub tempo_text: String,
+    /// New section name.
+    pub new_section: String,
+    /// New view name.
+    pub new_view: String,
+}
+
+/// Every message the editor handles.
+#[derive(Debug, Clone)]
+pub enum Message {
+    /// Mouse input on the canvas.
+    Surface(SurfaceEvent),
+    /// The window's scale factor.
+    ScaleFactor(f32),
+    /// A key the canvas did not take.
+    Key(KeyPress),
+    /// Space held (pans with the mouse).
+    Space(bool),
+    /// A Keypad button in the toolbar, as if its key were pressed.
+    Keypad(KeyPress),
+    /// Undo.
+    Undo,
+    /// Redo.
+    Redo,
+    /// Start or stop note input.
+    ToggleInput,
+    /// Voice 1 to 4.
+    Voice(usize),
+    /// Insert (true) or Overwrite.
+    InsertMode(bool),
+    /// Instrument pitch (true) or Concert Pitch.
+    InstrumentPitch(bool),
+    /// The key map.
+    Profile(Profile),
+    /// Edit or Preview.
+    Mode(Mode),
+    /// The left panel's tab.
+    Panel(Panel),
+    /// Preview target.
+    PreviewTarget(Option<String>),
+    /// Preview transpose by a half step.
+    PreviewTranspose(i32),
+    /// Preview device.
+    PreviewDevice(usize),
+    /// Preview orientation.
+    PreviewLandscape(bool),
+    /// Select an arrangement entry (and scroll to it).
+    SelectEntry(usize),
+    /// Act on the selected entry.
+    Entry(EntryAction),
+    /// The new section name field.
+    NewSectionName(String),
+    /// Add a section after the selected entry.
+    AddSection,
+    /// The section name field.
+    SectionName(String),
+    /// Apply the section name field.
+    SubmitSectionName,
+    /// Section key, in fifths.
+    SectionKey(i8),
+    /// Section time signature.
+    SectionTime(u32, u32),
+    /// The tempo fields.
+    TempoBpm(String),
+    /// The tempo text field.
+    TempoText(String),
+    /// Apply the tempo fields.
+    SubmitTempo,
+    /// Section pick-up, in quarter notes (0 for none).
+    SectionPickup(u32),
+    /// Transpose the selected section.
+    TransposeSection(i32),
+    /// Show or hide an instrument in the selected section.
+    ToggleHidden(String),
+    /// Collapse or expand the selected section.
+    ToggleCollapsed,
+    /// Score info.
+    Info(InfoField, String),
+    /// Add an instrument by name.
+    AddInstrument(String),
+    /// Remove an instrument.
+    RemoveInstrument(String),
+    /// The new view name field.
+    NewViewName(String),
+    /// Add a view with every instrument.
+    AddView,
+    /// Rename a view.
+    RenameView(String, String),
+    /// Add or remove an instrument from a view.
+    ToggleViewInstrument(String, String),
+    /// Delete a view.
+    RemoveView(String),
+    /// The text entry box changed.
+    TextInput(String),
+    /// Enter in the text entry box.
+    TextSubmit,
+    /// Close the text entry box.
+    TextCancel,
+    /// New score.
+    New(Template),
+    /// Open a file.
+    Open,
+    /// Save.
+    Save,
+    /// Save under a new name.
+    SaveAs,
+    /// Zoom by a factor.
+    Zoom(f32),
+    /// Fit the board's width.
+    FitWidth,
+    /// Force CPU rendering, next start.
+    ForceCpu(bool),
+    /// Show or hide About.
+    About(bool),
+    /// The smoke test's screenshot.
+    Smoke(iced::window::Screenshot),
+}
+
+/// The editor.
+pub struct Editor {
+    /// The score being edited.
+    pub doc: Document,
+    /// The file, if saved.
+    pub path: Option<PathBuf>,
+    /// The file is newer than this build.
+    pub read_only: bool,
+    /// Note input state.
+    pub input: NoteInput,
+    /// The canvas model.
+    pub board: Arc<Board>,
+    board_options: BoardOptions,
+    board_revision: u64,
+    /// Pan and zoom.
+    pub camera: Camera,
+    /// The canvas size, logical pixels.
+    pub size: Size,
+    /// Physical pixels per logical pixel.
+    pub scale: f32,
+    hover: Option<Point>,
+    drag: Option<(Point, Vector)>,
+    space: bool,
+    /// The selected arrangement entry or shelf block.
+    pub selected_block: Option<usize>,
+    /// Edit or Preview.
+    pub mode: Mode,
+    /// The left panel's tab.
+    pub panel: Panel,
+    /// Preview settings.
+    pub preview: PreviewState,
+    preview_cache: Option<(u64, PreviewState, Arc<notare_layout::DisplayList>, f32)>,
+    /// Typing into the score.
+    pub text_entry: Option<TextEntry>,
+    /// The status bar.
+    pub status: String,
+    /// The renderer in use.
+    pub renderer: Decision,
+    /// Preferences.
+    pub prefs: Preferences,
+    /// Side panel fields.
+    pub forms: Forms,
+    /// Showing About.
+    pub about: bool,
+}
+
+impl Editor {
+    /// A new editor for a score.
+    pub fn new(
+        score: Score,
+        path: Option<PathBuf>,
+        renderer: Decision,
+        prefs: Preferences,
+    ) -> Self {
+        let profile = if prefs.keyboard == "finale" {
+            Profile::FinaleSimple
+        } else {
+            Profile::Sibelius
+        };
+        let mut editor = Editor {
+            doc: Document::new(score),
+            path,
+            read_only: false,
+            input: {
+                let mut input = NoteInput::default();
+                input.profile = profile;
+                input
+            },
+            board: Arc::new(Board::default()),
+            board_options: BoardOptions {
+                instrument_pitch: true,
+                ..Default::default()
+            },
+            board_revision: u64::MAX,
+            camera: Camera::default(),
+            size: Size::new(800.0, 600.0),
+            scale: 1.0,
+            hover: None,
+            drag: None,
+            space: false,
+            selected_block: None,
+            mode: Mode::Edit,
+            panel: Panel::Arrangement,
+            preview: PreviewState {
+                target: None,
+                transpose: 0,
+                device: 0,
+                landscape: false,
+                scroll: Vector::ZERO,
+            },
+            preview_cache: None,
+            text_entry: None,
+            status: String::new(),
+            renderer,
+            prefs,
+            forms: Forms::default(),
+            about: false,
+        };
+        editor.refresh_board();
+        editor.select_block(Some(0));
+        editor
+    }
+
+    /// The window title.
+    pub fn title(&self) -> String {
+        let name = self
+            .doc
+            .score()
+            .info
+            .title
+            .clone()
+            .unwrap_or_else(|| "Untitled".into());
+        let dirty = if self.doc.is_dirty() { "• " } else { "" };
+        format!("{dirty}{name} - Notare")
+    }
+
+    /// A revision that changes with the board.
+    pub fn revision(&self) -> u64 {
+        self.board_revision
+    }
+
+    fn refresh_board(&mut self) {
+        let rev = self.doc.revision().wrapping_mul(31)
+            ^ u64::from(self.board_options.instrument_pitch)
+            ^ (self.board_options.expanded.len() as u64) << 40
+            ^ (self.board_options.collapsed.len() as u64) << 48;
+        let rev = rev ^ hash_sets(&self.board_options);
+        if rev == self.board_revision {
+            return;
+        }
+        self.board = Arc::new(Board::new(self.doc.score(), &self.board_options));
+        self.board_revision = rev;
+        if let Some(b) = self.selected_block
+            && b >= self.board.blocks.len()
+        {
+            self.selected_block = None;
+        }
+        self.clamp_camera();
+    }
+
+    fn clamp_camera(&mut self) {
+        let s = self.camera.staff_space();
+        let max_x = (self.board.width * s - self.size.width * 0.5).max(0.0);
+        let max_y = (self.board.height * s - self.size.height * 0.5).max(0.0);
+        self.camera.offset.x = self.camera.offset.x.clamp(0.0, max_x);
+        self.camera.offset.y = self.camera.offset.y.clamp(0.0, max_y);
+    }
+
+    /// The selected section's id, from the selected block.
+    pub fn selected_section(&self) -> Option<&str> {
+        self.selected_block
+            .and_then(|b| self.board.blocks.get(b))
+            .map(|b| b.section.as_str())
+    }
+
+    /// The selected block.
+    pub fn block(&self) -> Option<&Block> {
+        self.selected_block.and_then(|b| self.board.blocks.get(b))
+    }
+
+    fn select_block(&mut self, block: Option<usize>) {
+        self.selected_block = block.filter(|b| *b < self.board.blocks.len());
+        if let Some(section) = self
+            .selected_section()
+            .and_then(|id| self.doc.score().sections.get(id))
+        {
+            self.forms.name = section.name.clone();
+            self.forms.bpm = section
+                .tempo
+                .as_ref()
+                .map(|t| t.bpm.to_string())
+                .unwrap_or_default();
+            self.forms.tempo_text = section
+                .tempo
+                .as_ref()
+                .and_then(|t| t.text.clone())
+                .unwrap_or_default();
+        }
+    }
+
+    /// The marks to draw: selection, caret, shadow note.
+    pub fn marks(&self) -> Marks {
+        let mut marks = Marks {
+            block: self.selected_block,
+            ..Default::default()
+        };
+        // The selected event, on the selected block when it shows that
+        // section (a linked repeat), otherwise on the section's own block.
+        if let Some((section, event)) = &self.input.selected {
+            let block = self
+                .selected_block
+                .filter(|b| {
+                    self.board.blocks[*b].section == *section
+                        && self.board.blocks[*b].strip.is_some()
+                })
+                .or_else(|| self.board.block_of_section(section));
+            if let Some(bi) = block
+                && let Some(strip) = &self.board.blocks[bi].strip
+                && let Some(ev) = strip.map.events.iter().find(|e| e.id == *event)
+            {
+                marks.events.push((bi, ev.clone()));
+            }
+        }
+        if self.input.active {
+            if let Some(caret) = &self.input.caret
+                && let Some(bi) = self.board.block_of_section(&caret.loc.section)
+                && let Some(strip) = &self.board.blocks[bi].strip
+            {
+                let top = strip
+                    .map
+                    .staves
+                    .iter()
+                    .find(|s| s.staff == caret.loc.staff)
+                    .map(|s| s.top);
+                if let (Some(x), Some(top)) = (board::x_of(&strip.map, caret.at), top) {
+                    marks.caret = Some((bi, x, top));
+                }
+            }
+            if let Some(p) = self.hover
+                && let Some((bi, x, y, _, _, _)) = self.mouse_target(p)
+            {
+                marks.shadow = Some((bi, x, y));
+            }
+        }
+        marks
+    }
+
+    /// Where a mouse click in note input would put a note: (block, x, y of
+    /// the notehead in the strip, caret, written pitch, staff clef).
+    #[allow(clippy::type_complexity)]
+    fn mouse_target(
+        &self,
+        p: Point,
+    ) -> Option<(
+        usize,
+        f32,
+        f32,
+        Caret,
+        notare_model::Pitch,
+        notare_model::Clef,
+    )> {
+        let (bx, by) = self.camera.to_board(p.x, p.y);
+        let hit = self.board.hit(bx, by)?;
+        let block = &self.board.blocks[hit.block];
+        if hit.header || !block.editable() {
+            return None;
+        }
+        let strip = block.strip.as_ref()?;
+        let staff = &strip.map.staves[hit.staff?];
+        let bar = &strip.map.bars[hit.bar?];
+        let step = self.input.value().min(bar.end - bar.start);
+        // Past the end of the section's last bar: the note goes after it.
+        let at = if hit.local.0 >= bar.right && hit.bar? + 1 == strip.map.bars.len() {
+            bar.end
+        } else {
+            board::snap(bar, hit.local.0, step)
+        };
+        let x = board::x_of(&strip.map, at)?;
+        let pitch = board::pitch_at(staff.clef, hit.local.1 - staff.top);
+        let y = staff.top + board::y_of(staff.clef, pitch);
+        let voice = self.input.caret.as_ref().map_or(0, |c| c.loc.voice);
+        let caret = Caret {
+            loc: Loc {
+                section: block.section.clone(),
+                staff: staff.staff.clone(),
+                voice,
+            },
+            at,
+            pitch: Some(pitch),
+        };
+        Some((hit.block, x, y, caret, pitch, staff.clef))
+    }
+
+    /// Handles a message.
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        let task = self.handle(message);
+        self.refresh_board();
+        self.refresh_preview();
+        task
+    }
+
+    fn apply(&mut self, command: Command) -> Option<Outcome> {
+        if self.read_only {
+            self.status = "This file is from a newer Notare and opens read-only".into();
+            return None;
+        }
+        match self.doc.apply(command) {
+            Ok(out) => {
+                self.status.clear();
+                Some(out)
+            }
+            Err(e) => {
+                self.status = e.to_string();
+                None
+            }
+        }
+    }
+
+    fn handle(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Surface(event) => return self.surface(event),
+            Message::ScaleFactor(s) => self.scale = s,
+            Message::Key(key) | Message::Keypad(key) => return self.key(key),
+            Message::Space(down) => self.space = down,
+            Message::Undo => {
+                if let Some(label) = self.doc.undo() {
+                    self.status = format!("Undid {label}");
+                    self.fix_selection();
+                }
+            }
+            Message::Redo => {
+                if let Some(label) = self.doc.redo() {
+                    self.status = format!("Redid {label}");
+                    self.fix_selection();
+                }
+            }
+            Message::ToggleInput => {
+                return self.key(KeyPress::plain(KeyCode::Letter('n')));
+            }
+            Message::Voice(v) => {
+                if let Some(c) = &mut self.input.caret {
+                    c.loc.voice = v;
+                }
+            }
+            Message::InsertMode(on) => {
+                self.input.mode = if on {
+                    EntryMode::Insert
+                } else {
+                    EntryMode::Overwrite
+                };
+            }
+            Message::InstrumentPitch(on) => {
+                self.input.instrument_pitch = on;
+                self.board_options.instrument_pitch = on;
+                self.preview_cache = None;
+            }
+            Message::Profile(p) => {
+                self.input.profile = p;
+                self.prefs.keyboard = match p {
+                    Profile::Sibelius => "sibelius".into(),
+                    Profile::FinaleSimple => "finale".into(),
+                };
+                self.save_prefs();
+            }
+            Message::Mode(m) => {
+                self.mode = m;
+                self.input.stop();
+            }
+            Message::Panel(p) => self.panel = p,
+            Message::PreviewTarget(t) => self.preview.target = t,
+            Message::PreviewTranspose(d) => {
+                self.preview.transpose = (self.preview.transpose + d).clamp(-11, 11)
+            }
+            Message::PreviewDevice(d) => {
+                self.preview.device = d;
+                self.preview.scroll = Vector::ZERO;
+            }
+            Message::PreviewLandscape(l) => {
+                self.preview.landscape = l;
+                self.preview.scroll = Vector::ZERO;
+            }
+            Message::SelectEntry(i) => {
+                if let Some(b) = self.board.block_of_entry(i) {
+                    self.select_block(Some(b));
+                    self.scroll_to_block(b);
+                }
+            }
+            Message::Entry(action) => self.entry_action(action),
+            Message::NewSectionName(s) => self.forms.new_section = s,
+            Message::AddSection => {
+                let name = if self.forms.new_section.trim().is_empty() {
+                    format!("Section {}", self.doc.score().sections.len() + 1)
+                } else {
+                    self.forms.new_section.trim().to_owned()
+                };
+                let after = self.block().and_then(|b| b.entry);
+                let after = after.or_else(|| self.doc.score().arrangement.len().checked_sub(1));
+                if let Some(out) = self.apply(Command::AddSection { name, after }) {
+                    self.forms.new_section.clear();
+                    self.refresh_board();
+                    if let Some(b) = out.entry.and_then(|e| self.board.block_of_entry(e)) {
+                        self.select_block(Some(b));
+                        self.scroll_to_block(b);
+                    }
+                }
+            }
+            Message::SectionName(s) => self.forms.name = s,
+            Message::SubmitSectionName => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    let name = self.forms.name.clone();
+                    self.apply(Command::RenameSection { section, name });
+                }
+            }
+            Message::SectionKey(fifths) => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    self.apply(Command::SetKey { section, fifths });
+                }
+            }
+            Message::SectionTime(beats, beat_type) => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    self.apply(Command::SetTime {
+                        section,
+                        time: TimeSignature { beats, beat_type },
+                    });
+                }
+            }
+            Message::TempoBpm(s) => self.forms.bpm = s,
+            Message::TempoText(s) => self.forms.tempo_text = s,
+            Message::SubmitTempo => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    let text =
+                        Some(self.forms.tempo_text.trim().to_owned()).filter(|t| !t.is_empty());
+                    let bpm: Option<f64> = self.forms.bpm.trim().parse().ok();
+                    let tempo = match (bpm, &text) {
+                        (None, None) => None,
+                        _ => Some(Tempo {
+                            text,
+                            beat_unit: Fraction::new(1, 4),
+                            bpm: bpm.unwrap_or(100.0),
+                            metronome: Some(bpm.is_some()),
+                            feel: None,
+                            offset: None,
+                            extra: Default::default(),
+                        }),
+                    };
+                    self.apply(Command::SetTempo { section, tempo });
+                }
+            }
+            Message::SectionPickup(quarters) => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    let pickup = (quarters > 0).then(|| Fraction::new(i64::from(quarters), 4));
+                    self.apply(Command::SetPickup { section, pickup });
+                }
+            }
+            Message::TransposeSection(semitones) => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    self.apply(Command::TransposeSection {
+                        section,
+                        semitones,
+                        flip: false,
+                    });
+                }
+            }
+            Message::ToggleHidden(inst) => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    let mut hidden = self.doc.score().sections[&section]
+                        .hidden_instruments
+                        .clone();
+                    if let Some(i) = hidden.iter().position(|h| *h == inst) {
+                        hidden.remove(i);
+                    } else {
+                        hidden.push(inst);
+                    }
+                    self.apply(Command::SetHiddenInstruments {
+                        section,
+                        instruments: hidden,
+                    });
+                }
+            }
+            Message::ToggleCollapsed => {
+                if let Some(section) = self.selected_section().map(str::to_owned)
+                    && !self.board_options.collapsed.remove(&section)
+                {
+                    self.board_options.collapsed.insert(section);
+                }
+            }
+            Message::Info(field, value) => {
+                self.apply(Command::SetInfo {
+                    field,
+                    value: Some(value),
+                });
+            }
+            Message::AddInstrument(name) => {
+                if let Some(instrument) = templates::instrument(&name) {
+                    self.apply(Command::AddInstrument { instrument });
+                }
+            }
+            Message::RemoveInstrument(id) => {
+                self.apply(Command::RemoveInstrument { id });
+                self.input.caret = None;
+                self.input.selected = None;
+                self.input.stop();
+            }
+            Message::NewViewName(s) => self.forms.new_view = s,
+            Message::AddView => {
+                let name = if self.forms.new_view.trim().is_empty() {
+                    format!("View {}", self.doc.score().views.len() + 1)
+                } else {
+                    self.forms.new_view.trim().to_owned()
+                };
+                let instruments = self
+                    .doc
+                    .score()
+                    .instruments
+                    .iter()
+                    .map(|i| i.id.clone())
+                    .collect();
+                if self.apply(Command::AddView { name, instruments }).is_some() {
+                    self.forms.new_view.clear();
+                }
+            }
+            Message::RenameView(id, name) => {
+                self.apply(Command::RenameView { id, name });
+            }
+            Message::ToggleViewInstrument(id, inst) => {
+                if let Some(view) = self.doc.score().views.iter().find(|v| v.id == id) {
+                    let mut instruments = view.instruments.clone();
+                    if let Some(i) = instruments.iter().position(|x| *x == inst) {
+                        instruments.remove(i);
+                    } else {
+                        instruments.push(inst);
+                    }
+                    self.apply(Command::SetViewInstruments { id, instruments });
+                }
+            }
+            Message::RemoveView(id) => {
+                if self.preview.target.as_deref() == Some(&id) {
+                    self.preview.target = None;
+                }
+                self.apply(Command::RemoveView { id });
+            }
+            Message::TextInput(value) => self.text_input(value),
+            Message::TextSubmit => self.text_commit(true),
+            Message::TextCancel => self.text_entry = None,
+            Message::New(template) => {
+                let score = templates::new_score(template, "Untitled");
+                *self = Editor::new(score, None, self.renderer.clone(), self.prefs.clone());
+                self.status = format!("New {} score", template.name());
+            }
+            Message::Open => {
+                if let Some(path) = files::pick_open() {
+                    self.open(&path);
+                }
+            }
+            Message::Save => return self.save(false),
+            Message::SaveAs => return self.save(true),
+            Message::Zoom(f) => {
+                let anchor = Vector::new(self.size.width / 2.0, self.size.height / 2.0);
+                self.zoom_at(anchor, f);
+            }
+            Message::FitWidth => {
+                let s = (self.size.width / self.board.width.max(1.0)).clamp(4.0, 16.0);
+                self.camera.zoom = s / crate::painter::BASE_STAFF_SPACE;
+                self.camera.offset = Vector::ZERO;
+            }
+            Message::ForceCpu(on) => {
+                self.prefs.force_cpu_rendering = on;
+                self.save_prefs();
+                self.status = "Force CPU rendering takes effect when Notare starts again".into();
+            }
+            Message::About(on) => self.about = on,
+            Message::Smoke(shot) => return crate::smoke::finish(&shot, &self.renderer),
+        }
+        Task::none()
+    }
+
+    fn save_prefs(&mut self) {
+        if let Err(e) = self.prefs.save() {
+            self.status = format!("Could not save preferences: {e}");
+        }
+    }
+
+    /// Opens a file in this window.
+    pub fn open(&mut self, path: &std::path::Path) {
+        match files::open(path) {
+            Ok(opened) => {
+                let read_only = opened.read_only;
+                *self = Editor::new(
+                    opened.score,
+                    Some(opened.path),
+                    self.renderer.clone(),
+                    self.prefs.clone(),
+                );
+                self.read_only = read_only;
+                if read_only {
+                    self.status = "This file is from a newer Notare: it opens read-only".into();
+                }
+            }
+            Err(e) => self.status = e,
+        }
+    }
+
+    fn save(&mut self, ask: bool) -> Task<Message> {
+        if self.read_only {
+            self.status = "This file is from a newer Notare and cannot be saved over".into();
+            return Task::none();
+        }
+        let path = match (&self.path, ask) {
+            (Some(p), false) => Some(p.clone()),
+            _ => files::pick_save(self.doc.score().info.title.as_deref().unwrap_or("")),
+        };
+        if let Some(path) = path {
+            self.save_to(&path);
+        }
+        Task::none()
+    }
+
+    /// Saves to a path.
+    pub fn save_to(&mut self, path: &std::path::Path) {
+        match files::save(path, self.doc.score()) {
+            Ok(()) => {
+                self.doc.mark_saved();
+                self.path = Some(path.to_owned());
+                self.status = format!("Saved {}", path.display());
+            }
+            Err(e) => self.status = e,
+        }
+    }
+
+    /// After undo or redo: drop a selection that no longer exists.
+    fn fix_selection(&mut self) {
+        if let Some((section, event)) = &self.input.selected {
+            let gone = self
+                .doc
+                .score()
+                .sections
+                .get(section)
+                .is_none_or(|s| notare_engine::edit::find_event(s, event).is_none());
+            if gone {
+                self.input.selected = None;
+            }
+        }
+        if let Some(c) = &self.input.caret
+            && !self.doc.score().sections.contains_key(&c.loc.section)
+        {
+            self.input.caret = None;
+            self.input.stop();
+        }
+    }
+
+    fn entry_action(&mut self, action: EntryAction) {
+        let Some(index) = self.block().and_then(|b| b.entry) else {
+            self.status = "Select a section in the arrangement first".into();
+            return;
+        };
+        let section = self.selected_section().unwrap_or_default().to_owned();
+        let n = self.doc.score().arrangement.len();
+        let command = match action {
+            EntryAction::LinkedRepeat => Command::LinkedRepeat { index },
+            EntryAction::Duplicate => Command::Duplicate { index },
+            EntryAction::MakeIndependent => Command::MakeIndependent { index },
+            EntryAction::AddEnding => {
+                let base = self.doc.score().sections[&section]
+                    .ending_of
+                    .clone()
+                    .unwrap_or(section);
+                Command::AddAlternateEnding { section: base }
+            }
+            EntryAction::Delete => Command::RemoveEntry { index },
+            EntryAction::Up if index > 0 => Command::MoveEntry {
+                from: index,
+                to: index - 1,
+            },
+            EntryAction::Down if index + 1 < n => Command::MoveEntry {
+                from: index,
+                to: index + 1,
+            },
+            EntryAction::Up | EntryAction::Down => return,
+        };
+        let delete = action == EntryAction::Delete;
+        if let Some(out) = self.apply(command) {
+            self.refresh_board();
+            let entry = out
+                .entry
+                .or(if delete { index.checked_sub(1) } else { None });
+            let block = entry.and_then(|e| self.board.block_of_entry(e));
+            self.select_block(block);
+            if delete {
+                self.fix_selection();
+            }
+        }
+    }
+
+    fn scroll_to_block(&mut self, b: usize) {
+        let block = &self.board.blocks[b];
+        let (x, y) = self.camera.to_screen(block.x, block.y);
+        if y < 0.0 || y > self.size.height * 0.7 {
+            self.camera.offset.y += y - 20.0;
+        }
+        if x < 0.0 || x > self.size.width * 0.7 {
+            self.camera.offset.x += x - 20.0;
+        }
+        self.clamp_camera();
+    }
+
+    /// Keeps the caret on screen while typing.
+    fn follow_caret(&mut self) {
+        let marks = self.marks();
+        let Some((bi, x, top)) = marks.caret else {
+            return;
+        };
+        let block = &self.board.blocks[bi];
+        let (sx, sy) = block.strip_origin();
+        let (px, py) = self.camera.to_screen(sx + x, sy + top);
+        let margin = 80.0;
+        if px > self.size.width - margin {
+            self.camera.offset.x += px - self.size.width * 0.5;
+        } else if px < crate::painter::GUTTER + 10.0 && self.camera.offset.x > 0.0 {
+            self.camera.offset.x += px - self.size.width * 0.3;
+        }
+        if py > self.size.height - margin || py < 20.0 {
+            self.camera.offset.y += py - self.size.height * 0.3;
+        }
+        self.clamp_camera();
+    }
+
+    fn zoom_at(&mut self, anchor: Vector, factor: f32) {
+        let old = self.camera.zoom;
+        self.camera.zoom = (old * factor).clamp(0.3, 6.0);
+        let k = self.camera.zoom / old;
+        self.camera.offset = (self.camera.offset + anchor) * k - anchor;
+        self.clamp_camera();
+    }
+
+    fn key(&mut self, key: KeyPress) -> Task<Message> {
+        let m = key.mods;
+        // Editor shortcuts first.
+        if m.command {
+            match key.code {
+                KeyCode::Letter('z') if m.shift => return self.update(Message::Redo),
+                KeyCode::Letter('z') => return self.update(Message::Undo),
+                KeyCode::Letter('y') => return self.update(Message::Redo),
+                KeyCode::Letter('s') if m.shift => return self.update(Message::SaveAs),
+                KeyCode::Letter('s') => return self.update(Message::Save),
+                KeyCode::Letter('o') => return self.update(Message::Open),
+                KeyCode::Letter('p') if m.shift => {
+                    let mode = if self.mode == Mode::Edit {
+                        Mode::Preview
+                    } else {
+                        Mode::Edit
+                    };
+                    return self.update(Message::Mode(mode));
+                }
+                KeyCode::Symbol('=' | '+') => return self.update(Message::Zoom(1.25)),
+                KeyCode::Symbol('-') => return self.update(Message::Zoom(0.8)),
+                _ => {}
+            }
+        }
+        if self.mode == Mode::Preview {
+            return Task::none();
+        }
+        // In a linked repeat only lyrics can be typed; notes belong to the source.
+        if let Some(block) = self.block()
+            && !block.editable()
+            && self.input.selected.is_some()
+        {
+            let lyric = key.code == KeyCode::Letter('l') && m.command;
+            let navigation = matches!(key.code, KeyCode::Left | KeyCode::Right | KeyCode::Escape);
+            if !lyric && !navigation {
+                self.status = "This is a linked repeat: its notes are the source's. Use Make independent to change them.".into();
+                return Task::none();
+            }
+        }
+        if self.read_only && !matches!(key.code, KeyCode::Left | KeyCode::Right | KeyCode::Escape) {
+            self.status = "This file is from a newer Notare and opens read-only".into();
+            return Task::none();
+        }
+        // N with nothing selected starts at the selected section.
+        if key.code == KeyCode::Letter('n')
+            && !m.command
+            && self.input.profile == Profile::Sibelius
+            && !self.input.active
+            && self.input.selected.is_none()
+            && self.input.caret.is_none()
+            && let Some(caret) = self.default_caret()
+        {
+            self.input.start(caret);
+            return Task::none();
+        }
+        // Finale's caret is on as soon as a duration is chosen.
+        if self.input.profile == Profile::FinaleSimple
+            && !self.input.active
+            && matches!(key.code, KeyCode::Digit(1..=7))
+            && !m.alt
+            && self.input.selected.is_none()
+            && let Some(caret) = self.input.caret.clone().or_else(|| self.default_caret())
+        {
+            self.input.start(caret);
+        }
+        match self.input.key(&mut self.doc, key) {
+            Effect::Unhandled => {}
+            Effect::State => self.status.clear(),
+            Effect::Edited(_) => {
+                self.status.clear();
+                self.refresh_board();
+                self.follow_caret();
+            }
+            Effect::Request(kind) => {
+                self.open_text(kind);
+                if self.text_entry.is_some() {
+                    return iced::widget::operation::focus(crate::ui::TEXT_ENTRY);
+                }
+            }
+            Effect::Status(s) => self.status = s,
+        }
+        Task::none()
+    }
+
+    /// The start of the selected section's first staff.
+    fn default_caret(&self) -> Option<Caret> {
+        let block = self
+            .block()
+            .filter(|b| b.editable())
+            .or_else(|| self.board.blocks.iter().find(|b| b.editable()))?;
+        let staff = block.strip.as_ref()?.map.staves.first()?.staff.clone();
+        Some(Caret {
+            loc: Loc {
+                section: block.section.clone(),
+                staff,
+                voice: 0,
+            },
+            at: Fraction::ZERO,
+            pitch: None,
+        })
+    }
+
+    fn surface(&mut self, event: SurfaceEvent) -> Task<Message> {
+        if self.mode == Mode::Preview {
+            if let SurfaceEvent::Scrolled { dx, dy, .. } = event {
+                self.preview.scroll.x =
+                    (self.preview.scroll.x - dx - if self.preview.landscape { dy } else { 0.0 })
+                        .max(0.0);
+                if !self.preview.landscape {
+                    self.preview.scroll.y = (self.preview.scroll.y - dy).max(0.0);
+                }
+            }
+            if let SurfaceEvent::Resized(size) = event {
+                self.size = size;
+            }
+            return Task::none();
+        }
+        match event {
+            SurfaceEvent::Resized(size) => {
+                self.size = size;
+                self.clamp_camera();
+            }
+            SurfaceEvent::Scrolled {
+                at,
+                dx,
+                dy,
+                modifiers,
+            } => {
+                if modifiers.command() {
+                    self.zoom_at(Vector::new(at.x, at.y), 1.0 + dy / 400.0);
+                } else if modifiers.shift() {
+                    self.camera.offset.x -= dy + dx;
+                } else {
+                    self.camera.offset.x -= dx;
+                    self.camera.offset.y -= dy;
+                }
+                self.clamp_camera();
+            }
+            SurfaceEvent::Moved { at } => {
+                if let Some((start, offset)) = self.drag {
+                    self.camera.offset = offset - Vector::new(at.x - start.x, at.y - start.y);
+                    self.clamp_camera();
+                }
+                self.hover = Some(at);
+            }
+            SurfaceEvent::Left => self.hover = None,
+            SurfaceEvent::Pressed {
+                at,
+                button,
+                modifiers,
+            } => {
+                if button == iced::mouse::Button::Middle
+                    || (button == iced::mouse::Button::Left && self.space)
+                {
+                    self.drag = Some((at, self.camera.offset));
+                } else if button == iced::mouse::Button::Left {
+                    self.click(at, modifiers.shift());
+                }
+            }
+            SurfaceEvent::Released { .. } => self.drag = None,
+        }
+        Task::none()
+    }
+
+    /// A click on the canvas.
+    pub fn click(&mut self, at: Point, shift: bool) {
+        let (bx, by) = self.camera.to_board(at.x, at.y);
+        let Some(hit) = self.board.hit(bx, by) else {
+            self.input.selected = None;
+            return;
+        };
+        let block = self.board.blocks[hit.block].clone();
+        if hit.header {
+            if let BlockKind::LinkedRepeat { .. } = block.kind {
+                let id = self.doc.score().arrangement[block.entry.expect("in arrangement")]
+                    .id
+                    .clone();
+                if !self.board_options.expanded.remove(&id) {
+                    self.board_options.expanded.insert(id);
+                }
+            }
+            self.select_block(Some(hit.block));
+            return;
+        }
+        self.select_block(Some(hit.block));
+        // Mouse entry in note input.
+        if self.input.active && block.editable() {
+            if let (Some(event), true) = (hit.event.as_ref().or(hit.column.as_ref()), shift) {
+                // Shift-click adds the pitch to the chord under the pointer.
+                if let Some((_, _, _, caret, pitch, _)) = self.mouse_target(at) {
+                    let stored = self
+                        .input
+                        .to_stored(self.doc.score(), &caret.loc.staff, pitch);
+                    self.apply(Command::AddPitch {
+                        section: block.section.clone(),
+                        event: event.clone(),
+                        pitch: stored,
+                    });
+                }
+                return;
+            }
+            if let Some((_, _, _, caret, pitch, _)) = self.mouse_target(at) {
+                let stored = self
+                    .input
+                    .to_stored(self.doc.score(), &caret.loc.staff, pitch);
+                let dur = self.input.value();
+                if let Some(out) = self.apply(Command::PlaceEvent {
+                    loc: caret.loc.clone(),
+                    at: caret.at,
+                    dur,
+                    pitches: vec![stored],
+                    mode: self.input.mode,
+                }) {
+                    self.input.caret = Some(Caret {
+                        at: out.next_at.unwrap_or(caret.at),
+                        ..caret
+                    });
+                    self.input.selected = out.event;
+                }
+            }
+            return;
+        }
+        // Otherwise select the event, or place the caret for note input.
+        let strip = block.strip.as_ref().expect("not a header");
+        if let Some(event) = hit.event {
+            self.input.selected = Some((block.section.clone(), event.clone()));
+            if let Ok((loc, at)) =
+                notare_engine::input::locate(self.doc.score(), &block.section, &event)
+            {
+                self.input.caret = Some(Caret {
+                    loc,
+                    at,
+                    pitch: None,
+                });
+            }
+        } else {
+            self.input.selected = None;
+            if let (Some(s), Some(b)) = (hit.staff, hit.bar) {
+                let bar = &strip.map.bars[b];
+                let at = if hit.local.0 >= bar.right {
+                    bar.end
+                } else {
+                    bar.start
+                };
+                self.input.caret = Some(Caret {
+                    loc: Loc {
+                        section: block.section.clone(),
+                        staff: strip.map.staves[s].staff.clone(),
+                        voice: self.input.caret.as_ref().map_or(0, |c| c.loc.voice),
+                    },
+                    at,
+                    pitch: None,
+                });
+            }
+        }
+    }
+
+    // ---- Lyrics, Chord Symbols and text ----
+
+    fn open_text(&mut self, kind: TextRequest) {
+        let Some((section, event)) = self.input.selected.clone() else {
+            self.status = "Select a note first".into();
+            return;
+        };
+        // On an expanded linked repeat, lyrics go to that repeat.
+        let target = match self.block() {
+            Some(b) if b.section == section && matches!(b.kind, BlockKind::LinkedRepeat { .. }) => {
+                let entry = b.entry.expect("in arrangement");
+                LyricTarget::Entry(self.doc.score().arrangement[entry].id.clone())
+            }
+            _ => LyricTarget::Section(section.clone()),
+        };
+        if kind != TextRequest::Lyric && matches!(target, LyricTarget::Entry(_)) {
+            self.status = "A linked repeat only has its own lyrics".into();
+            return;
+        }
+        let value = match kind {
+            TextRequest::RehearsalMark => {
+                let n = self
+                    .doc
+                    .score()
+                    .sections
+                    .values()
+                    .map(|s| s.rehearsal_marks.len())
+                    .sum::<usize>();
+                char::from(b'A' + (n % 26) as u8).to_string()
+            }
+            _ => String::new(),
+        };
+        self.input.stop();
+        self.text_entry = Some(TextEntry {
+            kind,
+            value,
+            section,
+            event,
+            target,
+            in_word: false,
+            committed: String::new(),
+        });
+    }
+
+    fn text_input(&mut self, value: String) {
+        let Some(entry) = &mut self.text_entry else {
+            return;
+        };
+        let full = value.clone();
+        let value = match value.strip_prefix(entry.committed.as_str()) {
+            Some(rest) if !entry.committed.is_empty() => rest.to_owned(),
+            _ => {
+                entry.committed.clear();
+                value
+            }
+        };
+        let advance = match entry.kind {
+            TextRequest::Lyric => value.ends_with(' ') || value.ends_with('-'),
+            TextRequest::ChordSymbol => value.ends_with(' '),
+            _ => false,
+        };
+        entry.value = value;
+        if advance {
+            self.text_commit(false);
+            // Moved on: the box still shows `full` until it is drawn again.
+            if let Some(entry) = &mut self.text_entry
+                && entry.value.is_empty()
+            {
+                entry.committed = full;
+            }
+        }
+    }
+
+    /// Commits the text box. Lyrics and Chord Symbols move on to the next
+    /// note unless `close`.
+    fn text_commit(&mut self, close: bool) {
+        let Some(entry) = self.text_entry.clone() else {
+            return;
+        };
+        let raw = entry.value.clone();
+        let hyphen = raw.ends_with('-');
+        let text = raw.trim().trim_end_matches('-').trim().to_owned();
+        let at = notare_engine::input::locate(self.doc.score(), &entry.section, &entry.event)
+            .map(|(_, at)| at)
+            .ok();
+        let mut next_word = entry.in_word;
+        let ok = match entry.kind {
+            TextRequest::Lyric => {
+                let syllabic = match (entry.in_word, hyphen) {
+                    (false, false) => Syllabic::Single,
+                    (false, true) => Syllabic::Begin,
+                    (true, true) => Syllabic::Middle,
+                    (true, false) => Syllabic::End,
+                };
+                next_word = hyphen;
+                if text.is_empty() {
+                    true
+                } else {
+                    self.apply(Command::SetLyric {
+                        target: entry.target.clone(),
+                        event: entry.event.clone(),
+                        text: Some(text),
+                        syllabic: Some(syllabic),
+                        extend: false,
+                    })
+                    .is_some()
+                }
+            }
+            TextRequest::ChordSymbol => {
+                if text.is_empty() {
+                    true
+                } else if let Some(chord) = notare_engine::edit::parse_chord(&text) {
+                    self.apply(Command::SetChordSymbol {
+                        section: entry.section.clone(),
+                        at: at.unwrap_or(Fraction::ZERO),
+                        chord: Some(chord),
+                    })
+                    .is_some()
+                } else {
+                    self.status = format!("{text:?} is not a Chord Symbol (try C, Am7, F/A)");
+                    false
+                }
+            }
+            TextRequest::Expression | TextRequest::Technique => {
+                let kind = if entry.kind == TextRequest::Expression {
+                    TextType::Expression
+                } else {
+                    TextType::Technique
+                };
+                text.is_empty()
+                    || self
+                        .apply(Command::AddText {
+                            section: entry.section.clone(),
+                            event: entry.event.clone(),
+                            kind,
+                            text,
+                        })
+                        .is_some()
+            }
+            TextRequest::RehearsalMark => {
+                let s = &self.doc.score().sections[&entry.section];
+                let bar = notare_engine::edit::bar_at(s, at.unwrap_or(Fraction::ZERO)).0;
+                self.apply(Command::SetRehearsalMark {
+                    section: entry.section.clone(),
+                    at: bar,
+                    text: Some(text),
+                })
+                .is_some()
+            }
+        };
+        if !ok {
+            return;
+        }
+        let moves = matches!(entry.kind, TextRequest::Lyric | TextRequest::ChordSymbol);
+        if close || !moves {
+            self.text_entry = None;
+            return;
+        }
+        // Move to the next note in the voice.
+        let next = next_note(self.doc.score(), &entry.section, &entry.event);
+        match next {
+            Some(event) => {
+                self.input.selected = Some((entry.section.clone(), event.clone()));
+                self.text_entry = Some(TextEntry {
+                    value: String::new(),
+                    event,
+                    in_word: next_word,
+                    committed: String::new(),
+                    ..entry
+                });
+            }
+            None => self.text_entry = None,
+        }
+    }
+
+    /// Lays out Preview again when the score or its settings changed.
+    fn refresh_preview(&mut self) {
+        if self.mode != Mode::Preview {
+            return;
+        }
+        let (_, w, h) = crate::painter::DEVICES[self.preview.device];
+        let device = if self.preview.landscape {
+            (h, w)
+        } else {
+            (w, h)
+        };
+        let key = self.doc.revision();
+        let fresh = matches!(&self.preview_cache, Some((k, p, _, _)) if *k == key && p.target == self.preview.target && p.transpose == self.preview.transpose && p.device == self.preview.device && p.landscape == self.preview.landscape);
+        if !fresh {
+            let options = notare_layout::Options {
+                target: self.preview.target.clone(),
+                transpose: self.preview.transpose,
+                instrument_pitch: self.input.instrument_pitch,
+                viewport: Some(notare_layout::Viewport {
+                    width: device.0,
+                    height: device.1,
+                }),
+                ..Default::default()
+            };
+            let layout = notare_layout::layout(self.doc.score(), &options);
+            self.preview_cache = Some((
+                key,
+                self.preview.clone(),
+                Arc::new(layout.display_list),
+                layout.staff_space,
+            ));
+        }
+    }
+
+    /// The Preview painter, once Preview has been laid out.
+    pub fn preview_painter(&self) -> Option<PreviewPainter> {
+        let (_, w, h) = crate::painter::DEVICES[self.preview.device];
+        let device = if self.preview.landscape {
+            (h, w)
+        } else {
+            (w, h)
+        };
+        let key = self.doc.revision();
+        let (_, _, list, staff_space) = self.preview_cache.clone()?;
+        Some(PreviewPainter {
+            list,
+            staff_space,
+            device,
+            scroll: self.preview.scroll,
+            revision: key
+                ^ (self.preview.device as u64) << 50
+                ^ u64::from(self.preview.landscape) << 55
+                ^ ((self.preview.transpose + 20) as u64 * 7919)
+                ^ self
+                    .preview
+                    .target
+                    .as_ref()
+                    .map_or(0, |t| t.len() as u64 * 104_729),
+        })
+    }
+
+    /// The Keypad duration buttons send the key for the current profile.
+    pub fn duration_key(&self, dur: Fraction) -> KeyPress {
+        let sib = [
+            (Fraction::new(1, 32), 1),
+            (Fraction::new(1, 16), 2),
+            (Fraction::new(1, 8), 3),
+            (Fraction::new(1, 4), 4),
+            (Fraction::new(1, 2), 5),
+            (Fraction::new(1, 1), 6),
+        ];
+        let d = sib.iter().find(|(f, _)| *f == dur).map_or(4, |x| x.1);
+        match self.input.profile {
+            Profile::Sibelius => KeyPress::plain(KeyCode::Pad(PadKey::Digit(d))),
+            Profile::FinaleSimple => {
+                let k = KeyPress::plain(KeyCode::Digit(d + 1));
+                if self.input.active {
+                    k
+                } else {
+                    KeyPress::with(
+                        KeyCode::Digit(d + 1),
+                        Mods {
+                            alt: true,
+                            ..Default::default()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// The next note (not a rest or grace note) after an event in its voice.
+fn next_note(score: &Score, section: &str, event: &str) -> Option<String> {
+    let s = score.sections.get(section)?;
+    let (staff, v, i) = notare_engine::edit::find_event(s, event)?;
+    s.staves[&staff].voices[v][i + 1..]
+        .iter()
+        .find(|e| e.grace.is_none() && !e.notes.is_empty())
+        .map(|e| e.id.clone())
+}
+
+fn hash_sets(options: &BoardOptions) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mut c: Vec<_> = options.collapsed.iter().collect();
+    c.sort();
+    c.hash(&mut h);
+    let mut e: Vec<_> = options.expanded.iter().collect();
+    e.sort();
+    e.hash(&mut h);
+    h.finish()
+}

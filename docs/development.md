@@ -104,7 +104,7 @@ branch protection.
 The desktop editor paints its canvas with Vello on the GPU, or with
 `vello_cpu` when there is no usable GPU. Both paint the same frame
 (`notare_vello::Frame`), so they draw identically. At startup the editor
-logs its choice (`notare: renderer: ...`) and shows it in the window:
+logs its choice (`notare: renderer: ...`) and shows it under About:
 
 - `--cpu-render`, `NOTARE_RENDERER=cpu` or the Force CPU rendering preference
   skip the GPU. Iced's own UI then uses tiny-skia; the editor restarts itself
@@ -120,3 +120,32 @@ checks a screenshot of its window for painted music, and exits; CI runs it on
 Linux (under `xvfb-run`), macOS and Windows. Preferences live in
 `preferences.json` in the platform's config folder (`~/.config/notare` on
 Linux).
+
+## Using the editor
+
+`cargo run -p notare-desktop` opens a new lead sheet;
+`cargo run -p notare-desktop -- path/to/song.notare` opens a file. Press **N**
+(Sibelius keys) to start note input at the selected section, or choose a
+value with **1** to **7** (Finale Simple keys); switch key maps in the
+toolbar.
+
+| | Sibelius | Finale Simple |
+| --- | --- | --- |
+| Note value | Keypad 1–6 (32nd to whole) | 1–7 (64th to whole) |
+| Dot, rest, tie | Keypad . , 0, Enter | . , 0 or Tab, T |
+| Natural, sharp, flat | Keypad 7, 8, 9 | N, +, − |
+| Note | A–G (Shift adds to the chord) | A–G, or Enter at the caret |
+| Interval | 1–9 above (Shift: below) | F2–F8 |
+| Move pitch | Up, Down; Ctrl for an octave | Alt+Up, Alt+Down |
+| Triplet | Ctrl+3 | 9 |
+
+Both: Alt+1–4 voices, Ctrl+G grace note, Ctrl+L lyrics, Ctrl+K Chord
+Symbols, Ctrl+E expression, Ctrl+T technique, Ctrl+R Rehearsal Mark, Delete,
+Left and Right to move, Escape to stop, Ctrl+Z and Ctrl+Y to undo and redo,
+Ctrl+Shift+P for Preview. With the mouse: in note input, click on the staff
+to place the shadow note and Shift-click to add to a chord; scroll to pan,
+Ctrl-scroll to zoom, and hold Space or the middle button to drag.
+
+`cargo test -p notare-desktop gate` enters a lead sheet and a choir score
+through the editor with the CPU renderer; pictures of the result are written
+to `target/gate/`.

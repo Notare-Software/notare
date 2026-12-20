@@ -10,5 +10,7 @@
   below the staff, and how notes move apart to make room.
 - [Phase 0](phase-0.md): what Phase 0 delivered and how its gate was met.
 - [Phase 1](phase-1.md): what Phase 1 delivered and how its gate was met.
-- [Development](development.md): building, testing, golden images and the CI
-  layout.
+- [Phase 2](phase-2.md): what Phase 2 (the editor MVP) delivered and how its
+  gate was met.
+- [Development](development.md): building, testing, golden images, the CI
+  layout, rendering backends and the editor's keys.
