@@ -28,6 +28,9 @@ pub(crate) mod pad {
     pub const SYSTEM: f32 = 1.0;
     /// Section names.
     pub const SECTION: f32 = 0.8;
+    /// Section names stay at least this far above the top staff line, so
+    /// they read as headings even with nothing else above the staff.
+    pub const SECTION_MIN: f32 = 3.0;
 }
 
 /// Extra width searched on each side of a box when finding the skyline under
@@ -95,13 +98,19 @@ impl Row {
 
     /// Places the row above the staff.
     pub fn above(self, out: &mut Out, pad: f32) {
+        self.above_at_least(out, pad, 0.0);
+    }
+
+    /// Places the row above the staff, at least `pad` above the line
+    /// `y = ceiling` even where nothing else is in the way.
+    pub fn above_at_least(self, out: &mut Out, pad: f32, ceiling: f32) {
         for row in self.rows {
             let y = row
                 .ink
                 .iter()
                 .map(|r| {
-                    let ceiling = out.top_in(r.x0 - SIDE, r.x1 + SIDE).unwrap_or(0.0).min(0.0);
-                    ceiling - pad - r.y1
+                    let top = out.top_in(r.x0 - SIDE, r.x1 + SIDE).unwrap_or(0.0);
+                    top.min(ceiling) - pad - r.y1
                 })
                 .reduce(f32::min);
             if let Some(y) = y {

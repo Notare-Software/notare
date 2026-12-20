@@ -318,8 +318,28 @@ impl Out {
         let (c1x, c2x) = (x1 + w * SLUR_REACH, x2 - w * SLUR_REACH);
         let k = height * 1.33;
         let inner = (height - height.signum() * thickness) * 1.33;
-        self.path(
-            vec![
+        // Ink along the curve itself, not its control points, so marks can
+        // sit close over a slur.
+        let at = |t: f32| {
+            let u = 1.0 - t;
+            let x = u * u * u * x1 + 3.0 * u * u * t * c1x + 3.0 * u * t * t * c2x + t * t * t * x2;
+            let y = slur_base_y(y1, y2, t) + SLUR_LIFT * t * u * height;
+            (x, y)
+        };
+        let mut prev = at(0.0);
+        for i in 1..=16 {
+            let p = at(i as f32 / 16.0);
+            let h = thickness + 0.05;
+            self.ink_box(Rect::new(
+                prev.0,
+                p.0,
+                prev.1.min(p.1) - h,
+                prev.1.max(p.1) + h,
+            ));
+            prev = p;
+        }
+        self.items.push(Item::Path {
+            ops: vec![
                 PathOp::MoveTo { x: x1, y: y1 },
                 PathOp::CubicTo {
                     x1: c1x,
@@ -339,9 +359,9 @@ impl Out {
                 },
                 PathOp::Close,
             ],
-            true,
-            0.0,
-        );
+            fill: true,
+            thickness: 0.0,
+        });
     }
 
     /// A small open circle (hairpin niente).

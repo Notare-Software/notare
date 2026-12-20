@@ -1416,7 +1416,7 @@ impl Engraver<'_, '_> {
                 });
             }
         }
-        names.above(out, pad::SECTION);
+        names.above_at_least(out, pad::SECTION, pad::SECTION - pad::SECTION_MIN);
 
         // 8. Tempo marks, Rehearsal Marks and system text, outside the section
         // names, never overlapping each other (H7).
@@ -1592,12 +1592,20 @@ fn draw_tempo(out: &mut Out, tempo: &notare_model::Tempo, x: f32, y: f32) -> f32
             cx += 0.6;
         }
         let bpm = if tempo.bpm.fract() == 0.0 {
-            format!("= {}", tempo.bpm as i64)
+            format!("{}", tempo.bpm as i64)
         } else {
-            format!("= {}", tempo.bpm)
+            format!("{}", tempo.bpm)
         };
-        out.text(&bpm, cx + 0.2, y, 1.5, Align::Start, TextStyle::Tempo);
-        cx += 0.2 + text::text_width(&bpm, 1.5, true);
+        // The equals sign as two strokes: every renderer draws lines the same
+        // way, while a text "=" moves by a pixel with each one's hinting.
+        let size = 1.5;
+        let eq = text::text_width("= ", size, true);
+        let (x0, x1) = (cx + 0.2 + 0.08 * size, cx + 0.2 + 0.52 * size);
+        for h in [0.24, 0.45] {
+            out.line(x0, y - h * size, x1, y - h * size, 0.1 * size);
+        }
+        out.text(&bpm, cx + 0.2 + eq, y, size, Align::Start, TextStyle::Tempo);
+        cx += 0.2 + eq + text::text_width(&bpm, size, true);
     }
     cx - x
 }
