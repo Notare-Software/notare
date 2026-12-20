@@ -308,17 +308,7 @@ impl Out {
         let inner = height - height.signum() * thickness;
         let (o1, o2) = (control(0.2, height), control(0.8, height));
         let (i1, i2) = (control(0.2, inner), control(0.8, inner));
-        let points = (0..=16)
-            .map(|i| {
-                let t = i as f32 / 16.0;
-                let u = 1.0 - t;
-                let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-                (
-                    a * x1 + b * o1.0 + c * o2.0 + d * x2,
-                    a * y1 + b * o1.1 + c * o2.1 + d * y2,
-                )
-            })
-            .collect::<Vec<(f32, f32)>>();
+        let points = arc_points(x1, y1, x2, y2, height);
         // Ink along the curve itself, not its control points, so marks can
         // sit close over a slur.
         let h = thickness.abs() + 0.05;
@@ -429,6 +419,28 @@ impl Out {
             other.items.push(shift(item, dx, dy));
         }
     }
+}
+
+/// Points along the outer edge of the curve [`Out::arc`] draws, without
+/// drawing it.
+pub(crate) fn arc_points(x1: f32, y1: f32, x2: f32, y2: f32, height: f32) -> Vec<(f32, f32)> {
+    let (dx, dy) = (x2 - x1, y2 - y1);
+    let len = (dx * dx + dy * dy).sqrt().max(f32::EPSILON);
+    let (nx, ny) = (-dy / len, dx / len);
+    let k = height / 0.75;
+    let o1 = (x1 + dx * 0.2 + nx * k, y1 + dy * 0.2 + ny * k);
+    let o2 = (x1 + dx * 0.8 + nx * k, y1 + dy * 0.8 + ny * k);
+    (0..=16)
+        .map(|i| {
+            let t = i as f32 / 16.0;
+            let u = 1.0 - t;
+            let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+            (
+                a * x1 + b * o1.0 + c * o2.0 + d * x2,
+                a * y1 + b * o1.1 + c * o2.1 + d * y2,
+            )
+        })
+        .collect()
 }
 
 /// The box of a line of text: ascent 0.75 and descent 0.25 of its size.

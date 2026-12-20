@@ -91,10 +91,10 @@ squeezed.
 
 A slur goes above unless every stemmed note at its ends has its stem up. Its
 ends sit past the notehead, or by the stem tip on the stem side, and clear
-articulations on the notehead side by 0.4 sp. The slope is limited, so the
-end nearer the staff moves out on a steep run. The curve has steep ends and a
-flatter middle; it rises, then its ends move out, until it clears the notes
-in between. Tuplet brackets move outside any slur on their side. The skyline
+articulations on the notehead side by 0.4 sp. The ends stay at their notes
+however steep the slur. The curve has steep ends and a flatter middle, and
+bends further (up to 0.8 + 0.15 × width sp, at most 4 sp) until it clears the
+notes in between; only past that limit do the ends move out. Tuplet brackets move outside any slur on their side. The skyline
 follows the curve itself, not its control points, so marks above a slur sit
 close to it.
 

@@ -945,34 +945,42 @@ impl Engraver<'_, '_> {
                     |out: &mut Out, x1: f32, y1: f32, x2: f32, y2: f32, inner: &[EvGeom]| {
                         let w = (x2 - x1).max(1.0);
                         let (mut y1, mut y2) = (y1, y2);
-                        // Keep the slope gentle: move the end nearer the staff out.
-                        let max_rise = (w * 0.12).clamp(0.5, 1.5);
-                        if outside(y2, y1) > max_rise {
-                            y1 = y2 - sign * max_rise;
-                        } else if outside(y1, y2) > max_rise {
-                            y2 = y1 - sign * max_rise;
-                        }
-                        let max_h = (0.6 + w * 0.12).min(2.5);
+                        // The ends stay at their notes, however steep the
+                        // slur. The curve bends further, up to its limit, to
+                        // clear the notes in between; only past that do the
+                        // ends move out.
+                        let max_h = (0.8 + w * 0.15).min(4.0);
                         let mut h = (0.5 + w * 0.06).min(2.0);
-                        // Raise the curve, then the ends, to clear the notes in between.
-                        let need = |h: f32| {
+                        let deficit = |y1: f32, y2: f32, h: f32| {
+                            let points = out::arc_points(x1, y1, x2, y2, sign * h);
                             inner
                                 .iter()
-                                .map(|g| {
-                                    let t = ((g.x + g.head_w / 2.0 - x1) / w).clamp(0.05, 0.95);
-                                    let chord = y1 + (y2 - y1) * t;
-                                    // The curve's offset from the chord at t,
-                                    // close enough for gentle slopes.
-                                    let bulge = h / 0.75 * 3.0 * t * (1.0 - t);
-                                    outside(clear_y(g), chord) - bulge
+                                .filter_map(|g| {
+                                    let cx = g.x + g.head_w / 2.0;
+                                    // The curve's outermost y over the note.
+                                    let cy = points
+                                        .windows(2)
+                                        .filter(|p| {
+                                            p[0].0.min(p[1].0) <= cx && cx <= p[0].0.max(p[1].0)
+                                        })
+                                        .map(|p| {
+                                            let ((ax, ay), (bx, by)) = (p[0], p[1]);
+                                            let t = if (bx - ax).abs() < 1e-4 {
+                                                0.5
+                                            } else {
+                                                (cx - ax) / (bx - ax)
+                                            };
+                                            ay + (by - ay) * t
+                                        })
+                                        .reduce(|a, b| if outside(a, b) > 0.0 { a } else { b })?;
+                                    Some(outside(clear_y(g), cy))
                                 })
                                 .fold(0.0_f32, f32::max)
                         };
-                        let deficit = need(h);
-                        if deficit > 0.0 {
-                            h = (h + deficit * 1.5).min(max_h);
+                        while deficit(y1, y2, h) > 0.0 && h < max_h {
+                            h = (h + 0.25).min(max_h);
                         }
-                        let shift = need(h);
+                        let shift = deficit(y1, y2, h);
                         y1 += sign * shift;
                         y2 += sign * shift;
                         out.arc(x1, y1, x2, y2, sign * h, 0.2)
