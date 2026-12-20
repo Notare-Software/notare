@@ -1,33 +1,47 @@
 //! Paints a Notare [`DisplayList`] with [Vello](https://github.com/linebender/vello).
 //!
-//! The desktop editor uses [`build_scene`] inside an Iced shader widget, and
-//! [`render_image`] renders the same scene offscreen for golden images.
+//! The desktop editor paints a [`Frame`] (display lists plus editor marks such
+//! as the selection and the caret) through one of two backends with the same
+//! output: Vello on the GPU ([`Frame::to_scene`], inside an Iced shader
+//! widget), or [`vello_cpu`] into a pixel buffer ([`cpu::render_frame`]) on
+//! machines with no usable GPU. [`backend`] chooses between them.
+//! [`render_image`] and [`render_image_cpu`] render one display list
+//! offscreen for golden images.
 //!
 //! Text items are set without kerning or shaping, glyph by glyph, so that every
 //! renderer (Vello, Canvas 2D, Flutter) places them the same way.
 
 use std::sync::{Arc, OnceLock};
 
-use notare_layout::{Align, DisplayList, Item, PathOp};
+use notare_layout::DisplayList;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
-use vello::kurbo::{Affine, BezPath, Cap, Line, Stroke};
+use vello::kurbo::{Affine, Cap, Stroke};
 use vello::peniko::{Blob, Color, Fill, FontData};
 use vello::{Glyph, Scene};
 
+pub mod backend;
+pub mod compare;
+pub mod cpu;
+pub mod frame;
 pub mod offscreen;
+mod prims;
 
+pub use backend::{Backend, Choice, probe_gpu};
+pub use cpu::render_image_cpu;
+pub use frame::{Frame, Layer};
 pub use offscreen::{Image, RenderError, render_image};
+pub(crate) use prims::{Face, Prim};
 
-static BRAVURA: &[u8] = include_bytes!("../../../fonts/bravura/Bravura.otf");
-static INTER_REGULAR: &[u8] = include_bytes!("../../../fonts/inter/Inter-Regular.ttf");
-static INTER_BOLD: &[u8] = include_bytes!("../../../fonts/inter/Inter-Bold.ttf");
+pub(crate) static BRAVURA: &[u8] = include_bytes!("../../../fonts/bravura/Bravura.otf");
+pub(crate) static INTER_REGULAR: &[u8] = include_bytes!("../../../fonts/inter/Inter-Regular.ttf");
+pub(crate) static INTER_BOLD: &[u8] = include_bytes!("../../../fonts/inter/Inter-Bold.ttf");
 
 /// The fonts the painter uses: Bravura for music, Inter for text.
 pub struct Fonts {
-    music: FontData,
-    text: FontData,
-    text_bold: FontData,
+    pub(crate) music: FontData,
+    pub(crate) text: FontData,
+    pub(crate) text_bold: FontData,
 }
 
 impl Fonts {
@@ -62,127 +76,46 @@ pub fn append_to_scene(
     staff_space: f64,
     ink: Color,
 ) {
-    let fonts = Fonts::bundled();
-    let s = staff_space;
-    let music = FontRef::new(BRAVURA).expect("Bravura is a valid font");
-    let music_size = (4.0 * s) as f32;
-    let mut music_glyphs = Vec::new();
+    for prim in prims::prims(list, staff_space) {
+        append_prim(scene, &prim, transform, ink);
+    }
+}
 
-    for item in &list.items {
-        match item {
-            Item::Line {
-                x1,
-                y1,
-                x2,
-                y2,
-                thickness,
-            } => {
-                let stroke = Stroke::new(f64::from(*thickness) * s).with_caps(Cap::Butt);
-                let line = Line::new(
-                    (f64::from(*x1) * s, f64::from(*y1) * s),
-                    (f64::from(*x2) * s, f64::from(*y2) * s),
+/// Appends one painter primitive to a scene.
+pub(crate) fn append_prim(scene: &mut Scene, prim: &Prim, transform: Affine, ink: Color) {
+    let fonts = Fonts::bundled();
+    match prim {
+        Prim::Fill(path) => scene.fill(Fill::NonZero, transform, ink, None, path),
+        Prim::Stroke(path, width) => {
+            let stroke = Stroke::new(*width).with_caps(Cap::Butt);
+            scene.stroke(&stroke, transform, ink, None, path);
+        }
+        Prim::Glyphs(run) => {
+            let data = match run.face {
+                Face::Music => &fonts.music,
+                Face::Text => &fonts.text,
+                Face::TextBold => &fonts.text_bold,
+            };
+            scene
+                .draw_glyphs(data)
+                .font_size(run.size)
+                .transform(transform * run.transform)
+                .brush(ink)
+                .draw(
+                    Fill::NonZero,
+                    run.glyphs.iter().map(|g| Glyph {
+                        id: g.id,
+                        x: g.x,
+                        y: g.y,
+                    }),
                 );
-                scene.stroke(&stroke, transform, ink, None, &line);
-            }
-            Item::Glyph {
-                codepoint,
-                x,
-                y,
-                scale,
-            } => {
-                if let Some(id) = char::from_u32(*codepoint).and_then(|c| music.charmap().map(c)) {
-                    let glyph = Glyph {
-                        id: id.to_u32(),
-                        x: (f64::from(*x) * s) as f32,
-                        y: (f64::from(*y) * s) as f32,
-                    };
-                    if *scale == 1.0 {
-                        music_glyphs.push(glyph);
-                    } else {
-                        scene
-                            .draw_glyphs(&fonts.music)
-                            .font_size(music_size * scale)
-                            .transform(transform)
-                            .brush(ink)
-                            .draw(Fill::NonZero, std::iter::once(glyph));
-                    }
-                }
-            }
-            Item::Path {
-                ops,
-                fill,
-                thickness,
-            } => {
-                let mut path = BezPath::new();
-                let p = |x: &f32, y: &f32| (f64::from(*x) * s, f64::from(*y) * s);
-                for op in ops {
-                    match op {
-                        PathOp::MoveTo { x, y } => path.move_to(p(x, y)),
-                        PathOp::LineTo { x, y } => path.line_to(p(x, y)),
-                        PathOp::CubicTo {
-                            x1,
-                            y1,
-                            x2,
-                            y2,
-                            x,
-                            y,
-                        } => path.curve_to(p(x1, y1), p(x2, y2), p(x, y)),
-                        PathOp::Close => path.close_path(),
-                    }
-                }
-                if *fill {
-                    scene.fill(Fill::NonZero, transform, ink, None, &path);
-                } else {
-                    let stroke = Stroke::new(f64::from(*thickness) * s).with_caps(Cap::Butt);
-                    scene.stroke(&stroke, transform, ink, None, &path);
-                }
-            }
-            Item::Text {
-                text,
-                x,
-                y,
-                size,
-                align,
-                style,
-            } => {
-                let (data, bytes) = if style.is_bold() {
-                    (&fonts.text_bold, INTER_BOLD)
-                } else {
-                    (&fonts.text, INTER_REGULAR)
-                };
-                let font = FontRef::new(bytes).expect("Inter is a valid font");
-                let px = (f64::from(*size) * s) as f32;
-                let (glyphs, width) = set_line(&font, text, px);
-                let start = f64::from(*x) * s
-                    - match align {
-                        Align::Start => 0.0,
-                        Align::Center => width / 2.0,
-                        Align::End => width,
-                    };
-                // Whole-pixel baseline, as the browser and Flutter text
-                // renderers place it, so thin strokes land on the same rows.
-                let origin = Affine::translate((start, (f64::from(*y) * s).round()));
-                scene
-                    .draw_glyphs(data)
-                    .font_size(px)
-                    .transform(transform * origin)
-                    .brush(ink)
-                    .draw(Fill::NonZero, glyphs.into_iter());
-            }
         }
     }
-
-    scene
-        .draw_glyphs(&fonts.music)
-        .font_size(music_size)
-        .transform(transform)
-        .brush(ink)
-        .draw(Fill::NonZero, music_glyphs.into_iter());
 }
 
 /// Places the glyphs of one line of text without kerning. Returns the glyphs and
 /// the line's advance width in pixels.
-fn set_line(font: &FontRef<'_>, text: &str, px: f32) -> (Vec<Glyph>, f64) {
+pub(crate) fn set_line(font: &FontRef<'_>, text: &str, px: f32) -> (Vec<prims::GlyphPos>, f64) {
     let charmap = font.charmap();
     let metrics = font.glyph_metrics(Size::new(px), LocationRef::default());
     let mut x = 0.0f32;
@@ -190,7 +123,7 @@ fn set_line(font: &FontRef<'_>, text: &str, px: f32) -> (Vec<Glyph>, f64) {
         .chars()
         .map(|c| {
             let id = charmap.map(c).unwrap_or(GlyphId::NOTDEF);
-            let glyph = Glyph {
+            let glyph = prims::GlyphPos {
                 id: id.to_u32(),
                 x,
                 y: 0.0,
@@ -215,7 +148,7 @@ mod tests {
             let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
             let list: DisplayList = serde_json_lite(&text);
             for item in &list.items {
-                if let Item::Glyph { codepoint, .. } = item {
+                if let notare_layout::Item::Glyph { codepoint, .. } = item {
                     let c = char::from_u32(*codepoint).unwrap();
                     assert!(
                         music.charmap().map(c).is_some(),

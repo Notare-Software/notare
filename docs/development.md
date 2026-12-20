@@ -74,7 +74,10 @@ missing or moved symbol looks like. Failed comparisons write diff images to
 `target/goldens/diff/`, and CI uploads them as an artifact.
 
 Vello needs a GPU or a software Vulkan driver such as Mesa's lavapipe
-(`mesa-vulkan-drivers` on Ubuntu). Chromium is started with
+(`mesa-vulkan-drivers` on Ubuntu). The CPU backend needs neither:
+`cargo test -p notare-vello` renders every golden with `vello_cpu` into
+`target/goldens/cpu` and compares it with the references by the same rule
+(`render-goldens -- <dir> --cpu` writes the same images). Chromium is started with
 `--font-render-hinting=none`, because its default hinting differs between
 machines. After an intended change to the layout or a painter, render into
 `fixtures/goldens` and commit the new images.
@@ -95,3 +98,25 @@ decide which jobs run:
 
 `ci-ok` passes when every job that ran passed; make it the required check in
 branch protection.
+
+## Rendering backends in the editor
+
+The desktop editor paints its canvas with Vello on the GPU, or with
+`vello_cpu` when there is no usable GPU. Both paint the same frame
+(`notare_vello::Frame`), so they draw identically. At startup the editor
+logs its choice (`notare: renderer: ...`) and shows it in the window:
+
+- `--cpu-render`, `NOTARE_RENDERER=cpu` or the Force CPU rendering preference
+  skip the GPU. Iced's own UI then uses tiny-skia; the editor restarts itself
+  with `ICED_BACKEND=tiny-skia` to tell Iced.
+- Otherwise the editor asks wgpu for a hardware adapter and checks that Vello
+  can run on it. No adapter, a failing device, or only a software adapter
+  (lavapipe, WARP) means the CPU backend. `NOTARE_RENDERER=gpu` accepts a
+  software adapter, which is how the GPU path can be tried on a machine
+  without a GPU.
+
+`cargo run -p notare-desktop -- --smoke-test --cpu-render` starts the editor,
+checks a screenshot of its window for painted music, and exits; CI runs it on
+Linux (under `xvfb-run`), macOS and Windows. Preferences live in
+`preferences.json` in the platform's config folder (`~/.config/notare` on
+Linux).
