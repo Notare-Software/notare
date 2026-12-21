@@ -109,15 +109,19 @@ pub(crate) fn block_of_section(ed: &Editor, section: &str) -> usize {
 
 /// Clicks the start of a bar on a staff of a block, away from any note.
 pub(crate) fn click_bar(ed: &mut Editor, block: usize, staff: usize, bar: usize) {
+    let (x, y) = bar_point(ed, block, staff, bar);
+    click_board(ed, x, y, false);
+}
+
+/// A board point at the start of a bar on a staff, away from any note.
+pub(crate) fn bar_point(ed: &Editor, block: usize, staff: usize, bar: usize) -> (f32, f32) {
     let b = &ed.board.blocks[block];
     let strip = b.strip.as_ref().expect("expanded");
     let (ox, oy) = b.strip_origin();
     let staff_box = &strip.map.staves[staff];
     let bar_box = &strip.map.bars[bar];
     // Above the staff's top line, between the barline and the first note.
-    let x = ox + bar_box.left + 0.3;
-    let y = oy + staff_box.top - 0.5;
-    click_board(ed, x, y, false);
+    (ox + bar_box.left + 0.3, oy + staff_box.top - 0.5)
 }
 
 /// Clicks an event's notehead area in a block.
@@ -890,8 +894,8 @@ fn sections_bars_and_the_clipboard() {
     assert!(notare_model::validate(ed.doc.score()).is_empty());
 }
 
-/// Select the last bar, press Alt+E, ask for two endings: the bar becomes
-/// two alternate endings that each start with a copy of it.
+/// Select the last two bars, press Alt+E, ask for two endings: the bars
+/// become two alternate endings that each start with a copy of them.
 #[test]
 fn last_bars_become_alternate_endings() {
     let mut ed = editor(Template::LeadSheet);
@@ -903,8 +907,26 @@ fn last_bars_become_alternate_endings() {
     letters(&mut ed, "c d e f");
     plain(&mut ed, KeyCode::Escape);
     plain(&mut ed, KeyCode::Escape);
+    // Bars 3 and 4: a click, then a Shift-click.
     let b = block_of_section(&ed, &verse);
-    click_bar(&mut ed, b, 0, 3);
+    click_bar(&mut ed, b, 0, 2);
+    let (x, y) = bar_point(&ed, b, 0, 3);
+    click_board(&mut ed, x, y, true);
+    let range = ed.input.range.clone().expect("two bars");
+    assert_eq!(
+        (range.from, range.to),
+        (Fraction::new(2, 1), Fraction::new(4, 1))
+    );
+    // A right-click on one of them keeps both selected.
+    let (x, y) = bar_point(&ed, b, 0, 2);
+    let (sx, sy) = ed.camera.to_screen(x, y);
+    let _ = ed.update(Message::Surface(SurfaceEvent::Pressed {
+        at: Point::new(sx, sy),
+        button: mouse::Button::Right,
+        modifiers: Modifiers::empty(),
+    }));
+    assert_eq!(ed.input.range, Some(range));
+    let _ = ed.update(Message::Dismiss);
     assert!(ed.can(crate::commands::Cmd::MakeEndings));
     keys(&mut ed, KeyCode::Letter('e'), false, false, true);
     assert!(ed.shell.find.as_ref().is_some_and(|f| f.endings));
@@ -919,9 +941,9 @@ fn last_bars_become_alternate_endings() {
     assert_eq!(endings.len(), 2);
     for e in endings {
         let v = &e.staves["s-voice"].voices[0];
-        assert_eq!(v.iter().filter(|e| !e.notes.is_empty()).count(), 1);
+        assert_eq!(v.iter().filter(|e| !e.notes.is_empty()).count(), 2);
     }
-    assert_eq!(notes(score, &verse, "s-voice").len(), 3);
+    assert_eq!(notes(score, &verse, "s-voice").len(), 2);
     assert_eq!(score.arrangement.len(), 4);
     assert!(notare_model::validate(score).is_empty());
     // The first ending is selected, with the caret at its start.

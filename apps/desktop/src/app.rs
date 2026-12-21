@@ -1753,7 +1753,9 @@ impl Editor {
                     let hit = self.board.hit(bx, by);
                     let header = hit.as_ref().is_some_and(|h| h.header);
                     let event = hit.as_ref().is_some_and(|h| h.event.is_some());
-                    if !self.input.active {
+                    // A right-click inside the bar selection keeps it, so
+                    // its commands act on every selected bar.
+                    if !self.input.active && !self.in_bar_selection(hit.as_ref()) {
                         self.click(at, false);
                     }
                     let items = self.context_commands(header, event);
@@ -1859,7 +1861,8 @@ impl Editor {
             self.input.range = Some(range);
             return;
         }
-        self.input.range = None;
+        // What a Shift-click in a bar extends from.
+        let anchor = (self.input.range.take(), self.input.selected.clone());
         if let Some(event) = hit.event {
             self.input.selected = Some((block.section.clone(), event.clone()));
             if let Ok((loc, at)) =
@@ -1878,8 +1881,14 @@ impl Editor {
             if let (Some(s), Some(b)) = (hit.staff, hit.bar) {
                 let bar = &strip.map.bars[b];
                 let staff = strip.map.staves[s].staff.clone();
-                self.input.range =
-                    Some(self.bar_range(&block.section, &staff, bar.start, bar.end, shift));
+                self.input.range = Some(self.bar_range(
+                    &anchor,
+                    &block.section,
+                    &staff,
+                    bar.start,
+                    bar.end,
+                    shift,
+                ));
             }
             if let (Some(s), Some(b)) = (hit.staff, hit.bar) {
                 let bar = &strip.map.bars[b];
@@ -1901,10 +1910,32 @@ impl Editor {
         }
     }
 
+    /// True when a hit falls inside the selected bars.
+    fn in_bar_selection(&self, hit: Option<&crate::board::Hit>) -> bool {
+        let (Some(hit), Some(r)) = (hit, &self.input.range) else {
+            return false;
+        };
+        let Some(block) = self.board.blocks.get(hit.block) else {
+            return false;
+        };
+        let (Some(strip), Some(s), Some(b)) = (block.strip.as_ref(), hit.staff, hit.bar) else {
+            return false;
+        };
+        let bar = &strip.map.bars[b];
+        block.section == r.section
+            && r.staves.contains(&strip.map.staves[s].staff)
+            && bar.start >= r.from
+            && bar.start < r.to
+    }
+
     /// The bar selection a click in a bar makes: the bar, or with Shift the
     /// passage from the current selection to it.
     fn bar_range(
         &self,
+        anchor: &(
+            Option<notare_engine::input::Range>,
+            Option<(String, String)>,
+        ),
         section: &str,
         staff: &str,
         from: Fraction,
@@ -1917,7 +1948,7 @@ impl Editor {
             from,
             to,
         };
-        let anchor = match (&self.input.range, &self.input.selected) {
+        let anchor = match anchor {
             (Some(r), _) if shift && r.section == section => (
                 r.staves.first().cloned(),
                 r.staves.last().cloned(),

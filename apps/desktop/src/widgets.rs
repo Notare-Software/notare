@@ -129,9 +129,14 @@ impl<M> iced::widget::canvas::Program<M> for GlyphArt {
         let mut frame = iced::widget::canvas::Frame::new(renderer, bounds.size());
         if let Some(o) = outline(self.c) {
             let [l, t, r, b] = o.bounds;
-            let ox = bounds.width / 2.0 - self.px * (l + r) / 2.0;
-            let oy = bounds.height / 2.0 - self.px * (t + b) / 2.0;
-            let p = |x: f32, y: f32| Point::new(ox + x * self.px, oy + y * self.px);
+            // A tall glyph (a 32nd or 64th note) shrinks to fit its box.
+            let fit = (bounds.height * 0.96 / (b - t))
+                .min(bounds.width * 0.96 / (r - l))
+                .min(self.px);
+            let px = fit;
+            let ox = bounds.width / 2.0 - px * (l + r) / 2.0;
+            let oy = bounds.height / 2.0 - px * (t + b) / 2.0;
+            let p = |x: f32, y: f32| Point::new(ox + x * px, oy + y * px);
             let path = iced::widget::canvas::Path::new(|path| {
                 for s in &o.segments {
                     match *s {
@@ -270,13 +275,20 @@ pub fn square<'a>(editor: &Editor, cmd: Cmd, size: f32) -> Element<'a, Message> 
     let look = editor.look();
     let enabled = editor.can(cmd);
     let on = editor.is_on(cmd);
-    let glyph = match cmd.face() {
+    let glyph_px = match cmd.face() {
         Face::Glyph(_) => size * 0.62,
         _ => size * 0.58,
     };
     // A button puts its content at the top left; centre the face in it.
+    let tint = tint(look, enabled, on);
+    // A music glyph gets the whole button to draw in, so a tall one (a 32nd
+    // note) is not cut off by a box the size of its font.
+    let content = match cmd.face() {
+        Face::Glyph(g) => glyph(g, glyph_px.round() * g.scale(), size, tint),
+        f => face(f, glyph_px.round(), tint),
+    };
     let b = button(
-        container(face(cmd.face(), glyph.round(), tint(look, enabled, on)))
+        container(content)
             .center_x(Length::Fill)
             .center_y(Length::Fill),
     )
