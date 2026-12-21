@@ -92,8 +92,9 @@ is active on the Keypad panel.
    caret and return to it.
 7. **Alt+9** opens the tuplet dialog for a custom ratio; 9 keeps making a
    triplet.
-8. **Double whole and 128th durations** (8 and Ctrl+Alt+Shift+0), once the
-   engine supports them.
+8. **Double whole and 128th durations** (8 and Ctrl+Alt+Shift+0). The
+   engine and file format gain both values in this phase, in every profile;
+   Phase 2.8's Dorico map uses them too.
 9. **Ctrl+Left and Right** move by a bar; **Ctrl+Up and Down** move between
    notes of a chord, then to the staff above or below.
 10. **H** hides or shows the note, once hidden notes exist in the model.

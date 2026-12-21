@@ -57,7 +57,7 @@ does with them:
 | Caret to the next or previous bar | Ctrl+Right, Ctrl+Left |
 | Caret to the staff above or below; to the top or bottom staff | Up, Down; Ctrl+Up, Ctrl+Down |
 | Extend the caret to the staff above or below | Shift+Up, Shift+Down |
-| Choose a duration | 1 to 9 on the number row: 4 a 16th, 5 an 8th, 6 a quarter, 7 a half, each step halving or doubling (1 a 128th, 9 a double whole) |
+| Choose a duration | 1 to 9 on the number row: 4 a 16th, 5 an 8th, 6 a quarter, 7 a half, each step halving or doubling (1 a 128th, 9 a double whole, values Phase 2.7 adds) |
 | Dotted notes; cycle up to four dots | `.` (or press the duration twice quickly); Alt+. |
 | Flat, sharp, natural for the next note | `-`, `=`, `0`, pressed before the letter |
 | Type a pitch at the nearest octave, key signature applied | A to G |
@@ -157,21 +157,19 @@ panel stay in the Notations tab.
    exactly as typed (one half note). The file stores what is shown, with no
    flag on the note, so later edits treat it like any other note. The
    toggle is on the Note Input tab and in the palette for every profile;
-   the Dorico profile binds it to O, and the other profiles leave it
-   without a key unless their app has one.
-8. **Caret shapes.** Show Insert, chord, lock, Force Duration and grace states on the caret
+   the Dorico profile binds it to O.
+8. **Force Duration keys in the other profiles (add-on).** Neither
+   Sibelius nor Finale has a Force Duration key, so each profile gets one:
+   O in the Sibelius profile, where O is free, and Shift+O in the Finale
+   profile, because O already hides or shows the note in Finale's Simple
+   Entry. Both show the same caret state and Note Input tab toggle as
+   Dorico's.
+9. **Caret shapes.** Show Insert, chord, lock, Force Duration and grace states on the caret
    itself, as Dorico does, and in the status bar.
-9. **Later, with Phase 3 playback:** Space and P to play, Alt+P to move the
+10. **Later, with Phase 3 playback:** Space and P to play, Alt+P to move the
    playhead, F7 and F9 to wind, Ctrl+R to record MIDI.
 
-## 4. Open questions
-
-- **128th and double whole notes** (keys 1 and 9) use the engine support
-  that Phase 2.7 adds for Finale, so Phase 2.8 depends on that item. The help
-  names keys 4 to 7 only, so the outer values are checked in Dorico before
-  the map ships.
-
-## 5. Deferred: Dorico's modes
+## 4. Deferred: Dorico's modes
 
 Dorico splits its window into five modes, switched with Ctrl+1 to Ctrl+5:
 Setup (players, instruments, flows and layouts), Write (notes and
@@ -181,7 +179,7 @@ has Edit and Preview only, and its page view arrives in Phase 4, so the
 Dorico profile leaves Ctrl+1 to Ctrl+5 unbound for now. They are revisited
 once Notare has pages, print and playback to switch between.
 
-## 6. Behaviors to keep
+## 5. Behaviors to keep
 
 - Every default works without a numeric keypad.
 - One modifier grammar: Alt changes the selection, Shift+Alt changes its
