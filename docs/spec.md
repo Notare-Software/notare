@@ -164,6 +164,8 @@ Every other key belongs to the profile, including Space, the panel keys, the Com
 
 Insert and overwrite: overwrite is the default (as in Sibelius and Finale). Because sections have no fixed bar count, an Insert toggle simply pushes later music to the right and the section grows.
 
+Force Duration: by default a typed value is written the standard way for the meter, split and tied across beats and barlines. A Force Duration toggle during note input, in every profile, writes the note exactly as typed instead. The file stores what is shown, with no flag on the note (see [Phase 2.8](phase-2.8.md)).
+
 ### Mouse entry and snapping
 
 - The shadow note snaps vertically to the nearest line or space and horizontally to the nearest rhythmic slot for the chosen duration. Shift-click adds a note to the chord under the cursor.

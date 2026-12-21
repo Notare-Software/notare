@@ -68,7 +68,7 @@ does with them:
 | Insert mode; cycle its scope; set a stop position | I; Alt+I; Shift+Alt+I |
 | Pitch before duration | K |
 | Lock duration: re-pitch an existing rhythm | L |
-| Force duration: keep the typed value unsplit | O |
+| Force Duration on or off (see section 3) | O |
 | Tuplet popover (`3:2`, `3:2e`, `5:4x`); end the tuplet | `;`; `:` |
 | Grace notes on or off; slashed or not | `/`; Alt+/ |
 | New voice; new slash voice; next voice | Shift+V; Shift+Alt+V; V |
@@ -151,9 +151,17 @@ panel stay in the Notations tab.
    and Alt+M, R, F, respelling and splitting.
 6. **Lock duration** (re-pitch over an existing rhythm, ending at the last
    note on the staff), shared with Sibelius's re-input pitches in Phase 2.6.
-7. **Caret shapes.** Show Insert, chord, lock and grace states on the caret
+7. **Force Duration, in every profile.** A toggle during note input. Off,
+   Notare writes a typed value the standard way for the meter (a half note
+   on beat 2 of 4/4 becomes two tied quarters). On, the note is written
+   exactly as typed (one half note). The file stores what is shown, with no
+   flag on the note, so later edits treat it like any other note. The
+   toggle is on the Note Input tab and in the palette for every profile;
+   the Dorico profile binds it to O, and the other profiles leave it
+   without a key unless their app has one.
+8. **Caret shapes.** Show Insert, chord, lock, Force Duration and grace states on the caret
    itself, as Dorico does, and in the status bar.
-8. **Later, with Phase 3 playback:** Space and P to play, Alt+P to move the
+9. **Later, with Phase 3 playback:** Space and P to play, Alt+P to move the
    playhead, F7 and F9 to wind, Ctrl+R to record MIDI.
 
 ## 4. Open questions
@@ -162,13 +170,18 @@ panel stay in the Notations tab.
   that Phase 2.7 adds for Finale, so Phase 2.8 depends on that item. The help
   names keys 4 to 7 only, so the outer values are checked in Dorico before
   the map ships.
-- **Force duration** keeps a typed value unsplit across beats. Notare
-  splits by the meter when it writes; keeping a value whole may need a flag
-  in the file, which is a schema question for after v1.
-- **Modes.** Dorico's Ctrl+1 to 5 switch Setup, Write, Engrave, Play and
-  Print. Notare has Edit and Preview only, so these stay unbound for now.
 
-## 5. Behaviors to keep
+## 5. Deferred: Dorico's modes
+
+Dorico splits its window into five modes, switched with Ctrl+1 to Ctrl+5:
+Setup (players, instruments, flows and layouts), Write (notes and
+notations), Engrave (hand-tuning positions and spacing on the page), Play
+(mixer, sounds and piano roll) and Print (printing and PDF export). Notare
+has Edit and Preview only, and its page view arrives in Phase 4, so the
+Dorico profile leaves Ctrl+1 to Ctrl+5 unbound for now. They are revisited
+once Notare has pages, print and playback to switch between.
+
+## 6. Behaviors to keep
 
 - Every default works without a numeric keypad.
 - One modifier grammar: Alt changes the selection, Shift+Alt changes its
