@@ -83,7 +83,7 @@ The Android SVGs still need converting to vector drawables in Android Studio whe
 
 ## Editor window
 
-The window has five fixed regions around the canvas, and at 1280 × 800 the canvas keeps about 60% of the screen. Panels collapse with F9 (Arrangement) and F10 (Inspector), and Ctrl or Cmd+F1 collapses the ribbon, giving a nearly full-screen score.
+The window has five fixed regions around the canvas, and at 1280 × 800 the canvas keeps about 60% of the screen. Panels collapse from the View tab or with the keyboard profile's panel keys (F9 and F10 in Notare's own defaults, Ctrl+Alt+letter in the Sibelius profile, Ctrl or Cmd+7 and 9 in the Dorico profile), and Ctrl or Cmd+F1 collapses the ribbon, giving a nearly full-screen score.
 
 ![Editor window wireframe: menu bar, ribbon tabs and groups across the top, Arrangement panel on the left, score canvas with a floating Keypad in the middle, Inspector on the right, status bar at the bottom](../design/editor-window.png)
 
@@ -115,7 +115,7 @@ Right-click shows commands for what is under the pointer only, at most 12 items,
 
 ### Shortcuts
 
-Shortcuts come from the keyboard profile (Sibelius, Finale or custom) chosen in Preferences, and the ribbon reads them from the same table, so a tooltip always shows the shortcut that is really bound. A searchable **Command palette** (Ctrl or Cmd+Shift+K, because Ctrl+K is Chord Symbols in both key maps) runs any command by name and shows its shortcut and ribbon tab; it is how new users learn the keys.
+Shortcuts come from the keyboard profile (Sibelius, Finale, Dorico or custom) chosen in Preferences, and the ribbon reads them from the same table, so a tooltip always shows the shortcut that is really bound. The selected profile's keys win; only the short app-wide list in the [spec](spec.md#note-input) (file, undo, clipboard, zoom, Esc, the ribbon toggle and F6) works the same in every profile. A searchable **Command palette** runs any command by name and shows its shortcut and ribbon tab; it is how new users learn the keys. Its key belongs to the profile: Ctrl or Cmd+Shift+K in Notare's own defaults and the Finale profile, `,` (comma) in the Sibelius profile, like Sibelius's Command Search, and J in the Dorico profile, like Dorico's jump bar. The search box on the ribbon opens it in every profile.
 
 ## Color system
 

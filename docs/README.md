@@ -18,6 +18,9 @@
   behaviors Sibelius users expect that Notare still lacks.
 - [Phase 2.7](phase-2.7.md): planned. The Finale experience: fixes to the
   Finale key map, Finale's two key sets, and the keys Finale users expect.
+- [Phase 2.8](phase-2.8.md): planned. The Dorico experience: a third key
+  map with Dorico's number-row durations, caret and Shift-plus-letter
+  popovers.
 - [Design system](design.md): the logo, brand colors, app icons, and how the
   editor, viewers and website look.
 - [Development](development.md): building, testing, golden images, the CI
