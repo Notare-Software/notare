@@ -393,9 +393,7 @@ fn a_lead_sheet_end_to_end() {
 
     // Arrangement: Verse, 1st ending, the Verse again (a linked repeat with
     // its own lyrics), 2nd ending, Chorus. Adding endings repeats the
-    // section they end.
-    let _ = ed.update(Message::SelectEntry(0));
-    let _ = ed.update(Message::Entry(EntryAction::AddEnding));
+    // section they end. Endings come two at a time.
     let _ = ed.update(Message::SelectEntry(0));
     let _ = ed.update(Message::Entry(EntryAction::AddEnding));
     let arrangement: Vec<_> = ed
@@ -964,4 +962,38 @@ fn last_bars_become_alternate_endings() {
         ed.context_commands(false, false)
             .contains(&Some(crate::commands::Cmd::DeleteSection))
     );
+    let endings_of = |ed: &Editor| {
+        ed.doc
+            .score()
+            .sections
+            .values()
+            .filter(|s| s.ending_of.as_deref() == Some(verse.as_str()))
+            .count()
+    };
+    // Deleting one of three endings just deletes it.
+    let _ = ed.run(crate::commands::Cmd::DeleteSection);
+    assert_eq!(endings_of(&ed), 2);
+    // Deleting one of two asks; merging leaves the verse with its four
+    // bars again and no endings.
+    let ending = ed
+        .doc
+        .score()
+        .sections
+        .iter()
+        .find(|(_, s)| s.ending_of.as_deref() == Some(verse.as_str()))
+        .map(|(id, _)| id.clone())
+        .unwrap();
+    let b = block_of_section(&ed, &ending);
+    let _ = ed.update(Message::SelectBlock(b));
+    let _ = ed.run(crate::commands::Cmd::DeleteSection);
+    assert!(
+        ed.shell.list.is_some(),
+        "asks what to do with the other ending"
+    );
+    assert_eq!(endings_of(&ed), 2);
+    let _ = ed.update(Message::ListPick(0));
+    assert_eq!(endings_of(&ed), 0);
+    assert_eq!(ed.doc.score().arrangement.len(), 1);
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 4);
+    assert!(notare_model::validate(ed.doc.score()).is_empty());
 }

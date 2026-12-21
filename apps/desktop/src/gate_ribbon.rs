@@ -309,9 +309,8 @@ fn a_lead_sheet_with_the_ribbon() {
     // Both take the key's B flat.
     assert_eq!(first[0].pitch.alter, -1, "{first:?}");
 
-    // Two endings on the verse from Sections › Alternate ending.
-    let _ = ed.update(Message::SelectEntry(0));
-    ribbon(&mut ed, Cmd::AlternateEnding);
+    // Two endings on the verse from Sections › Alternate ending: endings
+    // come two at a time.
     let _ = ed.update(Message::SelectEntry(0));
     ribbon(&mut ed, Cmd::AlternateEnding);
     let arrangement: Vec<_> = ed

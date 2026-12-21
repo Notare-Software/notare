@@ -1006,6 +1006,7 @@ impl Editor {
                         self.status = format!("Redid {n} edits");
                         self.fix_selection();
                     }
+                    ListKind::LastEnding(section) => self.delete_ending(section, i == 0),
                 }
             }
             Message::FindQuery(q) => {
@@ -1019,11 +1020,11 @@ impl Editor {
                 };
                 if f.endings {
                     match f.query.trim().parse::<u32>() {
-                        Ok(n) if n >= 1 => {
+                        Ok(n) if n >= 2 => {
                             self.shell.find = None;
                             self.make_endings(n);
                         }
-                        _ => self.status = "Type how many endings, 1 or more".into(),
+                        _ => self.status = "Endings come in twos or more: type 2 or more".into(),
                     }
                 } else if f.goto {
                     self.shell.find = None;
@@ -1211,7 +1212,14 @@ impl Editor {
                     .unwrap_or(section);
                 Command::AddAlternateEnding { section: base }
             }
-            EntryAction::Delete => Command::RemoveEntry { index },
+            EntryAction::Delete => {
+                let ending_of = self.doc.score().sections[&section].ending_of.clone();
+                if let Some(base) = ending_of {
+                    self.ask_delete_ending(&section, &base);
+                    return;
+                }
+                Command::RemoveEntry { index }
+            }
             EntryAction::Up if index > 0 => Command::MoveEntry {
                 from: index,
                 to: index - 1,
@@ -1520,6 +1528,52 @@ impl Editor {
         // The bar the selection starts in, and never the first bar.
         let start = bars.iter().rev().find(|b| b.start <= r.from)?.start;
         (r.to >= last.end() && start > Fraction::ZERO).then(|| (r.section.clone(), start))
+    }
+
+    /// Deleting an ending: with two, asks what becomes of the other one;
+    /// with more, deletes it.
+    fn ask_delete_ending(&mut self, ending: &str, base: &str) {
+        let score = self.doc.score();
+        let count = score
+            .sections
+            .values()
+            .filter(|s| s.ending_of.as_deref() == Some(base))
+            .count();
+        if count != 2 {
+            self.delete_ending(ending.to_owned(), true);
+            return;
+        }
+        let other = score
+            .sections
+            .values()
+            .find(|s| {
+                s.ending_of.as_deref() == Some(base)
+                    && s.ending_number != score.sections[ending].ending_number
+            })
+            .map_or_else(|| "the other ending".to_owned(), |s| s.name.clone());
+        let base_name = score.sections[base].name.clone();
+        self.shell.list = Some(ListOverlay {
+            kind: ListKind::LastEnding(ending.to_owned()),
+            items: vec![
+                format!("Merge {other} into {base_name}"),
+                "Delete both endings".into(),
+            ],
+            selected: 0,
+        });
+    }
+
+    fn delete_ending(&mut self, section: String, merge_last: bool) {
+        if let Some(out) = self.apply(Command::DeleteEnding {
+            section,
+            merge_last,
+        }) {
+            self.refresh_board();
+            if let Some(b) = out.entry.and_then(|e| self.board.block_of_entry(e)) {
+                self.select_block(Some(b));
+                self.scroll_to_block(b);
+            }
+            self.status = "Deleted the ending".into();
+        }
     }
 
     /// Asks how many alternate endings to make.

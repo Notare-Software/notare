@@ -140,6 +140,7 @@ pub fn list(editor: &Editor) -> Option<Element<'_, Message>> {
         ListKind::Gallery(g) => g.title(),
         ListKind::Undo => "Undo history",
         ListKind::Redo => "Redo history",
+        ListKind::LastEnding(_) => "Endings come in twos",
     };
     let mut rows = column![].spacing(1);
     for (i, item) in l.items.iter().enumerate() {
@@ -162,6 +163,7 @@ pub fn list(editor: &Editor) -> Option<Element<'_, Message>> {
         ListKind::Gallery(_) => "↑ ↓ to choose · Enter to add · Esc to close",
         ListKind::Undo => "Newest first · choosing an edit undoes back to it",
         ListKind::Redo => "Next first · choosing an edit redoes up to it",
+        ListKind::LastEnding(_) => "One ending would be left · Esc to keep both",
     };
     let card = container(
         column![

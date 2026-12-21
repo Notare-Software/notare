@@ -106,7 +106,7 @@ pub struct Toast {
 }
 
 /// What a list overlay offers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ListKind {
     /// Clefs, lines, keys, time signatures or instruments.
     Gallery(Gallery),
@@ -114,6 +114,9 @@ pub enum ListKind {
     Undo,
     /// Steps Redo can apply again.
     Redo,
+    /// Deleting one of two endings: merge the other into its section, or
+    /// delete both.
+    LastEnding(String),
 }
 
 /// A short list to pick from: a gallery or the undo history.

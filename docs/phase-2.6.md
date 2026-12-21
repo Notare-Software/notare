@@ -126,6 +126,12 @@ key map:
   and Shift-click extends the selection to another bar or staff. Delete clears
   the selection to rests and keeps the bars; Ctrl+C, Ctrl+X and Ctrl+V copy,
   cut and paste notes and bars.
+- **Endings come in twos.** A single alternate ending plays like an ordinary
+  section, so there are always at least two: Alternate ending on a section
+  without endings adds endings 1 and 2, Make alternate endings asks for 2 or
+  more, and deleting one of two endings asks whether to merge the other onto
+  the end of its section or delete both. Deleting an ending renumbers the
+  rest and removes the repeat of the section that led into it.
 - **Duplicating endings.** Duplicate on an alternate ending adds the next
   ending of the same section, a copy of the one duplicated. Duplicate on a
   section with endings copies it together with its endings, after its last
