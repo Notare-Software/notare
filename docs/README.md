@@ -21,6 +21,8 @@
 - [Phase 2.8](phase-2.8.md): planned. The Dorico experience: a third key
   map with Dorico's number-row durations, caret and Shift-plus-letter
   popovers.
+- [Backlog](backlog.md): ideas held for later evaluation, not yet in a
+  phase.
 - [Design system](design.md): the logo, brand colors, app icons, and how the
   editor, viewers and website look.
 - [Development](development.md): building, testing, golden images, the CI

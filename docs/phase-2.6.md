@@ -25,7 +25,8 @@ Sibelius uses every one of those keys the same way, so none of them is
 overridden here. Every other key, including Space, the panel keys, the
 Command palette key, Find, Fit, Edit or Preview and Ctrl+Shift+Z, is bound
 by this profile, and a key press reaches the app-wide list only when the
-profile leaves the key unbound.
+profile leaves the key unbound. Space is the one exception in this phase: it
+stays unbound until Phase 3 binds it to play and stop.
 
 Sibelius's Ctrl+F (Find) and Ctrl+G (Find next) are the profile's Find keys,
 so the Edit menu's Find bar uses them here. The panel keys follow Sibelius's
@@ -37,14 +38,14 @@ hides them all.
 
 | Key | Notare today | Sibelius | Change |
 | --- | --- | --- | --- |
-| Space | Hold to pan with the mouse | Play or stop | Space plays and stops; panning moves to middle-drag, or Space+drag only while a mouse button is held |
-| F9, F10 | Arrangement and Inspector panels | Keypad layouts 3 and 4 | Panels move to Ctrl+Alt+letter, as Sibelius does; F7 to F12 are Keypad layouts |
+| Space | Hold to pan with the mouse | Play or stop | Space no longer pans and has no binding in this phase; Phase 3 makes it play and stop. Panning is with the mouse only (middle-drag) |
+| F9, F10 | Arrangement and Inspector panels | Keypad layouts 3 and 4 | Panels move to Ctrl+Alt+letter, as Sibelius does; F10 opens the articulations layout, and F9 is left free until its layout is built (see the [backlog](backlog.md)) |
 | Ctrl+G, Ctrl+Alt+G | Acciaccatura, appoggiatura | Find next, go to bar | Grace notes come from the F8 Keypad layout and `;` (semicolon) |
 | Ctrl+Shift+K | Command palette | Equivalent chord text | The palette opens on `,` (comma), like Sibelius's Command Search, and Ctrl+Shift+K gives equivalent chord text once chord symbols support it |
 | Shift+Up, Shift+Down | Pitch move with Shift | Extend the selection by a staff | Use the Sibelius meaning |
 | Mac keypad top row | Accent on keypad `/` | Accent on `=`, staccato on `/`, tenuto on `*` | Read `NumpadEqual` and use the Mac row on macOS |
 | Ctrl+Shift+P | Edit or Preview | Reset position | Edit or Preview moves to the View tab and the palette with no key in this profile; Ctrl+Shift+P resets position once objects can be dragged |
-| Ctrl+Shift+Z | Redo | Undo history | Redo stays on Ctrl+Y; Ctrl+Shift+Z opens the undo history |
+| Ctrl+Shift+Z | Redo | Undo history | Redo stays on Ctrl+Y; Ctrl+Shift+Z opens a new undo history list (item 13 below) |
 | Fit keys | Not chosen yet | Ctrl+0 fits the page, Ctrl+1 is 100% | Ctrl+0 fits the section, Ctrl+1 sets 100% |
 
 ## 3. Missing keys, in priority order
@@ -55,30 +56,39 @@ hides them all.
 3. **Lines during entry.** S and Shift+S start and stop a slur; H and Shift+H
    start a crescendo or diminuendo hairpin; L opens the line gallery and
    Shift+L stops the line. Each line extends to every new note until a rest
-   or the stop key.
+   or the stop key. The gallery offers only the lines the model already
+   holds (slurs, hairpins and ottavas) and grows as the model does.
 4. **Return** respells the selected note enharmonically.
-5. **Keypad layouts on F7 to F12**, with keypad `+` to cycle and F7 to go
-   back. F8 first (grace notes, double dots, 64th, breve, bar rest on 0), then
-   F10 (fermata, marcato and other articulations). Each layout's tab lights
-   when the selection uses it.
+5. **Keypad layouts F7, F8 and F10**, with keypad `+` to cycle through them
+   and F7 to go back. F8 holds grace notes, double dots, 64th, breve and bar
+   rest on 0; F10 holds fermata, marcato and the other articulations. Each
+   layout's tab lights when the selection uses it. The F9 (beams and
+   tremolos), F11 (jazz articulations) and F12 (unusual accidentals) layouts
+   are not part of this phase; they are in the [backlog](backlog.md).
 6. **Q, K, T, I** add a clef, key signature, time signature or instrument,
    and work during note input, returning to the caret.
-7. **Playback keys:** Space plays and stops, P plays from the selection, Y
-   moves the playback line to the selection.
-8. **Bars:** Ctrl+B adds a bar at the end, Ctrl+Shift+B inserts one,
+7. **Bars:** Ctrl+B adds a bar at the end, Ctrl+Shift+B inserts one,
    Ctrl+Backspace deletes the selected bars.
-9. **X** flips stems, slurs, ties and tuplets; **Shift+V** swaps voices 1
+8. **X** flips stems, slurs, ties and tuplets; **Shift+V** swaps voices 1
    and 2.
-10. **Re-input pitches:** a mode that retypes pitches over an existing
-    rhythm, with a dotted caret, skipping rests.
-11. **Selection:** Shift+Left and Right extend by a note, Ctrl+Shift+Left and
+9. **Re-input pitches:** a mode that retypes pitches over an existing
+   rhythm, with a dotted caret, skipping rests. It has no key, as in
+   Sibelius: it is on the Note Input tab and in the Command palette.
+10. **Selection:** Shift+Left and Right extend by a note, Ctrl+Shift+Left and
     Right by a bar, Shift+Up and Down by a staff; Tab cycles objects;
     Alt+Up and Down select notes within a chord; Alt+click copies to where
     you click.
-12. **Ctrl+Shift+Up and Down** move notes to the staff above or below;
-    **Ctrl+Shift+H** hides or shows; **W** switches between score and part.
-13. **A laptop key set** in Preferences that maps the main number row to
-    the Keypad and moves intervals to Shift+1 to 9.
+11. **Ctrl+Shift+Up and Down** move notes to the staff above or below;
+    **Ctrl+Shift+H** hides or shows. Sibelius's W (score or part) has no
+    Notare counterpart, so W stays unbound.
+12. **A laptop key set** in Preferences that maps the main number row to
+    the Keypad and moves intervals to Shift+1 to 9. It is off by default.
+13. **Undo history.** Ctrl+Shift+Z opens a list of the edits that can be
+    undone, newest first; choosing one undoes back to it. Ctrl+Shift+Y
+    opens the same list for redo.
+
+Playback keys (Space to play or stop, P to play from the selection, Y to
+move the playback line) arrive with playback in Phase 3.
 
 ## 4. Behaviors to keep
 
