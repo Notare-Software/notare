@@ -286,7 +286,7 @@ pub(crate) fn engrave_staff(
 
         for v in 0..voices.min(4) {
             let events: Vec<&Ev<'_>> = cell.iter().filter(|e| e.voice == v).collect();
-            let groups = beam_groups(&events, bar.time);
+            let groups = beam_groups(&events, bar.time, bar.start());
             let mut drawn: Vec<Option<EvGeom>> = vec![None; events.len()];
             for group in &groups {
                 let up = group_stem_up(&events, group, multi, v);
@@ -336,14 +336,15 @@ pub(crate) fn engrave_staff(
 }
 
 /// Groups the events of one voice in one bar for beaming. Each group is a
-/// list of indexes; single events stand alone.
-fn beam_groups(events: &[&Ev<'_>], time: TimeSignature) -> Vec<Vec<usize>> {
+/// list of indexes; single events stand alone. Beats count from the bar's
+/// start, which after a pick-up is not on a section beat.
+fn beam_groups(events: &[&Ev<'_>], time: TimeSignature, start: Fraction) -> Vec<Vec<usize>> {
     let beat = if time.beat_type >= 8 && time.beats.is_multiple_of(3) && time.beats > 3 {
         Fraction::new(3, i64::from(time.beat_type))
     } else {
         Fraction::new(1, i64::from(time.beat_type))
     };
-    let beat_of = |at: Fraction| (at.to_f64() / beat.to_f64() + 1e-9).floor() as i64;
+    let beat_of = |at: Fraction| ((at - start).to_f64() / beat.to_f64() + 1e-9).floor() as i64;
     let mut groups: Vec<Vec<usize>> = Vec::new();
     let mut current: Vec<usize> = Vec::new();
     let mut current_beat = i64::MIN;
@@ -959,4 +960,55 @@ fn digits(n: u32) -> Vec<GlyphMetrics> {
         .bytes()
         .map(|d| tuplet_digit(u32::from(d - b'0')))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prepare::DNote;
+
+    fn eighth(at: Fraction, dur: Fraction) -> Ev<'static> {
+        Ev {
+            at,
+            dur,
+            written: Fraction::new(1, 8),
+            voice: 0,
+            src: None,
+            whole_bar: false,
+            slash: false,
+            notes: vec![DNote {
+                pitch: notare_model::Pitch {
+                    step: notare_model::Step::C,
+                    alter: 0,
+                    octave: 5,
+                },
+                pos: 7,
+                accidental: None,
+                tie: false,
+            }],
+            graces: Vec::new(),
+        }
+    }
+
+    /// After an eighth pick-up the bar starts at 1/8, so a triplet on beat 2
+    /// sits at 3/8, 11/24 and 13/24 in section time. It is one beat of the
+    /// bar and keeps one beam.
+    #[test]
+    fn beats_count_from_the_bar_start() {
+        let third = Fraction::new(1, 12);
+        let evs = [
+            eighth(Fraction::new(3, 8), third),
+            eighth(Fraction::new(11, 24), third),
+            eighth(Fraction::new(13, 24), third),
+        ];
+        let refs: Vec<&Ev<'_>> = evs.iter().collect();
+        let time = TimeSignature {
+            beats: 4,
+            beat_type: 4,
+        };
+        assert_eq!(
+            beam_groups(&refs, time, Fraction::new(1, 8)),
+            vec![vec![0, 1, 2]]
+        );
+    }
 }

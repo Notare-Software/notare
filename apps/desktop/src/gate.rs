@@ -1100,3 +1100,39 @@ fn the_caret_follows_undo_redo_and_the_selected_section() {
     let _ = ed.update(Message::SelectBlock(b));
     assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, chorus);
 }
+
+/// A triplet after a pick-up and a slur keeps its three notes as one
+/// triplet.
+#[test]
+fn a_triplet_after_a_pickup_and_a_slur() {
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    let _ = ed.update(Message::SectionPickup(1, 8));
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 3);
+    letters(&mut ed, "c");
+    pad(&mut ed, 4);
+    letters(&mut ed, "d");
+    pad(&mut ed, 3);
+    plain(&mut ed, KeyCode::Letter('s'));
+    letters(&mut ed, "e");
+    keys(&mut ed, KeyCode::Digit(3), false, true, false);
+    letters(&mut ed, "f");
+    letters(&mut ed, "g");
+    plain(&mut ed, KeyCode::Escape);
+    let s = &ed.doc.score().sections[&verse];
+    let staff = &s.staves["s-voice"];
+    assert_eq!(staff.tuplets.len(), 1, "one triplet");
+    let t = &staff.tuplets[0];
+    let v = &staff.voices[0];
+    let start = v.iter().position(|e| e.id == t.from).unwrap();
+    let end = v.iter().position(|e| e.id == t.to).unwrap();
+    assert_eq!(end - start, 2, "three notes in the triplet");
+    assert!(
+        v[start..=end]
+            .iter()
+            .all(|e| e.dur == Fraction::new(1, 12) && !e.notes.is_empty())
+    );
+    assert_eq!(s.lines.len(), 1, "the slur stays");
+    ink(&board_painter(&ed), 1200, 600, "triplet-pickup-slur");
+}
