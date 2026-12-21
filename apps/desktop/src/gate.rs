@@ -1136,3 +1136,18 @@ fn a_triplet_after_a_pickup_and_a_slur() {
     assert_eq!(s.lines.len(), 1, "the slur stays");
     ink(&board_painter(&ed), 1200, 600, "triplet-pickup-slur");
 }
+
+/// The pick-up offers plain values with a dot, and the Keypad leaves the
+/// keys under its wide 0 and tall + and Enter empty.
+#[test]
+fn pickup_parts_and_keypad_spans() {
+    use crate::ui::pickup_parts;
+    assert_eq!(pickup_parts(Fraction::new(1, 4)), Some((4, false)));
+    assert_eq!(pickup_parts(Fraction::new(3, 8)), Some((4, true)));
+    assert_eq!(pickup_parts(Fraction::new(3, 32)), Some((16, true)));
+    assert_eq!(pickup_parts(Fraction::new(5, 8)), None);
+    for layout in notare_engine::input::PadLayout::ALL {
+        let g = crate::overlays::keypad_grid(layout);
+        assert!(g[2][3].is_none() && g[4][3].is_none() && g[4][1].is_none());
+    }
+}

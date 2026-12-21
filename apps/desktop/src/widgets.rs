@@ -272,6 +272,13 @@ pub fn small_height(look: Look) -> f32 {
 
 /// A square button with only its face: glyph rows in the ribbon and Keypad.
 pub fn square<'a>(editor: &Editor, cmd: Cmd, size: f32) -> Element<'a, Message> {
+    key(editor, cmd, size, size)
+}
+
+/// A command button `w` by `h`, such as a tall or wide Keypad key. The face
+/// is sized by the shorter side and centred.
+pub fn key<'a>(editor: &Editor, cmd: Cmd, w: f32, h: f32) -> Element<'a, Message> {
+    let size = w.min(h);
     let look = editor.look();
     let enabled = editor.can(cmd);
     let on = editor.is_on(cmd);
@@ -292,15 +299,15 @@ pub fn square<'a>(editor: &Editor, cmd: Cmd, size: f32) -> Element<'a, Message> 
             .center_x(Length::Fill)
             .center_y(Length::Fill),
     )
-    .width(size)
-    .height(size)
+    .width(w)
+    .height(h)
     .padding(0)
     .style(style::button(
         look,
         if on { Btn::Active } else { Btn::Ghost },
     ))
     .on_press_maybe(enabled.then_some(Message::Run(cmd)));
-    tip(editor, cmd, container(b).center_x(size).center_y(size))
+    tip(editor, cmd, container(b).center_x(w).center_y(h))
 }
 
 /// A field at the density's control height.

@@ -376,7 +376,7 @@ pub fn toasts(editor: &Editor) -> Option<Element<'_, Message>> {
 /// The Keypad's grid for a layout: a picture of the numeric keypad, rows
 /// top to bottom (Num Lock, / * -; 7 8 9 +; 4 5 6; 1 2 3 Enter; 0 .).
 /// On a Mac the top row is Clear, = / *, and the marks follow the keys.
-fn keypad_grid(layout: Layout) -> [[Option<Cmd>; 4]; 5] {
+pub(crate) fn keypad_grid(layout: Layout) -> [[Option<Cmd>; 4]; 5] {
     use Cmd::*;
     let next = Some(NextPadLayout);
     match layout {
@@ -412,6 +412,50 @@ fn keypad_grid(layout: Layout) -> [[Option<Cmd>; 4]; 5] {
             [None, None, None, None],
         ],
     }
+}
+
+/// Lays the Keypad out like a numeric keypad: 0 is two keys wide, and +
+/// and Enter are two keys tall. Every key has an outline, empty or not.
+fn keypad_keys<'a>(
+    editor: &Editor,
+    grid: [[Option<Cmd>; 4]; 5],
+    cell: f32,
+    gap: f32,
+) -> Element<'a, Message> {
+    let look = editor.look();
+    let key = |cmd: Option<Cmd>, w: f32, h: f32| -> Element<'a, Message> {
+        let inner: Element<'a, Message> = match cmd {
+            Some(cmd) => widgets::key(editor, cmd, w, h),
+            None => Space::new().width(w).height(h).into(),
+        };
+        container(inner)
+            .width(w)
+            .height(h)
+            .style(style::key_outline(look))
+            .into()
+    };
+    let double = 2.0 * cell + gap;
+    let mut left = column![].spacing(gap);
+    for (r, keys) in grid.iter().enumerate() {
+        let mut line = row![].spacing(gap);
+        if r == 4 {
+            line = line
+                .push(key(keys[0], double, cell))
+                .push(key(keys[2], cell, cell));
+        } else {
+            for &k in &keys[..3] {
+                line = line.push(key(k, cell, cell));
+            }
+        }
+        left = left.push(line);
+    }
+    let right = column![
+        key(grid[0][3], cell, cell),
+        key(grid[1][3], cell, double),
+        key(grid[3][3], cell, double),
+    ]
+    .spacing(gap);
+    row![left, right].spacing(gap).into()
 }
 
 /// The Keypad layouts the selection uses, so their tabs can light.
@@ -454,17 +498,8 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
     }
     let look = editor.look();
     let cell = 40.0;
-    let mut grid = column![].spacing(4);
-    for r in keypad_grid(editor.input.layout) {
-        let mut line = row![].spacing(4);
-        for c in r {
-            line = line.push(match c {
-                Some(cmd) => widgets::square(editor, cmd, cell),
-                None => Space::new().width(cell).height(cell).into(),
-            });
-        }
-        grid = grid.push(line);
-    }
+    let gap = 4.0;
+    let grid = keypad_keys(editor, keypad_grid(editor.input.layout), cell, gap);
     let mut tabs = row![].spacing(2);
     let used = layouts_in_use(editor);
     for layout in Layout::ALL {
@@ -529,7 +564,7 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
         .padding(2)
         .style(style::button(look, Btn::Ghost))
         .on_press(Message::Run(Cmd::Keypad));
-    let width = 4.0 * cell + 3.0 * 4.0;
+    let width = 4.0 * cell + 3.0 * gap;
     let panel = container(
         column![
             row![grip, widgets::fill(), close]

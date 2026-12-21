@@ -183,6 +183,18 @@ pub fn floating(look: Look) -> impl Fn(&Theme) -> container::Style {
     }
 }
 
+/// The outline of one Keypad key, so the pad reads like a keyboard's.
+pub fn key_outline(look: Look) -> impl Fn(&Theme) -> container::Style {
+    move |_| container::Style {
+        border: Border {
+            color: color(look.chrome.control_border),
+            width: 1.0,
+            radius: radius(notare_theme::tokens::radius::CONTROL),
+        },
+        ..Default::default()
+    }
+}
+
 /// A card inside a panel, such as a view in the Views tab.
 pub fn card(look: Look) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {

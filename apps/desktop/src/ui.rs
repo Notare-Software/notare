@@ -717,29 +717,37 @@ fn status_bar(editor: &Editor) -> Element<'_, Message> {
     .into()
 }
 
-/// The pick-up lengths offered in the Inspector, as note values.
-/// Each is the length (`num / den` of a whole note), the plain note value
-/// drawn, whether it is dotted, and its name.
-pub const PICKUPS: [(i64, i64, i64, bool, &str); 6] = [
-    (1, 16, 16, false, "16th"),
-    (1, 8, 8, false, "8th"),
-    (3, 16, 8, true, "Dotted 8th"),
-    (1, 4, 4, false, "Quarter"),
-    (3, 8, 4, true, "Dotted quarter"),
-    (1, 2, 2, false, "Half"),
-];
+/// The plain pick-up values: the denominator of the note and its name.
+pub const PICKUPS: [(i64, &str); 4] = [(16, "16th"), (8, "8th"), (4, "Quarter"), (2, "Half")];
 
-/// The pick-up as a row of note buttons: none, then each value shorter than
-/// a bar. A pick-up of another length (from a file) shows as text.
+/// Splits a pick-up into its plain note value and whether it is dotted, when
+/// it is one of the offered values.
+pub fn pickup_parts(p: notare_model::Fraction) -> Option<(i64, bool)> {
+    use notare_model::Fraction;
+    PICKUPS.iter().find_map(|&(den, _)| {
+        if p == Fraction::new(1, den) {
+            Some((den, false))
+        } else if p == Fraction::new(3, den * 2) {
+            Some((den, true))
+        } else {
+            None
+        }
+    })
+}
+
+/// The pick-up as a row of note buttons: none, each plain value shorter than
+/// a bar, then a dot that adds half the value. A pick-up of another length
+/// (from a file) shows as text.
 fn pickup_buttons(look: Look, section: &notare_model::Section) -> Element<'static, Message> {
     use notare_model::Fraction;
     let size = widgets::small_height(look) + 4.0;
     let now = section.pickup.filter(|p| !p.is_zero());
+    let parts = now.and_then(pickup_parts);
     let bar = section.time.bar_length();
     let pick = |face: Element<'static, Message>,
                 on: bool,
                 tip: String,
-                msg: Message|
+                msg: Option<Message>|
      -> Element<'static, Message> {
         let b = button(container(face).center_x(size).center_y(size))
             .width(size)
@@ -749,7 +757,7 @@ fn pickup_buttons(look: Look, section: &notare_model::Section) -> Element<'stati
                 look,
                 if on { Btn::Active } else { Btn::Ghost },
             ))
-            .on_press(msg);
+            .on_press_maybe(msg);
         iced::widget::tooltip(
             b,
             container(body(tip))
@@ -760,35 +768,66 @@ fn pickup_buttons(look: Look, section: &notare_model::Section) -> Element<'stati
         .gap(6)
         .into()
     };
-    let tint = |on: bool| widgets::tint(look, true, on);
+    let tint = |on: bool, enabled: bool| widgets::tint(look, enabled, on);
     let mut out = row![pick(
         widgets::face(
             crate::commands::Face::Text("–"),
             size * 0.7,
-            tint(now.is_none())
+            tint(now.is_none(), true)
         ),
         now.is_none(),
         "No pick-up".into(),
-        Message::SectionPickup(0, 1),
+        Some(Message::SectionPickup(0, 1)),
     )]
     .spacing(2)
     .align_y(Alignment::Center);
-    let mut matched = now.is_none();
-    for (num, den, base, dotted, name) in PICKUPS {
-        let value = Fraction::new(num, den);
-        if value >= bar {
+    let dotted = parts.is_some_and(|(_, d)| d);
+    let fits = |den: i64, dot: bool| {
+        if dot {
+            Fraction::new(3, den * 2) < bar
+        } else {
+            Fraction::new(1, den) < bar
+        }
+    };
+    for (den, name) in PICKUPS {
+        if !fits(den, false) {
             continue;
         }
-        let on = now == Some(value);
-        matched |= on;
+        let on = parts.is_some_and(|(d, _)| d == den);
+        // A new value keeps the dot when the dotted value still fits.
+        let msg = if dotted && fits(den, true) {
+            Message::SectionPickup(3, den * 2)
+        } else {
+            Message::SectionPickup(1, den)
+        };
         out = out.push(pick(
-            note_value(base, dotted, size, tint(on)),
+            note_value(den, false, size, tint(on, true)),
             on,
             format!("{name} pick-up"),
-            Message::SectionPickup(num, den),
+            Some(msg),
         ));
     }
-    if let Some(p) = now.filter(|_| !matched) {
+    let dot_msg = parts.and_then(|(den, d)| {
+        if d {
+            Some(Message::SectionPickup(1, den))
+        } else if fits(den, true) {
+            Some(Message::SectionPickup(3, den * 2))
+        } else {
+            None
+        }
+    });
+    let enabled = dot_msg.is_some();
+    out = out.push(pick(
+        widgets::face(
+            crate::commands::Face::Glyph(crate::icons::Glyph::DOT),
+            size * 0.3,
+            tint(dotted, enabled),
+        ),
+        dotted,
+        "Dotted pick-up".into(),
+        dot_msg,
+    ));
+    if let Some(p) = now.filter(|_| parts.is_none()) {
         out = out.push(caption(look, format!("{p} of a whole note")));
     }
     out.into()
