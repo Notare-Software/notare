@@ -30,6 +30,8 @@ pub struct Preferences {
     pub inspector_panel: bool,
     /// The Keypad is showing.
     pub keypad: bool,
+    /// Sibelius laptop keys: the number row acts as the Keypad.
+    pub laptop_keys: bool,
     /// The Arrangement panel's width.
     pub arrangement_width: f32,
     /// The Inspector's width.
@@ -53,6 +55,7 @@ impl Default for Preferences {
             arrangement_panel: true,
             inspector_panel: true,
             keypad: true,
+            laptop_keys: false,
             arrangement_width: notare_theme::tokens::size::PANEL_ARRANGEMENT,
             inspector_width: notare_theme::tokens::size::PANEL_INSPECTOR,
             recent: Vec::new(),

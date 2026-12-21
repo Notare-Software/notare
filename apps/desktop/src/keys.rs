@@ -37,6 +37,8 @@ pub fn key_press(
             Code::NumpadSubtract => Some(PadKey::Minus),
             Code::NumpadDivide => Some(PadKey::Slash),
             Code::NumpadMultiply => Some(PadKey::Star),
+            // The Mac keypad's top row: Clear, =, /, *.
+            Code::NumpadEqual => Some(PadKey::Equal),
             _ => None,
         };
         if let Some(pad) = pad {
@@ -57,6 +59,13 @@ pub fn key_press(
         };
         if let Some(d) = digit {
             return Some(KeyPress::with(KeyCode::Digit(d), mods));
+        }
+        // With Alt (Option on a Mac) the layout's character is a symbol
+        // (Option+N types ˜), so letters are read by physical key.
+        if mods.alt
+            && let Some(letter) = physical_letter(*code)
+        {
+            return Some(KeyPress::with(KeyCode::Letter(letter), mods));
         }
     }
     let code = match key {
@@ -101,6 +110,39 @@ pub fn key_press(
     Some(KeyPress::with(code, mods))
 }
 
+/// The letter on a physical key (US positions).
+fn physical_letter(code: Code) -> Option<char> {
+    let letters = [
+        (Code::KeyA, 'a'),
+        (Code::KeyB, 'b'),
+        (Code::KeyC, 'c'),
+        (Code::KeyD, 'd'),
+        (Code::KeyE, 'e'),
+        (Code::KeyF, 'f'),
+        (Code::KeyG, 'g'),
+        (Code::KeyH, 'h'),
+        (Code::KeyI, 'i'),
+        (Code::KeyJ, 'j'),
+        (Code::KeyK, 'k'),
+        (Code::KeyL, 'l'),
+        (Code::KeyM, 'm'),
+        (Code::KeyN, 'n'),
+        (Code::KeyO, 'o'),
+        (Code::KeyP, 'p'),
+        (Code::KeyQ, 'q'),
+        (Code::KeyR, 'r'),
+        (Code::KeyS, 's'),
+        (Code::KeyT, 't'),
+        (Code::KeyU, 'u'),
+        (Code::KeyV, 'v'),
+        (Code::KeyW, 'w'),
+        (Code::KeyX, 'x'),
+        (Code::KeyY, 'y'),
+        (Code::KeyZ, 'z'),
+    ];
+    letters.iter().find(|(c, _)| *c == code).map(|(_, l)| *l)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,5 +170,19 @@ mod tests {
             keyboard::Modifiers::SHIFT,
         );
         assert_eq!(k.unwrap().code, KeyCode::Digit(3));
+        // Option+N on a Mac types a tilde; it is still Ctrl+Alt+N.
+        let k = key_press(
+            &Key::Character("˜".into()),
+            &Physical::Code(Code::KeyN),
+            keyboard::Modifiers::ALT | keyboard::Modifiers::COMMAND,
+        )
+        .unwrap();
+        assert_eq!(k.code, KeyCode::Letter('n'));
+        let k = key_press(
+            &Key::Character("=".into()),
+            &Physical::Code(Code::NumpadEqual),
+            keyboard::Modifiers::empty(),
+        );
+        assert_eq!(k.unwrap().code, KeyCode::Pad(PadKey::Equal));
     }
 }

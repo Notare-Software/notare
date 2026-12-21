@@ -310,14 +310,13 @@ pub(super) fn copy(
             if picked.is_empty() {
                 continue;
             }
-            let mut next = next_event_number(target);
+            let start = next_event_number(target);
             let dest = target.staves.entry(to_staff.clone()).or_default();
             ensure_voice(dest, v);
             let last = picked.len() - 1;
-            for (k, e) in picked.iter().enumerate() {
+            for (next, (k, e)) in (start..).zip(picked.iter().enumerate()) {
                 let mut copy = (*e).clone();
                 copy.id = format!("e{next}");
-                next += 1;
                 copy.at = shift(e.at);
                 if k == last {
                     for n in &mut copy.notes {

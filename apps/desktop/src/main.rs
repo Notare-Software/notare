@@ -127,16 +127,7 @@ fn subscription(editor: &Editor) -> Subscription<Message> {
             physical_key,
             modifiers,
             ..
-        } => {
-            if key == keyboard::Key::Named(keyboard::key::Named::Space) && !modifiers.command() {
-                return Some(Message::Space(true));
-            }
-            keys::key_press(&key, &physical_key, modifiers).map(Message::Key)
-        }
-        keyboard::Event::KeyReleased {
-            key: keyboard::Key::Named(keyboard::key::Named::Space),
-            ..
-        } => Some(Message::Space(false)),
+        } => keys::key_press(&key, &physical_key, modifiers).map(Message::Key),
         _ => None,
     });
     let scale = event::listen_with(|event, _, _| match event {

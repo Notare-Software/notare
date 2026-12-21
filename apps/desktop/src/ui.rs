@@ -55,6 +55,8 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
     let mut layers = stack![container(base).style(style::window(look))];
     for overlay in [
         overlays::context_menu(editor),
+        overlays::find_bar(editor),
+        overlays::list(editor),
         overlays::palette(editor),
         overlays::preferences(editor),
         overlays::about(editor),

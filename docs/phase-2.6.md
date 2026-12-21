@@ -1,4 +1,4 @@
-# Phase 2.6: Sibelius experience (planned)
+# Phase 2.6: Sibelius experience
 
 From the roadmap: close the gaps a Sibelius user hits first. Notare's
 Sibelius key map already covers the core typing loop (N, the Keypad, A to G,
@@ -78,9 +78,11 @@ hides them all.
     Right by a bar, Shift+Up and Down by a staff; Tab cycles objects;
     Alt+Up and Down select notes within a chord; Alt+click copies to where
     you click.
-11. **Ctrl+Shift+Up and Down** move notes to the staff above or below;
-    **Ctrl+Shift+H** hides or shows. Sibelius's W (score or part) has no
-    Notare counterpart, so W stays unbound.
+11. **Ctrl+Shift+Up and Down** move notes to the staff above or below.
+    Sibelius's **Ctrl+Shift+H** (hide or show) needs a hidden flag that
+    file format v1 doesn't have, so it moved to the [backlog](backlog.md)
+    and stays unbound. Sibelius's W (score or part) has no Notare
+    counterpart, so W stays unbound too.
 12. **A laptop key set** in Preferences that maps the main number row to
     the Keypad and moves intervals to Shift+1 to 9. It is off by default.
 13. **Undo history.** Ctrl+Shift+Z opens a list of the edits that can be
@@ -102,3 +104,40 @@ move the playback line) arrive with playback in Phase 3.
   this profile.
 - Every command can be found by name in the Command palette, and every key
   can be remapped.
+
+## How the gate was met
+
+`apps/desktop/src/gate.rs` enters both Phase 2 scores with the Sibelius
+profile and only Sibelius default keys, pressed through the editor's own key
+handler.
+
+- **Lead sheet.** The Phase 2 lead sheet test now enters its grace note with
+  `;` instead of Ctrl+G, which is Find next in Sibelius.
+- **Choir.** `a_four_part_choir_score_with_sibelius_keys` types four parts
+  with N, the Keypad and A to G; starts a slur with S and stops it with
+  Shift+S; repeats a bar with R and takes it away with Ctrl+Backspace; adds a
+  second alto voice with Alt+2; adds lyrics; picks a key change from the K
+  gallery; and adds a fermata from the F10 layout before going back with F7.
+  The score is saved, opened again, validated and painted.
+- **Window keys.** `sibelius_window_keys` checks that comma opens the Command
+  palette, F9 is free, Ctrl+Alt+N toggles the Arrangement panel, Ctrl+Shift+P
+  does nothing, and Ctrl+Shift+Z opens the undo history and undoes back to the
+  chosen edit.
+
+The Finale choir test still passes unchanged. In `commands.rs`, a test fails
+if any profile binds an app-wide key to a different command, or if note input
+handles an app-wide key itself. The engine tests in `input.rs` cover each item
+in section 3: repeat, tuplets and sticky tuplets, lines during entry,
+respelling and chord notes, the three Keypad layouts and the Mac keypad row,
+the laptop keys, the galleries, the bar keys, passages, flip, swap voices,
+move to staff, re-input pitches and the undo history.
+
+## Known limits
+
+- Ctrl+Shift+H (hide or show) is in the [backlog](backlog.md) until file
+  format v2.
+- The F9, F11 and F12 Keypad layouts are in the backlog; keypad `+` cycles
+  through F7, F8 and F10.
+- The line gallery offers only slurs, hairpins and ottavas, the lines the
+  model holds.
+- Ctrl+Shift+Up and Down don't move notes that are part of a tuplet.

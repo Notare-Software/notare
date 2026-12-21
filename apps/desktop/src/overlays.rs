@@ -12,12 +12,16 @@ use notare_engine::templates::Template;
 use crate::app::{DragTarget, Editor, Message};
 use crate::commands::Cmd;
 use crate::icons::{Icon, brand};
-use crate::shell::KeypadLayout;
+use crate::shell::ListKind;
 use crate::style::{self, Btn, text_size};
 use crate::widgets::{self, body, caption, heading, hint, title};
+use notare_engine::input::PadLayout as Layout;
 
 /// The palette's search field.
 pub const PALETTE_INPUT: &str = "command-palette";
+
+/// The Find bar's field.
+pub const FIND_INPUT: &str = "find-bar";
 
 /// The commands that match the palette's search, best first.
 pub fn palette_matches(editor: &Editor) -> Vec<Cmd> {
@@ -125,6 +129,101 @@ pub fn palette(editor: &Editor) -> Option<Element<'_, Message>> {
     .max_height(460)
     .style(style::card(look));
     Some(modal(editor, card, Vertical::Top))
+}
+
+/// A gallery (clefs, lines, keys, time signatures, instruments) or the
+/// undo history: a short list to pick from with the arrows and Enter.
+pub fn list(editor: &Editor) -> Option<Element<'_, Message>> {
+    let l = editor.shell.list.as_ref()?;
+    let look = editor.look();
+    let title_text = match l.kind {
+        ListKind::Gallery(g) => g.title(),
+        ListKind::Undo => "Undo history",
+        ListKind::Redo => "Redo history",
+    };
+    let mut rows = column![].spacing(1);
+    for (i, item) in l.items.iter().enumerate() {
+        rows = rows.push(
+            button(body(item.clone()).width(Length::Fill))
+                .width(Length::Fill)
+                .padding([6, 10])
+                .style(style::button(
+                    look,
+                    if i == l.selected {
+                        Btn::RowActive
+                    } else {
+                        Btn::Row
+                    },
+                ))
+                .on_press(Message::ListPick(i)),
+        );
+    }
+    let hint_text = match l.kind {
+        ListKind::Gallery(_) => "↑ ↓ to choose · Enter to add · Esc to close",
+        ListKind::Undo => "Newest first · choosing an edit undoes back to it",
+        ListKind::Redo => "Next first · choosing an edit redoes up to it",
+    };
+    let card = container(
+        column![
+            heading(title_text),
+            scrollable(rows)
+                .style(style::scrollbars(look))
+                .height(Length::Shrink),
+            caption(look, hint_text),
+        ]
+        .spacing(8),
+    )
+    .padding(12)
+    .width(360)
+    .max_height(460)
+    .style(style::card(look));
+    Some(modal(editor, card, Vertical::Top))
+}
+
+/// The Find bar (or the Go to bar box), under the ribbon.
+pub fn find_bar(editor: &Editor) -> Option<Element<'_, Message>> {
+    let f = editor.shell.find.as_ref()?;
+    let look = editor.look();
+    let (placeholder, tip_text) = if f.goto {
+        ("Bar number", "Enter to go · Esc to close")
+    } else {
+        (
+            "Find section names, Rehearsal Marks, text, lyrics, Chord Symbols",
+            "Enter for the next match · Esc to close",
+        )
+    };
+    let field = widgets::field(look, placeholder, &f.query)
+        .id(FIND_INPUT)
+        .on_input(Message::FindQuery)
+        .on_submit(Message::FindSubmit)
+        .width(Length::Fill);
+    let close = button(widgets::icon(Icon::X, 14.0, look.chrome.text_secondary))
+        .padding(4)
+        .style(style::button(look, Btn::Ghost))
+        .on_press(Message::Dismiss);
+    let bar = container(
+        row![
+            widgets::icon(Icon::Search, 16.0, look.chrome.text_secondary),
+            field,
+            caption(look, tip_text),
+            close
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    )
+    .padding([6, 10])
+    .width(560)
+    .style(style::floating(look));
+    Some(
+        container(opaque(bar))
+            .width(Length::Fill)
+            .align_x(Horizontal::Center)
+            .padding(Padding {
+                top: 96.0,
+                ..Padding::ZERO
+            })
+            .into(),
+    )
 }
 
 /// A card over a scrim; a click outside closes it.
@@ -245,18 +344,21 @@ pub fn toasts(editor: &Editor) -> Option<Element<'_, Message>> {
     )
 }
 
-/// The Keypad's grid for a layout, Sibelius's numeric keypad shape.
-fn keypad_grid(layout: KeypadLayout) -> [[Option<Cmd>; 4]; 5] {
+/// The Keypad's grid for a layout: a picture of the numeric keypad, rows
+/// top to bottom (Num Lock, / * -; 7 8 9 +; 4 5 6; 1 2 3 Enter; 0 .).
+/// On a Mac the top row is Clear, = / *, and the marks follow the keys.
+fn keypad_grid(layout: Layout) -> [[Option<Cmd>; 4]; 5] {
     use Cmd::*;
+    let next = Some(NextPadLayout);
     match layout {
-        KeypadLayout::Common => [
+        Layout::Notes => [
             [Some(NoteInput), Some(Accent), Some(Staccato), Some(Tenuto)],
-            [Some(Natural), Some(Sharp), Some(Flat), Some(Triplet)],
+            [Some(Natural), Some(Sharp), Some(Flat), next],
             [
                 Some(Duration(2)),
                 Some(Duration(1)),
                 Some(Duration(0)),
-                Some(Grace),
+                None,
             ],
             [
                 Some(Duration(5)),
@@ -264,28 +366,56 @@ fn keypad_grid(layout: KeypadLayout) -> [[Option<Cmd>; 4]; 5] {
                 Some(Duration(3)),
                 Some(Tie),
             ],
-            [Some(Rest), Some(Dot), None, Some(Insert)],
+            [Some(Rest), None, Some(Dot), None],
         ],
-        KeypadLayout::Articulations => [
-            [Some(Accent), Some(Staccato), Some(Tenuto), None],
-            [Some(Dynamic), Some(Expression), Some(Technique), None],
-            [Some(Slur), Some(Hairpin), None, None],
-            [Some(Lyrics), Some(ChordSymbol), Some(RehearsalMark), None],
-            [None, None, None, None],
+        Layout::More => [
+            [Some(NoteInput), None, None, None],
+            [Some(Grace), Some(Appoggiatura), None, next],
+            [None, None, Some(Duration(7)), None],
+            [Some(Duration(6)), None, None, Some(Tie)],
+            [Some(BarRest), None, Some(DoubleDot), None],
         ],
-        KeypadLayout::More => [
-            [
-                Some(Voice(0)),
-                Some(Voice(1)),
-                Some(Voice(2)),
-                Some(Voice(3)),
-            ],
-            [Some(Natural), Some(Sharp), Some(Flat), None],
-            [Some(Triplet), Some(Grace), Some(Tie), None],
-            [Some(Rest), Some(Dot), None, None],
+        Layout::Articulations => [
+            [Some(NoteInput), None, None, None],
+            [Some(Staccato), Some(Staccatissimo), Some(Tenuto), next],
+            [Some(Accent), Some(Marcato), Some(Fermata), None],
+            [Some(BreathMark), Some(Caesura), None, Some(Tie)],
             [None, None, None, None],
         ],
     }
+}
+
+/// The Keypad layouts the selection uses, so their tabs can light.
+fn layouts_in_use(editor: &Editor) -> Vec<Layout> {
+    let Some((section, event)) = &editor.input.selected else {
+        return Vec::new();
+    };
+    let Some(s) = editor.doc.score().sections.get(section) else {
+        return Vec::new();
+    };
+    let Some((staff, v, i)) = notare_engine::edit::find_event(s, event) else {
+        return Vec::new();
+    };
+    let e = &s.staves[&staff].voices[v][i];
+    let mut out = Vec::new();
+    let dur = e.dur;
+    let dur = dur.reduced();
+    // Grace notes, 64ths, breves and double-dotted values (7/4 of a plain one).
+    let more = e.grace.is_some()
+        || dur == notare_model::Fraction::new(1, 64)
+        || dur >= notare_model::Fraction::new(2, 1)
+        || dur.num() % 7 == 0;
+    if more {
+        out.push(Layout::More);
+    }
+    use notare_model::Articulation::*;
+    if e.articulations
+        .iter()
+        .any(|a| matches!(a, Marcato | Staccatissimo | Fermata | BreathMark | Caesura))
+    {
+        out.push(Layout::Articulations);
+    }
+    out
 }
 
 /// The floating Keypad, docked to the canvas's lower right corner.
@@ -296,7 +426,7 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
     let look = editor.look();
     let cell = 40.0;
     let mut grid = column![].spacing(4);
-    for r in keypad_grid(editor.shell.keypad_layout) {
+    for r in keypad_grid(editor.input.layout) {
         let mut line = row![].spacing(4);
         for c in r {
             line = line.push(match c {
@@ -307,10 +437,14 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
         grid = grid.push(line);
     }
     let mut tabs = row![].spacing(2);
-    for layout in KeypadLayout::ALL {
-        let on = editor.shell.keypad_layout == layout;
+    let used = layouts_in_use(editor);
+    for layout in Layout::ALL {
+        let on = editor.input.layout == layout;
+        // A tab lights when the selection uses its layout.
+        let lit = on || used.contains(&layout);
+        let name = format!("F{} {}", layout.key(), layout.name());
         tabs = tabs.push(
-            button(caption(look, layout.name()).color(style::color(if on {
+            button(caption(look, name).color(style::color(if lit {
                 look.chrome.accent
             } else {
                 look.chrome.text_secondary
@@ -395,7 +529,22 @@ pub fn preferences(editor: &Editor) -> Option<Element<'_, Message>> {
         column![
             row![title("Preferences"), widgets::fill(), close_button(editor)]
                 .align_y(Alignment::Center),
-            section("Keyboard", toggles(&[Cmd::Sibelius, Cmd::Finale]).into()),
+            section(
+                "Keyboard",
+                column![
+                    toggles(&[Cmd::Sibelius, Cmd::Finale]),
+                    checkbox(editor.prefs.laptop_keys)
+                        .label(
+                            "Laptop keys (Sibelius): the number row is the Keypad, \
+                             Shift+1 to 9 add intervals"
+                        )
+                        .on_toggle(|_| Message::Run(Cmd::LaptopKeys))
+                        .text_size(text_size::BODY)
+                        .style(style::check(look)),
+                ]
+                .spacing(8)
+                .into()
+            ),
             section(
                 "Theme",
                 toggles(&[Cmd::ThemeSystem, Cmd::ThemeLight, Cmd::ThemeDark]).into()

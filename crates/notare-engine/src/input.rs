@@ -1583,8 +1583,10 @@ mod tests {
 
     fn lead_sheet() -> (Document, NoteInput) {
         let doc = Document::new(templates::new_score(Template::LeadSheet, "T"));
-        let mut input = NoteInput::default();
-        input.mac_keypad = false;
+        let mut input = NoteInput {
+            mac_keypad: false,
+            ..NoteInput::default()
+        };
         start(&doc, &mut input, "s-voice");
         (doc, input)
     }

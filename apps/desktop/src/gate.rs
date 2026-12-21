@@ -324,7 +324,7 @@ fn a_lead_sheet_end_to_end() {
     // A grace note before bar 2's D, and a tie on the last two notes' pitch.
     let block = block_of_section(&ed, &verse);
     click_event(&mut ed, block, &ids[5]);
-    cmd(&mut ed, 'g');
+    plain(&mut ed, KeyCode::Symbol(';'));
     let graces = voice(ed.doc.score(), &verse, staff, 0)
         .iter()
         .filter(|e| e.grace.is_some())
@@ -591,6 +591,189 @@ fn a_four_part_choir_score_end_to_end() {
         .preview_painter(crate::painter::Palette::new(ed.look()))
         .expect("Preview laid out");
     assert!(ink(&preview, 900, 900, "choir-preview") > 2000);
+}
+
+fn keys(ed: &mut Editor, code: KeyCode, shift: bool, command: bool, alt: bool) {
+    send(
+        ed,
+        KeyPress::with(
+            code,
+            Mods {
+                shift,
+                command,
+                alt,
+            },
+        ),
+    );
+}
+
+/// The Phase 2.6 gate's second half: the choir score with Sibelius's
+/// default keys only (the lead sheet above already uses them).
+#[test]
+fn a_four_part_choir_score_with_sibelius_keys() {
+    let mut ed = editor(Template::ChoirSatb);
+    assert_eq!(ed.input.profile, Profile::Sibelius);
+    let verse = ed.selected_section().unwrap().to_owned();
+    let staves: Vec<String> = ed
+        .doc
+        .score()
+        .instruments
+        .iter()
+        .flat_map(|i| i.staves.iter().map(|s| s.id.clone()))
+        .collect();
+    // Soprano: N, half notes E G, a whole C; a slur over the first bar
+    // (S starts it, it grows with each note).
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 5);
+    letters(&mut ed, "e");
+    plain(&mut ed, KeyCode::Letter('s'));
+    letters(&mut ed, "g");
+    keys(&mut ed, KeyCode::Letter('s'), true, false, false);
+    pad(&mut ed, 6);
+    letters(&mut ed, "c");
+    plain(&mut ed, KeyCode::Escape);
+    plain(&mut ed, KeyCode::Escape);
+    assert_eq!(notes(ed.doc.score(), &verse, &staves[0]).len(), 3);
+    assert_eq!(ed.doc.score().sections[&verse].lines.len(), 1);
+    // Alto: the same rhythm typed once, then R repeats the whole note.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 1, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 5);
+    letters(&mut ed, "c d");
+    pad(&mut ed, 6);
+    letters(&mut ed, "c");
+    plain(&mut ed, KeyCode::Letter('r'));
+    plain(&mut ed, KeyCode::Escape);
+    assert_eq!(notes(ed.doc.score(), &verse, &staves[1]).len(), 4);
+    // Ctrl+Backspace takes the repeated bar away again.
+    keys(&mut ed, KeyCode::Backspace, false, true, false);
+    assert_eq!(notes(ed.doc.score(), &verse, &staves[1]).len(), 3);
+    // Tenor and bass, with a flat from the Keypad and an octave down.
+    for (i, (bar1, bar2)) in [(2, ("g b", "e")), (3, ("c g", "c"))] {
+        let b = block_of_section(&ed, &verse);
+        click_bar(&mut ed, b, i, 0);
+        plain(&mut ed, KeyCode::Letter('n'));
+        pad(&mut ed, 5);
+        letters(&mut ed, bar1);
+        pad(&mut ed, 6);
+        letters(&mut ed, bar2);
+        plain(&mut ed, KeyCode::Escape);
+        assert_eq!(
+            notes(ed.doc.score(), &verse, &staves[i]).len(),
+            3,
+            "staff {i}"
+        );
+    }
+    // A second voice in the alto: Alt+2, two quarters and a half.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 1, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    alt(&mut ed, 2);
+    pad(&mut ed, 4);
+    letters(&mut ed, "a b");
+    pad(&mut ed, 5);
+    letters(&mut ed, "c");
+    plain(&mut ed, KeyCode::Escape);
+    let v2 = voice(ed.doc.score(), &verse, &staves[1], 1);
+    assert_eq!(
+        v2.iter().filter(|e| !e.notes.is_empty()).count(),
+        3,
+        "{v2:?}"
+    );
+    // Lyrics under the soprano and the bass.
+    for staff in [&staves[0], &staves[3]] {
+        let ids = notes(ed.doc.score(), &verse, staff);
+        let b = block_of_section(&ed, &verse);
+        click_event(&mut ed, b, &ids[0]);
+        cmd(&mut ed, 'l');
+        type_text(&mut ed, &["Now ", "the ", "day"]);
+        let _ = ed.update(Message::TextSubmit);
+    }
+    assert_eq!(ed.doc.score().sections[&verse].lyrics.len(), 6);
+    // A Rehearsal Mark, a key change from the K gallery and an
+    // articulation from the F10 layout.
+    let ids = notes(ed.doc.score(), &verse, &staves[0]);
+    let b = block_of_section(&ed, &verse);
+    click_event(&mut ed, b, &ids[2]);
+    plain(&mut ed, KeyCode::Letter('k'));
+    assert!(ed.shell.list.is_some(), "the key gallery is open");
+    let _ = ed.update(Message::ListPick(8));
+    assert_eq!(ed.doc.score().sections[&verse].key_changes.len(), 1);
+    plain(&mut ed, KeyCode::F(10));
+    pad(&mut ed, 6);
+    plain(&mut ed, KeyCode::F(7));
+    assert_eq!(
+        voice(ed.doc.score(), &verse, &staves[0], 0)
+            .iter()
+            .find(|e| e.id == ids[2])
+            .unwrap()
+            .articulations,
+        [notare_model::Articulation::Fermata]
+    );
+    let score = round_trip(&mut ed, "evening-hymn-sibelius.notare.json");
+    assert_eq!(score.instruments.len(), 4);
+    let _ = ed.update(Message::FitWidth);
+    assert!(ink(&board_painter(&ed), 1200, 900, "choir-sibelius-board") > 3000);
+}
+
+/// Sibelius's window keys, and the keys that no longer do what they did.
+#[test]
+fn sibelius_window_keys() {
+    let mut ed = editor(Template::LeadSheet);
+    ed.prefs.arrangement_panel = true;
+    // Comma opens the Command palette; Ctrl+Shift+K no longer does.
+    keys(&mut ed, KeyCode::Letter('k'), true, true, false);
+    assert!(ed.shell.palette.is_none());
+    plain(&mut ed, KeyCode::Symbol(','));
+    assert!(ed.shell.palette.is_some());
+    plain(&mut ed, KeyCode::Escape);
+    // F9 is free; Ctrl+Alt+N is the Arrangement panel.
+    let before = ed.prefs.arrangement_panel;
+    plain(&mut ed, KeyCode::F(9));
+    assert_eq!(ed.prefs.arrangement_panel, before);
+    keys(&mut ed, KeyCode::Letter('n'), false, true, true);
+    assert_eq!(ed.prefs.arrangement_panel, !before);
+    keys(&mut ed, KeyCode::Letter('n'), false, true, true);
+    // Ctrl+Shift+P has no meaning here.
+    keys(&mut ed, KeyCode::Letter('p'), true, true, false);
+    assert_eq!(ed.mode, Mode::Edit);
+    // Type three notes; Ctrl+Shift+Z lists them, newest first.
+    plain(&mut ed, KeyCode::Letter('n'));
+    letters(&mut ed, "c d e");
+    plain(&mut ed, KeyCode::Escape);
+    keys(&mut ed, KeyCode::Letter('z'), true, true, false);
+    let list = ed.shell.list.clone().expect("undo history");
+    assert_eq!(list.items.len(), 3);
+    // Choosing the second undoes back to it.
+    let _ = ed.update(Message::ListMove(1));
+    let _ = ed.update(Message::ListSubmit);
+    let verse = ed.selected_section().unwrap().to_owned();
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 1);
+    // Ctrl+Y still redoes.
+    cmd(&mut ed, 'y');
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 2);
+    // Ctrl+F finds a section by name; Ctrl+G finds the next.
+    cmd(&mut ed, 'f');
+    assert!(ed.shell.find.is_some());
+    let _ = ed.update(Message::FindQuery("verse".into()));
+    let _ = ed.update(Message::FindSubmit);
+    assert!(ed.status.contains("Section"), "{}", ed.status);
+    plain(&mut ed, KeyCode::Escape);
+    assert!(ed.shell.find.is_none());
+    cmd(&mut ed, 'g');
+    assert!(ed.status.contains("1 of 1"), "{}", ed.status);
+    // Ctrl+1 is 100%; Ctrl+0 fits the section.
+    keys(&mut ed, KeyCode::Digit(1), false, true, false);
+    assert!((ed.camera.zoom - 1.0).abs() < 1e-6);
+    keys(&mut ed, KeyCode::Digit(0), false, true, false);
+    assert!((ed.camera.zoom - 1.0).abs() > 1e-6);
+    // Ctrl+A selects the section as a passage.
+    cmd(&mut ed, 'a');
+    assert!(ed.input.range.is_some());
+    assert!(!ed.marks().ranges.is_empty());
 }
 
 #[test]

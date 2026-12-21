@@ -6,7 +6,7 @@
 //! Running a command sends the same messages the window sent before the
 //! ribbon existed; no editing command changed (see [`crate::app::Editor::run`]).
 
-use notare_engine::input::Profile;
+use notare_engine::input::{KeyCode, KeyPress, Mods, PadKey, Profile};
 use notare_engine::templates::Template;
 use notare_model::{Articulation, Fraction};
 
@@ -52,6 +52,18 @@ pub enum Cmd {
     PasteLinked,
     /// Select the section the caret or selection is in.
     SelectSection,
+    /// Select every staff of the section, as a passage.
+    SelectAll,
+    /// The Find bar.
+    Find,
+    /// The next match of the Find bar's text.
+    FindNext,
+    /// Go to a bar of the selected section.
+    GoToBar,
+    /// The list of edits Undo can take back.
+    UndoHistory,
+    /// The list of edits Redo can apply again.
+    RedoHistory,
     /// Clear the selection and stop note input.
     SelectNone,
     /// The Command palette.
@@ -74,12 +86,17 @@ pub enum Cmd {
     Insert,
     /// Show or hide the Keypad.
     Keypad,
-    /// A duration: 0 whole, 1 half, 2 quarter, 3 eighth, 4 16th, 5 32nd.
+    /// A duration: 0 whole, 1 half, 2 quarter, 3 eighth, 4 16th, 5 32nd,
+    /// 6 64th, 7 breve.
     Duration(u8),
     /// Dot the duration.
     Dot,
+    /// Double-dot the duration.
+    DoubleDot,
     /// A rest.
     Rest,
+    /// A rest filling the bar.
+    BarRest,
     /// Natural.
     Natural,
     /// Sharp.
@@ -90,8 +107,34 @@ pub enum Cmd {
     Voice(u8),
     /// Triplet.
     Triplet,
-    /// Grace note before the selected note.
+    /// Another tuplet: 2 and 4 to 9 notes.
+    Tuplet(u8),
+    /// Sticky tuplets: each tuplet starts the next.
+    StickyTuplets,
+    /// Grace note (acciaccatura) before the selected note, or grace note entry.
     Grace,
+    /// Unslashed grace note (appoggiatura).
+    Appoggiatura,
+    /// Repeat the selection after itself.
+    Repeat,
+    /// Respell the selected note enharmonically.
+    Respell,
+    /// Retype pitches over the existing rhythm.
+    ReinputPitches,
+    /// Flip stems and lines.
+    Flip,
+    /// Swap voices 1 and 2.
+    SwapVoices,
+    /// Move the selection to the staff above.
+    MoveStaffUp,
+    /// Move the selection to the staff below.
+    MoveStaffDown,
+    /// A Keypad layout: 7, 8 or 10 (its function key).
+    PadLayout(u8),
+    /// The next Keypad layout (keypad +).
+    NextPadLayout,
+    /// The laptop key set (number row as the Keypad).
+    LaptopKeys,
     /// Tie.
     Tie,
     /// Sibelius keyboard profile.
@@ -114,10 +157,30 @@ pub enum Cmd {
     Staccato,
     /// Tenuto.
     Tenuto,
-    /// Slur (Phase 3).
+    /// Marcato.
+    Marcato,
+    /// Staccatissimo.
+    Staccatissimo,
+    /// Fermata.
+    Fermata,
+    /// Breath mark.
+    BreathMark,
+    /// Caesura.
+    Caesura,
+    /// Slur from the selection.
     Slur,
-    /// Hairpin (Phase 3).
+    /// Crescendo hairpin from the selection.
     Hairpin,
+    /// Diminuendo hairpin from the selection.
+    Diminuendo,
+    /// The line gallery.
+    Lines,
+    /// Add a bar at the end of the section.
+    AddBar,
+    /// Insert a bar before the selection.
+    InsertBar,
+    /// Delete the selected bars.
+    DeleteBars,
     /// A dynamic, typed as Expression text.
     Dynamic,
 
@@ -186,8 +249,10 @@ pub enum Cmd {
     ZoomIn,
     /// Zoom out.
     ZoomOut,
-    /// Fit the board's width.
+    /// Fit the selected section.
     Fit,
+    /// Zoom to 100%.
+    Zoom100,
     /// Preview in landscape: one long line (Panorama).
     Panorama,
     /// Preview in portrait: wrapped lines.
@@ -198,6 +263,8 @@ pub enum Cmd {
     ArrangementPanel,
     /// Show or hide the Inspector.
     InspectorPanel,
+    /// Hide every panel (or show them again).
+    HidePanels,
     /// Collapse or expand the ribbon.
     Ribbon,
     /// Follow the system's light or dark setting.
@@ -235,9 +302,12 @@ pub enum Face {
     Text(&'static str),
 }
 
-/// The duration [`Cmd::Duration`] stands for: 0 whole to 5 32nd.
+/// The duration [`Cmd::Duration`] stands for: 0 whole to 5 32nd, 6 64th,
+/// 7 breve.
 pub fn duration(d: u8) -> (Fraction, &'static str, Glyph) {
     match d {
+        6 => (Fraction::new(1, 64), "64th note", Glyph::SIXTY_FOURTH),
+        7 => (Fraction::new(2, 1), "Breve", Glyph::BREVE),
         0 => (Fraction::new(1, 1), "Whole note", Glyph::WHOLE),
         1 => (Fraction::new(1, 2), "Half note", Glyph::HALF),
         2 => (Fraction::new(1, 4), "Quarter note", Glyph::QUARTER),
@@ -276,6 +346,133 @@ fn alt(key: &str) -> String {
     }
 }
 
+fn press(code: KeyCode, shift: bool, command: bool, alt: bool) -> KeyPress {
+    KeyPress::with(
+        code,
+        Mods {
+            shift,
+            command,
+            alt,
+        },
+    )
+}
+
+fn c(letter: char) -> KeyPress {
+    press(KeyCode::Letter(letter), false, true, false)
+}
+
+/// How a key press is written in menus and tooltips.
+pub fn display(key: KeyPress) -> String {
+    let name = match key.code {
+        KeyCode::Letter(l) => l.to_ascii_uppercase().to_string(),
+        KeyCode::Digit(d) => d.to_string(),
+        KeyCode::Symbol(s) => s.to_string(),
+        KeyCode::F(n) => format!("F{n}"),
+        KeyCode::Pad(p) => format!(
+            "Keypad {}",
+            match p {
+                PadKey::Digit(d) => d.to_string(),
+                PadKey::Dot => ".".into(),
+                PadKey::Enter => "Enter".into(),
+                PadKey::Plus => "+".into(),
+                PadKey::Minus => "-".into(),
+                PadKey::Slash => "/".into(),
+                PadKey::Star => "*".into(),
+                PadKey::Equal => "=".into(),
+            }
+        ),
+        KeyCode::Up => "Up".into(),
+        KeyCode::Down => "Down".into(),
+        KeyCode::Left => "Left".into(),
+        KeyCode::Right => "Right".into(),
+        KeyCode::PageUp => "Page Up".into(),
+        KeyCode::PageDown => "Page Down".into(),
+        KeyCode::Home => "Home".into(),
+        KeyCode::End => "End".into(),
+        KeyCode::Enter => "Return".into(),
+        KeyCode::Escape => "Esc".into(),
+        KeyCode::Delete => "Delete".into(),
+        KeyCode::Backspace => "Backspace".into(),
+        KeyCode::Tab => "Tab".into(),
+    };
+    let m = key.mods;
+    if cfg!(target_os = "macos") {
+        format!(
+            "{}{}{}{name}",
+            if m.alt { "⌥" } else { "" },
+            if m.shift { "⇧" } else { "" },
+            if m.command { "⌘" } else { "" },
+        )
+    } else {
+        format!(
+            "{}{}{}{name}",
+            if m.command { "Ctrl+" } else { "" },
+            if m.shift { "Shift+" } else { "" },
+            if m.alt { "Alt+" } else { "" },
+        )
+    }
+}
+
+/// The keys every profile shares (the spec's app-wide list). A profile
+/// binding wins over these; [`profile_keys`] never rebinds one of them to a
+/// different command (a test checks).
+pub fn app_wide() -> Vec<(KeyPress, Cmd)> {
+    use Cmd::*;
+    vec![
+        (c('n'), Start),
+        (c('o'), Open),
+        (c('s'), Save),
+        (press(KeyCode::Letter('s'), true, true, false), SaveAs),
+        (c('q'), Quit),
+        (c('z'), Undo),
+        (c('y'), Redo),
+        (c('x'), Cut),
+        (c('c'), Copy),
+        (c('v'), Paste),
+        (c('a'), SelectAll),
+        (press(KeyCode::Symbol('='), false, true, false), ZoomIn),
+        (press(KeyCode::Symbol('+'), false, true, false), ZoomIn),
+        (press(KeyCode::Symbol('-'), false, true, false), ZoomOut),
+        (press(KeyCode::F(1), false, true, false), Ribbon),
+    ]
+}
+
+/// The window keys a profile binds (panels, the palette, Find, Fit, the
+/// undo history). Note input keys are the engine's
+/// ([`notare_engine::input::NoteInput::key`]).
+pub fn profile_keys(profile: Profile) -> Vec<(KeyPress, Cmd)> {
+    use Cmd::*;
+    match profile {
+        Profile::Sibelius => vec![
+            (press(KeyCode::Symbol(','), false, false, false), Palette),
+            (
+                press(KeyCode::Letter('n'), false, true, true),
+                ArrangementPanel,
+            ),
+            (press(KeyCode::Letter('k'), false, true, true), Keypad),
+            (
+                press(KeyCode::Letter('i'), true, true, false),
+                InspectorPanel,
+            ),
+            (press(KeyCode::Letter('x'), false, true, true), HidePanels),
+            (c('f'), Find),
+            (c('g'), FindNext),
+            (press(KeyCode::Letter('g'), false, true, true), GoToBar),
+            (press(KeyCode::Letter('z'), true, true, false), UndoHistory),
+            (press(KeyCode::Letter('y'), true, true, false), RedoHistory),
+            (press(KeyCode::Digit(0), false, true, false), Fit),
+            (press(KeyCode::Digit(1), false, true, false), Zoom100),
+        ],
+        Profile::FinaleSimple => vec![
+            (press(KeyCode::Letter('k'), true, true, false), Palette),
+            (press(KeyCode::F(9), false, false, false), ArrangementPanel),
+            (press(KeyCode::F(10), false, false, false), InspectorPanel),
+            (press(KeyCode::Letter('p'), true, true, false), PreviewMode),
+            (press(KeyCode::Letter('z'), true, true, false), Redo),
+        ],
+    }
+}
+
 impl Cmd {
     /// Every command, in menu order: what the Command palette searches.
     pub fn all() -> Vec<Cmd> {
@@ -298,7 +495,13 @@ impl Cmd {
             Paste,
             PasteLinked,
             SelectSection,
+            SelectAll,
             SelectNone,
+            Find,
+            FindNext,
+            GoToBar,
+            UndoHistory,
+            RedoHistory,
             Palette,
             AddInstrument,
             RemoveInstrument,
@@ -308,24 +511,49 @@ impl Cmd {
             Insert,
             Keypad,
         ]);
-        all.extend((0..6).map(Duration));
-        all.extend([Dot, Rest, Natural, Sharp, Flat]);
+        all.extend([7, 0, 1, 2, 3, 4, 5, 6].map(Duration));
+        all.extend([Dot, DoubleDot, Rest, BarRest, Natural, Sharp, Flat]);
         all.extend((0..4).map(Voice));
+        all.push(Triplet);
+        all.extend([2, 4, 5, 6, 7, 8, 9].map(Tuplet));
         all.extend([
-            Triplet,
+            StickyTuplets,
             Grace,
+            Appoggiatura,
             Tie,
+            Repeat,
+            Respell,
+            ReinputPitches,
+            Flip,
+            SwapVoices,
+            MoveStaffUp,
+            MoveStaffDown,
+            PadLayout(7),
+            PadLayout(8),
+            PadLayout(10),
+            NextPadLayout,
+            LaptopKeys,
             Sibelius,
             Finale,
             Clef,
             KeySignature,
             TimeSignature,
             Barline,
+            AddBar,
+            InsertBar,
+            DeleteBars,
             Accent,
             Staccato,
             Tenuto,
+            Marcato,
+            Staccatissimo,
+            Fermata,
+            BreathMark,
+            Caesura,
             Slur,
             Hairpin,
+            Diminuendo,
+            Lines,
             Dynamic,
             Lyrics,
             ChordSymbol,
@@ -357,6 +585,7 @@ impl Cmd {
             ZoomIn,
             ZoomOut,
             Fit,
+            Zoom100,
             Panorama,
             Wrapped,
         ]);
@@ -364,6 +593,7 @@ impl Cmd {
         all.extend([
             ArrangementPanel,
             InspectorPanel,
+            HidePanels,
             Ribbon,
             ThemeSystem,
             ThemeLight,
@@ -400,6 +630,12 @@ impl Cmd {
             Paste => "Paste",
             PasteLinked => "Paste as linked repeat",
             SelectSection => "Select section",
+            SelectAll => "Select all",
+            Find => "Find…",
+            FindNext => "Find next",
+            GoToBar => "Go to bar…",
+            UndoHistory => "Undo history…",
+            RedoHistory => "Redo history…",
             SelectNone => "Select none",
             Palette => "Command palette",
             AddInstrument => "Add instrument",
@@ -411,13 +647,30 @@ impl Cmd {
             Keypad => "Keypad",
             Duration(d) => duration(d).1,
             Dot => "Dot",
+            DoubleDot => "Double dot",
             Rest => "Rest",
+            BarRest => "Bar rest",
             Natural => "Natural",
             Sharp => "Sharp",
             Flat => "Flat",
             Voice(v) => return format!("Voice {}", v + 1),
             Triplet => "Triplet",
+            Tuplet(n) => return format!("Tuplet of {n}"),
+            StickyTuplets => "Sticky tuplets",
             Grace => "Grace note",
+            Appoggiatura => "Appoggiatura",
+            Repeat => "Repeat",
+            Respell => "Respell enharmonically",
+            ReinputPitches => "Re-input pitches",
+            Flip => "Flip",
+            SwapVoices => "Swap voices 1 and 2",
+            MoveStaffUp => "Move to staff above",
+            MoveStaffDown => "Move to staff below",
+            PadLayout(7) => "Keypad: common notes",
+            PadLayout(8) => "Keypad: more notes",
+            PadLayout(_) => "Keypad: articulations",
+            NextPadLayout => "Next Keypad layout",
+            LaptopKeys => "Laptop keys",
             Tie => "Tie",
             Sibelius => "Sibelius keys",
             Finale => "Finale Simple keys",
@@ -428,8 +681,18 @@ impl Cmd {
             Accent => "Accent",
             Staccato => "Staccato",
             Tenuto => "Tenuto",
+            Marcato => "Marcato",
+            Staccatissimo => "Staccatissimo",
+            Fermata => "Fermata",
+            BreathMark => "Breath mark",
+            Caesura => "Caesura",
             Slur => "Slur",
-            Hairpin => "Hairpin",
+            Hairpin => "Crescendo",
+            Diminuendo => "Diminuendo",
+            Lines => "Lines…",
+            AddBar => "Add bar at end",
+            InsertBar => "Insert bar",
+            DeleteBars => "Delete bars",
             Dynamic => "Dynamic",
             Lyrics => "Lyrics",
             ChordSymbol => "Chord Symbol",
@@ -460,7 +723,8 @@ impl Cmd {
             ConcertPitch => "Concert pitch",
             ZoomIn => "Zoom in",
             ZoomOut => "Zoom out",
-            Fit => "Fit width",
+            Fit => "Fit section",
+            Zoom100 => "Zoom to 100%",
             Panorama => "Panorama (landscape)",
             Wrapped => "Wrapped (portrait)",
             Device(0) => "Phone",
@@ -468,6 +732,7 @@ impl Cmd {
             Device(_) => "Desktop",
             ArrangementPanel => "Arrangement panel",
             InspectorPanel => "Inspector",
+            HidePanels => "Hide panels",
             Ribbon => "Collapse ribbon",
             ThemeSystem => "Theme: follow system",
             ThemeLight => "Theme: light",
@@ -500,6 +765,16 @@ impl Cmd {
             ZoomIn => "Zoom in".into(),
             ZoomOut => "Zoom out".into(),
             Fit => "Fit".into(),
+            Zoom100 => "100%".into(),
+            HidePanels => "Hide all".into(),
+            SwapVoices => "Swap voices".into(),
+            Respell => "Respell".into(),
+            MoveStaffUp => "Staff above".into(),
+            MoveStaffDown => "Staff below".into(),
+            UndoHistory => "History".into(),
+            RedoHistory => "Redo history".into(),
+            Hairpin => "Cresc.".into(),
+            Diminuendo => "Dim.".into(),
             Panorama => "Panorama".into(),
             Wrapped => "Wrapped".into(),
             ArrangementPanel => "Arrangement".into(),
@@ -547,7 +822,11 @@ impl Cmd {
             Copy => I(Icon::Copy),
             Paste => I(Icon::ClipboardPaste),
             PasteLinked => I(Icon::LinkedRepeat),
-            SelectSection => I(Icon::SquareDashed),
+            SelectSection | SelectAll => I(Icon::SquareDashed),
+            Find | FindNext => I(Icon::Search),
+            GoToBar => T("#"),
+            UndoHistory => I(Icon::Undo2),
+            RedoHistory => I(Icon::Redo2),
             SelectNone => I(Icon::X),
             Palette => I(Icon::Search),
             AddInstrument => I(Icon::ListPlus),
@@ -559,7 +838,9 @@ impl Cmd {
             Keypad => I(Icon::Keypad),
             Duration(d) => G(duration(d).2),
             Dot => G(Glyph::DOT),
+            DoubleDot => T("··"),
             Rest => G(Glyph::REST),
+            BarRest => G(Glyph::BAR_REST),
             Natural => G(Glyph::NATURAL),
             Sharp => G(Glyph::SHARP),
             Flat => G(Glyph::FLAT),
@@ -568,7 +849,28 @@ impl Cmd {
             Voice(2) => T("3"),
             Voice(_) => T("4"),
             Triplet => G(Glyph::TRIPLET),
+            Tuplet(2) => T("2"),
+            Tuplet(4) => T("4"),
+            Tuplet(5) => T("5"),
+            Tuplet(6) => T("6"),
+            Tuplet(7) => T("7"),
+            Tuplet(8) => T("8"),
+            Tuplet(_) => T("9"),
+            StickyTuplets => G(Glyph::TRIPLET),
             Grace => G(Glyph::GRACE),
+            Appoggiatura => G(Glyph::APPOGGIATURA),
+            Repeat => T("R"),
+            Respell => T("♯♭"),
+            ReinputPitches => I(Icon::TextCursorInput),
+            Flip => T("⇅"),
+            SwapVoices => T("1⇄2"),
+            MoveStaffUp => I(Icon::ArrowUp),
+            MoveStaffDown => I(Icon::ArrowDown),
+            PadLayout(7) => T("F7"),
+            PadLayout(8) => T("F8"),
+            PadLayout(_) => T("F10"),
+            NextPadLayout => T("+"),
+            LaptopKeys => I(Icon::Keyboard),
             Tie => G(Glyph::TIE),
             Sibelius | Finale => I(Icon::Keyboard),
             Clef => G(Glyph::TREBLE),
@@ -578,8 +880,16 @@ impl Cmd {
             Accent => G(Glyph::ACCENT),
             Staccato => G(Glyph::STACCATO),
             Tenuto => G(Glyph::TENUTO),
+            Marcato => G(Glyph::MARCATO),
+            Staccatissimo => G(Glyph::STACCATISSIMO),
+            Fermata => G(Glyph::FERMATA),
+            BreathMark => G(Glyph::BREATH),
+            Caesura => G(Glyph::CAESURA),
             Slur => I(Icon::Slur),
-            Hairpin => I(Icon::Hairpin),
+            Hairpin | Diminuendo | Lines => I(Icon::Hairpin),
+            AddBar => I(Icon::Plus),
+            InsertBar => I(Icon::ListPlus),
+            DeleteBars => I(Icon::Trash2),
             Dynamic => G(Glyph::MEZZO_FORTE),
             Lyrics => I(Icon::MicVocal),
             ChordSymbol => T("C7"),
@@ -610,6 +920,7 @@ impl Cmd {
             ZoomIn => I(Icon::ZoomIn),
             ZoomOut => I(Icon::ZoomOut),
             Fit => I(Icon::Scan),
+            Zoom100 => T("1:1"),
             Panorama => I(Icon::Panorama),
             Wrapped => I(Icon::Wrapped),
             Device(0) => I(Icon::Smartphone),
@@ -617,6 +928,7 @@ impl Cmd {
             Device(_) => I(Icon::Monitor),
             ArrangementPanel => I(Icon::PanelLeft),
             InspectorPanel => I(Icon::PanelRight),
+            HidePanels => I(Icon::PanelTop),
             Ribbon => I(Icon::PanelTop),
             ThemeSystem => I(Icon::SunMoon),
             ThemeLight => I(Icon::Sun),
@@ -635,8 +947,7 @@ impl Cmd {
         match self {
             Import | Export => Some("MusicXML and MIDI arrive in Phase 3"),
             Cut | Copy | Paste | PasteLinked => Some("Copy and paste arrive in Phase 3"),
-            Clef | Barline => Some("Clef and barline changes arrive in Phase 3"),
-            Slur | Hairpin => Some("Slurs and hairpins by mouse arrive in Phase 3"),
+            Barline => Some("Barline changes arrive in Phase 3"),
             TextStyles => Some("Text styles arrive with the page view in Phase 4"),
             Play | Rewind | Mixer | MidiInput => Some("Playback arrives in Phase 3"),
             _ => None,
@@ -647,26 +958,36 @@ impl Cmd {
     /// types it.
     pub fn shortcut(self, profile: Profile) -> Option<String> {
         use Cmd::*;
+        // Window keys come from the same tables the key handler reads.
+        if let Some((k, _)) = profile_keys(profile).into_iter().find(|(_, c)| *c == self) {
+            return Some(display(k));
+        }
+        let shadowed = |k: &KeyPress| profile_keys(profile).iter().any(|(p, _)| p == k);
+        if let Some((k, _)) = app_wide()
+            .into_iter()
+            .find(|(k, c)| *c == self && !shadowed(k))
+        {
+            return Some(display(k));
+        }
         let sib = profile == Profile::Sibelius;
+        let mac = cfg!(target_os = "macos");
+        let f8 = |key: &str| format!("F8, Keypad {key}");
+        let f10 = |key: &str| format!("F10, Keypad {key}");
         Some(match self {
-            Start => ctrl("N"),
-            Open => ctrl("O"),
-            Save => ctrl("S"),
-            SaveAs => ctrl_shift("S"),
-            Quit => ctrl("Q"),
-            Undo => ctrl("Z"),
-            Redo => ctrl("Y"),
             SelectNone => "Esc".into(),
-            // Ctrl+K is Chord Symbols in both key maps, as in Sibelius.
-            Palette => ctrl_shift("K"),
             NoteInput if sib => "N".into(),
             NoteInput => "Enter".into(),
-            Duration(d) if sib => format!("Keypad {}", 6 - d),
-            Duration(d) => format!("{}", 7 - d),
+            Duration(6) if sib => f8("1"),
+            Duration(7) if sib => f8("6"),
+            Duration(d @ 0..=5) if sib => format!("Keypad {}", 6 - d),
+            Duration(d @ 0..=5) => format!("{}", 7 - d),
+            Duration(6) => "1".into(),
             Dot if sib => "Keypad .".into(),
             Dot => ".".into(),
+            DoubleDot if sib => f8("."),
             Rest if sib => "Keypad 0".into(),
             Rest => "0".into(),
+            BarRest if sib => f8("0"),
             Natural if sib => "Keypad 7".into(),
             Natural => "N".into(),
             Sharp if sib => "Keypad 8".into(),
@@ -676,23 +997,50 @@ impl Cmd {
             Voice(v) => alt(&(v + 1).to_string()),
             Triplet if sib => ctrl("3"),
             Triplet => "9".into(),
+            Tuplet(n) if sib => ctrl(&n.to_string()),
+            StickyTuplets if sib => display(press(KeyCode::Letter('k'), true, false, true)),
+            Grace if sib => ";".into(),
             Grace => ctrl("G"),
+            Appoggiatura if sib => f8("8"),
+            Appoggiatura => display(press(KeyCode::Letter('g'), false, true, true)),
             Tie if sib => "Keypad Enter".into(),
             Tie => "T".into(),
+            Repeat if sib => "R".into(),
+            Respell if sib => "Return".into(),
+            Flip if sib => "X".into(),
+            SwapVoices if sib => display(press(KeyCode::Letter('v'), true, false, false)),
+            MoveStaffUp if sib => ctrl_shift("Up"),
+            MoveStaffDown if sib => ctrl_shift("Down"),
+            PadLayout(n) if sib => format!("F{n}"),
+            NextPadLayout if sib => "Keypad +".into(),
+            Accent if sib && mac => "Keypad =".into(),
             Accent if sib => "Keypad /".into(),
+            Staccato if sib && mac => "Keypad /".into(),
             Staccato if sib => "Keypad *".into(),
+            Tenuto if sib && mac => "Keypad *".into(),
             Tenuto if sib => "Keypad -".into(),
+            Marcato if sib => f10("5"),
+            Staccatissimo if sib => f10("8"),
+            Fermata if sib => f10("6"),
+            BreathMark if sib => f10("1"),
+            Caesura if sib => f10("2"),
+            Slur if sib => "S".into(),
+            Hairpin if sib => "H".into(),
+            Diminuendo if sib => display(press(KeyCode::Letter('h'), true, false, false)),
+            Lines if sib => "L".into(),
+            Clef if sib => "Q".into(),
+            KeySignature if sib => "K".into(),
+            TimeSignature if sib => "T".into(),
+            AddInstrument if sib => "I".into(),
+            AddBar if sib => ctrl("B"),
+            InsertBar if sib => ctrl_shift("B"),
+            DeleteBars if sib => ctrl("Backspace"),
             Lyrics => ctrl("L"),
             ChordSymbol => ctrl("K"),
             Expression | Dynamic => ctrl("E"),
             Technique => ctrl("T"),
             RehearsalMark => ctrl("R"),
-            PreviewMode | EditMode => ctrl_shift("P"),
-            ZoomIn => ctrl("="),
-            ZoomOut => ctrl("-"),
-            ArrangementPanel => "F9".into(),
-            InspectorPanel => "F10".into(),
-            Ribbon => ctrl("F1"),
+            EditMode if !sib => ctrl_shift("P"),
             _ => return None,
         })
     }
@@ -703,6 +1051,11 @@ impl Cmd {
             Cmd::Accent => Some(Articulation::Accent),
             Cmd::Staccato => Some(Articulation::Staccato),
             Cmd::Tenuto => Some(Articulation::Tenuto),
+            Cmd::Marcato => Some(Articulation::Marcato),
+            Cmd::Staccatissimo => Some(Articulation::Staccatissimo),
+            Cmd::Fermata => Some(Articulation::Fermata),
+            Cmd::BreathMark => Some(Articulation::BreathMark),
+            Cmd::Caesura => Some(Articulation::Caesura),
             _ => None,
         }
     }
@@ -737,5 +1090,66 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The spec: a profile may only bind an app-wide key to the same command,
+    /// so any override is a deliberate, documented choice. Finale's
+    /// Ctrl+Shift+Z for Redo is not on the app-wide list.
+    #[test]
+    fn profiles_never_rebind_an_app_wide_key() {
+        for profile in [Profile::Sibelius, Profile::FinaleSimple] {
+            for (key, cmd) in profile_keys(profile) {
+                if let Some((_, wide)) = app_wide().into_iter().find(|(k, _)| *k == key) {
+                    assert_eq!(wide, cmd, "{} in {profile:?}", display(key));
+                }
+            }
+        }
+    }
+
+    /// The note input keys never take an app-wide key either.
+    #[test]
+    fn note_input_leaves_the_app_wide_keys_alone() {
+        use notare_engine::edit::Document;
+        use notare_engine::input::{Effect, NoteInput};
+        use notare_engine::templates::{Template, new_score};
+        for profile in [Profile::Sibelius, Profile::FinaleSimple] {
+            for (key, _) in app_wide() {
+                let mut doc = Document::new(new_score(Template::LeadSheet, "T"));
+                let mut input = NoteInput::default();
+                input.profile = profile;
+                let section = doc.score().arrangement[0].section_id.clone();
+                input.start(notare_engine::input::Caret {
+                    loc: notare_engine::edit::Loc {
+                        section,
+                        staff: "s-voice".into(),
+                        voice: 0,
+                    },
+                    at: Fraction::ZERO,
+                    pitch: None,
+                });
+                assert_eq!(
+                    input.key(&mut doc, key),
+                    Effect::Unhandled,
+                    "{} in {profile:?}",
+                    display(key)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sibelius_window_keys() {
+        let keys = profile_keys(Profile::Sibelius);
+        let find = |cmd| keys.iter().find(|(_, c)| *c == cmd).map(|(k, _)| *k);
+        assert_eq!(find(Cmd::Palette).unwrap().code, KeyCode::Symbol(','));
+        assert!(
+            find(Cmd::PreviewMode).is_none(),
+            "Edit or Preview has no key"
+        );
+        assert!(keys.iter().all(|(k, _)| k.code != KeyCode::F(9)));
+        assert_eq!(
+            Cmd::UndoHistory.shortcut(Profile::Sibelius),
+            Some(display(find(Cmd::UndoHistory).unwrap()))
+        );
     }
 }

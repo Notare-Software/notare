@@ -1360,7 +1360,6 @@ fn last_event_before(score: &Score, p: &Passage, end: Fraction) -> Option<(Strin
     let voice = content.voices.get(p.voice.unwrap_or(0))?;
     voice
         .iter()
-        .filter(|e| e.grace.is_none() && e.at < end)
-        .next_back()
+        .rfind(|e| e.grace.is_none() && e.at < end)
         .map(|e| (p.section.clone(), e.id.clone()))
 }

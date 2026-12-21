@@ -146,6 +146,10 @@ pub struct Marks {
     pub input_block: Option<usize>,
     /// The note input caret: (block, x in the strip, staff top).
     pub caret: Option<(usize, f32, f32)>,
+    /// Re-input pitches: the caret is drawn dotted.
+    pub caret_dotted: bool,
+    /// A selected passage: (block, left, top, right, bottom) in the strip.
+    pub ranges: Vec<(usize, f32, f32, f32, f32)>,
     /// The shadow note under the mouse: (block, x, y) in the strip, centre
     /// of the notehead.
     pub shadow: Option<(usize, f32, f32)>,
@@ -319,16 +323,50 @@ impl Painter for BoardPainter {
                 width: f64::from(scale),
             });
         }
+        // A selected passage: an accent box over its staves.
+        for &(bi, l, t, r, b) in &self.marks.ranges {
+            let Some(block) = self.board.blocks.get(bi) else {
+                continue;
+            };
+            let (sx, sy) = block.strip_origin();
+            let (l, t) = px(sx + l, sy + t);
+            let (r, b) = px(sx + r, sy + b);
+            frame.push(Layer::RoundRect {
+                rect: (l, t, r, b),
+                radius: 2.0 * f64::from(scale),
+                color: colors.accent.with_alpha(0.10),
+            });
+            frame.push(Layer::RoundOutline {
+                rect: (l, t, r, b),
+                radius: 2.0 * f64::from(scale),
+                color: colors.accent,
+                width: f64::from(scale),
+            });
+        }
         if let Some((bi, x, top)) = self.marks.caret
             && let Some(block) = self.board.blocks.get(bi)
         {
             let (sx, sy) = block.strip_origin();
             let (cx, t) = px(sx + x - 0.4, sy + top - 1.5);
             let (_, b) = px(0.0, sy + top + 5.5);
-            frame.push(Layer::Rect {
-                rect: (cx, t, cx + 2.0 * f64::from(scale), b),
-                color: colors.accent,
-            });
+            let w = 2.0 * f64::from(scale);
+            if self.marks.caret_dotted {
+                // Re-input pitches: a dotted caret over the existing rhythm.
+                let dash = 3.0 * f64::from(scale);
+                let mut y = t;
+                while y < b {
+                    frame.push(Layer::Rect {
+                        rect: (cx, y, cx + w, (y + dash).min(b)),
+                        color: colors.accent,
+                    });
+                    y += dash * 2.0;
+                }
+            } else {
+                frame.push(Layer::Rect {
+                    rect: (cx, t, cx + w, b),
+                    color: colors.accent,
+                });
+            }
         }
         if let Some((bi, x, y)) = self.marks.shadow
             && let Some(block) = self.board.blocks.get(bi)
