@@ -1049,3 +1049,54 @@ fn triplet_after_a_slur(mouse_entry: bool) {
         "mouse: {mouse_entry} {got:?}"
     );
 }
+
+/// Undo and redo take the caret with them, and selecting a section takes
+/// the caret there.
+#[test]
+fn the_caret_follows_undo_redo_and_the_selected_section() {
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    letters(&mut ed, "c d e");
+    cmd(&mut ed, 'z');
+    assert_eq!(ed.input.caret.as_ref().unwrap().at, Fraction::new(1, 2));
+    cmd(&mut ed, 'y');
+    assert_eq!(ed.input.caret.as_ref().unwrap().at, Fraction::new(3, 4));
+    cmd(&mut ed, 'z');
+    // The corrected third note goes straight after the second.
+    letters(&mut ed, "f");
+    let got: Vec<_> = voice(ed.doc.score(), &verse, "s-voice", 0)
+        .iter()
+        .filter(|e| !e.notes.is_empty())
+        .map(|e| e.at)
+        .collect();
+    assert_eq!(
+        got,
+        [
+            Fraction::new(0, 1),
+            Fraction::new(1, 4),
+            Fraction::new(1, 2)
+        ]
+    );
+    // A new chorus, then the verse again: the caret goes with the section,
+    // even in note input.
+    plain(&mut ed, KeyCode::Escape);
+    let _ = ed.update(Message::NewSectionName("Chorus".into()));
+    let _ = ed.update(Message::AddSection);
+    let chorus = ed.selected_section().unwrap().to_owned();
+    plain(&mut ed, KeyCode::Letter('n'));
+    assert!(ed.input.active);
+    let b = block_of_section(&ed, &verse);
+    let _ = ed.update(Message::SelectBlock(b));
+    let caret = ed.input.caret.clone().unwrap();
+    assert_eq!(
+        (caret.loc.section.as_str(), caret.at),
+        (verse.as_str(), Fraction::ZERO)
+    );
+    assert!(ed.input.active);
+    let b = block_of_section(&ed, &chorus);
+    let _ = ed.update(Message::SelectBlock(b));
+    assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, chorus);
+}

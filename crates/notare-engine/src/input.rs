@@ -1106,6 +1106,21 @@ impl NoteInput {
             Some((at, dur, pitches)) if self.profile == Profile::Sibelius => (at, dur, pitches),
             _ => (caret.at, self.value(), Vec::new()),
         };
+        // Lines on the note (a slur being drawn) move to its first member.
+        let old = self.selected.clone().filter(|_| !pitches.is_empty());
+        let lines: Vec<notare_model::Line> = old
+            .as_ref()
+            .and_then(|(section, id)| {
+                let s = doc.score().sections.get(section)?;
+                Some(
+                    s.lines
+                        .iter()
+                        .filter(|l| l.from == *id || l.to == *id)
+                        .cloned()
+                        .collect(),
+                )
+            })
+            .unwrap_or_default();
         let out = doc.apply(Command::PlaceTuplet {
             loc: caret.loc.clone(),
             at,
@@ -1129,12 +1144,58 @@ impl NoteInput {
             })?;
             self.selected = o.event.clone();
             next = at + each;
+            if let (Some((section, old)), Some((_, new))) = (&old, &o.event) {
+                self.carry_lines(doc, section, old, new, lines)?;
+            }
         }
         if let Some(c) = &mut self.caret {
             c.at = next;
         }
         self.tuplet_pending = false;
         Ok(Effect::Edited(out))
+    }
+
+    /// Puts back lines that ended on an event a command replaced, on the
+    /// event that took its place, keeping open lines open.
+    fn carry_lines(
+        &mut self,
+        doc: &mut Document,
+        section: &str,
+        old: &str,
+        new: &str,
+        lines: Vec<notare_model::Line>,
+    ) -> Result<(), EditError> {
+        for l in lines {
+            let still = doc
+                .score()
+                .sections
+                .get(section)
+                .is_some_and(|s| s.lines.iter().any(|x| x.id == l.id));
+            if still {
+                continue;
+            }
+            let swap = |id: &str| {
+                if id == old {
+                    new.to_owned()
+                } else {
+                    id.to_owned()
+                }
+            };
+            let out = doc.apply_amend(Command::AddLine {
+                section: section.to_owned(),
+                kind: l.line_type.clone(),
+                from: swap(&l.from),
+                to: swap(&l.to),
+            })?;
+            if let Some(id) = out.id {
+                for open in &mut self.open_lines {
+                    if open.0 == section && open.1 == l.id {
+                        open.1 = id.clone();
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     fn delete(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
@@ -2029,5 +2090,11 @@ mod tests {
             "{got:?}"
         );
         assert_eq!(input.caret.as_ref().unwrap().at, f(1, 2));
+        // The slur survives Ctrl+3 and runs from the C to the last note.
+        let s = section_of(&doc);
+        let v = &s.staves["s-voice"].voices[0];
+        assert_eq!(s.lines.len(), 1, "{:?}", s.lines);
+        assert_eq!((&s.lines[0].from, &s.lines[0].to), (&v[0].id, &v[3].id));
+        assert_eq!(input.open_lines.len(), 1);
     }
 }

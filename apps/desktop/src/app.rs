@@ -448,36 +448,13 @@ impl Editor {
     }
 
     fn select_block(&mut self, block: Option<usize>) {
+        let before = self.selected_section().map(str::to_owned);
         self.selected_block = block.filter(|b| *b < self.board.blocks.len());
-        // A caret left in another section is dropped, so N starts in the
-        // section that is selected now.
-        if !self.input.active
-            && let Some(section) = self.selected_section().map(str::to_owned)
-        {
-            if self
-                .input
-                .caret
-                .as_ref()
-                .is_some_and(|c| c.loc.section != section)
-            {
-                self.input.caret = None;
-            }
-            if self
-                .input
-                .selected
-                .as_ref()
-                .is_some_and(|(s, _)| *s != section)
-            {
-                self.input.selected = None;
-            }
-            if self
-                .input
-                .range
-                .as_ref()
-                .is_some_and(|r| r.section != section)
-            {
-                self.input.range = None;
-            }
+        // Selecting another section takes the caret (and note input) to its
+        // start, so N and typing go where you are looking.
+        let now = self.selected_section().map(str::to_owned);
+        if now.is_some() && now != before {
+            self.caret_to_section_start();
         }
         if let Some(section) = self
             .selected_section()
@@ -643,6 +620,53 @@ impl Editor {
         Some((hit.block, x, y, caret, pitch, staff.clef))
     }
 
+    /// Moves the caret with an undo or redo on its staff and voice: after
+    /// an undo, to where the undone music started (so a note typed next
+    /// replaces it); after a redo, to where the redone music ends.
+    fn follow_edit(&mut self, before: &notare_model::Score, redo: bool) {
+        let Some(caret) = &self.input.caret else {
+            return;
+        };
+        let voice_of = |score: &notare_model::Score| -> Vec<notare_model::Event> {
+            score
+                .sections
+                .get(&caret.loc.section)
+                .and_then(|s| s.staves.get(&caret.loc.staff))
+                .and_then(|c| c.voices.get(caret.loc.voice))
+                .cloned()
+                .unwrap_or_default()
+        };
+        let (old, new) = (voice_of(before), voice_of(self.doc.score()));
+        let at = if redo {
+            // The end of the last event that differs, counting from the end.
+            let same_tail = old
+                .iter()
+                .rev()
+                .zip(new.iter().rev())
+                .take_while(|(a, b)| a == b)
+                .count();
+            if same_tail == new.len() {
+                return;
+            }
+            let e = &new[new.len() - same_tail - 1];
+            e.at + e.dur
+        } else {
+            let same_head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+            let first = [old.get(same_head), new.get(same_head)]
+                .into_iter()
+                .flatten()
+                .map(|e| e.at)
+                .min();
+            match first {
+                Some(at) => at,
+                None => return,
+            }
+        };
+        if let Some(c) = &mut self.input.caret {
+            c.at = at;
+        }
+    }
+
     /// The tuplet member place nearest `x`, when `x` is over a tuplet in
     /// this bar on the staff and voice.
     fn tuplet_place(
@@ -705,14 +729,18 @@ impl Editor {
             Message::ScaleFactor(s) => self.scale = s,
             Message::Key(key) | Message::Keypad(key) => return self.key(key),
             Message::Undo => {
+                let before = self.doc.score().clone();
                 if let Some(label) = self.doc.undo() {
                     self.status = format!("Undid {label}");
+                    self.follow_edit(&before, false);
                     self.fix_selection();
                 }
             }
             Message::Redo => {
+                let before = self.doc.score().clone();
                 if let Some(label) = self.doc.redo() {
                     self.status = format!("Redid {label}");
+                    self.follow_edit(&before, true);
                     self.fix_selection();
                 }
             }
@@ -1034,12 +1062,16 @@ impl Editor {
                         return self.effect(effect);
                     }
                     ListKind::Undo => {
+                        let before = self.doc.score().clone();
                         let n = self.doc.undo_many(i + 1);
+                        self.follow_edit(&before, false);
                         self.status = format!("Undid {n} edits");
                         self.fix_selection();
                     }
                     ListKind::Redo => {
+                        let before = self.doc.score().clone();
                         let n = self.doc.redo_many(i + 1);
+                        self.follow_edit(&before, true);
                         self.status = format!("Redid {n} edits");
                         self.fix_selection();
                     }
