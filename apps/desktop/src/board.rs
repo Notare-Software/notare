@@ -112,7 +112,7 @@ pub struct Board {
     pub width: f32,
     /// Total height.
     pub height: f32,
-    /// Short instrument names by instrument id, for the pinned gutter.
+    /// Instrument names by instrument id, pinned once a section scrolls left.
     pub names: std::collections::HashMap<String, String>,
 }
 
@@ -323,12 +323,7 @@ impl Board {
             names: score
                 .instruments
                 .iter()
-                .map(|i| {
-                    (
-                        i.id.clone(),
-                        i.short_name.clone().unwrap_or_else(|| i.name.clone()),
-                    )
-                })
+                .map(|i| (i.id.clone(), i.name.clone()))
                 .collect(),
             ..Board::default()
         };

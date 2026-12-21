@@ -1337,7 +1337,7 @@ impl Editor {
         let margin = 80.0;
         if px > self.size.width - margin {
             self.camera.offset.x += px - self.size.width * 0.5;
-        } else if px < crate::painter::GUTTER + 10.0 && self.camera.offset.x > 0.0 {
+        } else if px < margin && self.camera.offset.x > 0.0 {
             self.camera.offset.x += px - self.size.width * 0.3;
         }
         if py > self.size.height - margin || py < 20.0 {

@@ -664,7 +664,8 @@ impl NoteInput {
         }
         let Some(caret) = self.caret.clone().filter(|_| self.active) else {
             if self.selected.is_some() {
-                // Outside note input a letter changes the selected note.
+                // Outside note input a letter changes the selected note and
+                // starts note input after it.
                 return self.retype_selected(doc, letter);
             }
             return Ok(Effect::Unhandled);
@@ -958,16 +959,23 @@ impl NoteInput {
         let dur = e.dur;
         let stored = self.to_stored(score, &loc.staff, pitch);
         let out = doc.apply(Command::PlaceEvent {
-            loc,
+            loc: loc.clone(),
             at,
             dur,
             pitches: vec![stored],
             mode: EntryMode::Overwrite,
         })?;
-        self.last = Some(pitch);
         if out.event.is_some() {
             self.selected = out.event.clone();
         }
+        // Changing a note's pitch starts note input after it, so the next
+        // letters carry on from there.
+        self.start(Caret {
+            loc,
+            at: at + dur,
+            pitch: None,
+        });
+        self.last = Some(pitch);
         Ok(Effect::Edited(out))
     }
 
@@ -1595,10 +1603,13 @@ mod tests {
             .map(|(n, d)| format!("{n}/{d}"))
             .collect();
         assert_eq!(names, ["C5/1/4", "E5/1/2"]);
-        // A letter retypes the selection; Delete removes it.
+        // A letter retypes the selection and starts note input after it;
+        // Escape stops input and Delete removes the selection.
         press(&mut input, &mut doc, &letters("a"));
         assert_eq!(pitches(&doc, "s-voice", 0)[1].0, "A5");
-        press(&mut input, &mut doc, &[k(Delete)]);
+        assert!(input.active);
+        assert_eq!(input.caret.as_ref().unwrap().at, Fraction::new(3, 4));
+        press(&mut input, &mut doc, &[k(Escape), k(Delete)]);
         assert_eq!(pitches(&doc, "s-voice", 0).len(), 1);
         assert_eq!(input.selected.as_ref().unwrap().1, "e1");
         // Grace note before C: `;` in Sibelius (Ctrl+G is Find next).

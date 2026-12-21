@@ -14,8 +14,6 @@ use crate::surface::Painter;
 
 /// Pixels per staff space at zoom 1.
 pub const BASE_STAFF_SPACE: f32 = 9.0;
-/// Width of the pinned instrument-name gutter, in logical pixels.
-pub const GUTTER: f32 = 92.0;
 
 /// The canvas's colors, from the design tokens: the desk and headers follow
 /// the chrome (light or dark), the strips follow the page (white, dark or
@@ -391,39 +389,52 @@ impl Painter for BoardPainter {
             });
         }
 
-        // Pinned instrument names once the strips' own names scroll away.
-        if self.camera.offset.x > 4.0 * self.camera.staff_space() {
-            let gw = f64::from(GUTTER * scale);
-            frame.push(Layer::Rect {
-                rect: (0.0, 0.0, gw, h),
-                color: colors.paper.with_alpha(0.94),
-            });
-            frame.push(Layer::Line {
-                from: (gw, 0.0),
-                to: (gw, h),
-                color: colors.border,
-                width: f64::from(scale),
-            });
-            for block in self.board.blocks.iter().filter(|b| visible(b)) {
-                let Some(strip) = &block.strip else { continue };
-                let (_, sy) = block.strip_origin();
-                for staff in &strip.map.staves {
-                    let name = self
-                        .board
-                        .names
-                        .get(&staff.instrument)
-                        .cloned()
-                        .unwrap_or_default();
-                    let (_, y) = px(0.0, sy + staff.top + 2.5);
-                    frame.push(Layer::Text {
-                        text: name,
-                        at: (gw - 8.0 * f64::from(scale), y),
-                        size: small,
-                        color: colors.ink,
-                        bold: false,
-                        align: Align::End,
-                    });
+        // Once a section's own instrument names scroll off to the left, each
+        // staff shows its name small under its bottom left corner, pinned to
+        // the window's left edge while the section is in view.
+        let pad = 6.0 * f64::from(scale);
+        let chip = f64::from(small) * 0.42;
+        for block in self.board.blocks.iter().filter(|b| visible(b)) {
+            let Some(strip) = &block.strip else { continue };
+            let (sx, sy) = block.strip_origin();
+            let Some(first) = strip.map.bars.first() else {
+                continue;
+            };
+            // Half the name column gone means the names can't be read.
+            if px(sx + first.left * 0.5, 0.0).0 >= 0.0 {
+                continue;
+            }
+            let left = px(block.x, 0.0).0.max(0.0) + pad;
+            let right = px(block.x + block.width, 0.0).0;
+            for staff in &strip.map.staves {
+                let name = self
+                    .board
+                    .names
+                    .get(&staff.instrument)
+                    .cloned()
+                    .unwrap_or_default();
+                let wide = name.chars().count() as f64 * f64::from(small) * 0.56 + 2.0 * chip;
+                if left + wide > right {
+                    continue;
                 }
+                let (_, y) = px(0.0, sy + staff.top + 4.0 + 1.9);
+                frame.push(Layer::Rect {
+                    rect: (
+                        left - chip,
+                        y - f64::from(small) * 0.95,
+                        left - chip + wide,
+                        y + f64::from(small) * 0.35,
+                    ),
+                    color: colors.paper.with_alpha(0.9),
+                });
+                frame.push(Layer::Text {
+                    text: name,
+                    at: (left, y),
+                    size: small,
+                    color: colors.ink,
+                    bold: false,
+                    align: Align::Start,
+                });
             }
         }
         frame
