@@ -15,18 +15,39 @@ Sibelius Reference Guide 2026.5 (chapter 14, Keyboard Shortcuts, and the Note
 Input chapter). Windows keys are shown; on macOS, Ctrl is Cmd and Alt is
 Option.
 
-## 1. Keys that clash with Sibelius
+## 1. App-wide keys and the Sibelius profile
+
+The Sibelius profile's keys win. Only the short app-wide list in the
+[spec](spec.md#note-input) works the same in every profile: Ctrl+N, O, S,
+Shift+S and Q; Ctrl+Z and Ctrl+Y; Ctrl+X, C, V and A; Ctrl+= and Ctrl+- (and
+Ctrl+scroll) to zoom; Esc; Ctrl+F1 for the ribbon; and F6 to move focus.
+Sibelius uses every one of those keys the same way, so none of them is
+overridden here. Every other key, including Space, the panel keys, the
+Command palette key, Find, Fit, Edit or Preview and Ctrl+Shift+Z, is bound
+by this profile, and a key press reaches the app-wide list only when the
+profile leaves the key unbound.
+
+Sibelius's Ctrl+F (Find) and Ctrl+G (Find next) are the profile's Find keys,
+so the Edit menu's Find bar uses them here. The panel keys follow Sibelius's
+window keys: Ctrl+Alt+N for the Arrangement panel (Sibelius's Navigator),
+Ctrl+Alt+K for the Keypad, Ctrl+Shift+I for the Inspector, and Ctrl+Alt+X
+hides them all.
+
+## 2. Keys that clash with Sibelius
 
 | Key | Notare today | Sibelius | Change |
 | --- | --- | --- | --- |
 | Space | Hold to pan with the mouse | Play or stop | Space plays and stops; panning moves to middle-drag, or Space+drag only while a mouse button is held |
 | F9, F10 | Arrangement and Inspector panels | Keypad layouts 3 and 4 | Panels move to Ctrl+Alt+letter, as Sibelius does; F7 to F12 are Keypad layouts |
 | Ctrl+G, Ctrl+Alt+G | Acciaccatura, appoggiatura | Find next, go to bar | Grace notes come from the F8 Keypad layout and `;` (semicolon) |
-| Ctrl+Shift+K | Command palette | Equivalent chord text | The palette opens on `,` (comma), like Sibelius's Command Search; Ctrl+Shift+K stays as an alias |
+| Ctrl+Shift+K | Command palette | Equivalent chord text | The palette opens on `,` (comma), like Sibelius's Command Search, and Ctrl+Shift+K gives equivalent chord text once chord symbols support it |
 | Shift+Up, Shift+Down | Pitch move with Shift | Extend the selection by a staff | Use the Sibelius meaning |
 | Mac keypad top row | Accent on keypad `/` | Accent on `=`, staccato on `/`, tenuto on `*` | Read `NumpadEqual` and use the Mac row on macOS |
+| Ctrl+Shift+P | Edit or Preview | Reset position | Edit or Preview moves to the View tab and the palette with no key in this profile; Ctrl+Shift+P resets position once objects can be dragged |
+| Ctrl+Shift+Z | Redo | Undo history | Redo stays on Ctrl+Y; Ctrl+Shift+Z opens the undo history |
+| Fit keys | Not chosen yet | Ctrl+0 fits the page, Ctrl+1 is 100% | Ctrl+0 fits the section, Ctrl+1 sets 100% |
 
-## 2. Missing keys, in priority order
+## 3. Missing keys, in priority order
 
 1. **R** repeats the last note, chord, bar or passage after itself.
 2. **Ctrl+2 to Ctrl+9** make tuplets after the first note (only Ctrl+3 exists
@@ -59,7 +80,7 @@ Option.
 13. **A laptop key set** in Preferences that maps the main number row to
     the Keypad and moves intervals to Shift+1 to 9.
 
-## 3. Behaviors to keep
+## 4. Behaviors to keep
 
 - The on-screen Keypad stays a literal picture of the numeric keypad and
   shows the selection's properties.
@@ -67,5 +88,7 @@ Option.
   apply to one note.
 - Every add-object key works during note input and returns to the caret.
 - Esc is the way out of anything; twice gives a clean state.
+- When a Sibelius key and a Notare key disagree, the Sibelius key wins in
+  this profile.
 - Every command can be found by name in the Command palette, and every key
   can be remapped.

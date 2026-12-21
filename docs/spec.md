@@ -118,7 +118,7 @@ The editor edits music data, not pages. Bars are computed from the time signatur
 ### Canvas
 
 - Sections are stacked top to bottom on one canvas, in arrangement order. Each section is a horizontal Panorama strip that grows as music is added.
-- Navigation works like Illustrator: Space-drag to pan, Ctrl or Cmd-scroll to zoom, a minimap, and Fit section or Fit width shortcuts.
+- Navigation works like Illustrator: middle-drag, or Space-drag while a mouse button is held, to pan; Ctrl or Cmd-scroll to zoom; a minimap; and Fit section and Fit width commands, whose keys come from the keyboard profile.
 - Instrument names stay pinned in a left gutter while the strip scrolls.
 - Each section has a header: name, pick-up length, key, time signature, tempo, transpose up and down buttons, a collapse toggle, and a Hide empty instruments toggle that shrinks unused staves to a slim line.
 - An Arrangement panel lists every entry. Drag to reorder (the canvas follows), and right-click for Linked repeat, Duplicate, Make independent, Rename, Delete.
@@ -136,14 +136,29 @@ The editor edits music data, not pages. Bars are computed from the time signatur
 
 ### Note input
 
-Every input mode calls the same command layer in the core, so modes only differ in key maps. Users pick a keyboard profile (Sibelius, Finale or custom) in Preferences.
+Every input mode calls the same command layer in the core, so modes only differ in key maps. Users pick a keyboard profile (Sibelius, Finale, Dorico or custom) in Preferences.
+
+**The selected profile's keys win.** Only a short list of keys is app-wide, limited to keys that Sibelius, Finale and Dorico all leave alone or use the same way:
+
+| App-wide key (Windows; Cmd on macOS) | Command |
+| --- | --- |
+| Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Q | New, Open, Save, Save as, Quit |
+| Ctrl+Z, Ctrl+Y | Undo, Redo |
+| Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | Cut, Copy, Paste, Select all |
+| Ctrl+= and Ctrl+-, Ctrl+scroll | Zoom in and out |
+| Esc | Leave note input, then clear the selection |
+| Ctrl+F1 | Collapse the ribbon |
+| F6 | Move focus between ribbon, panels, canvas and status bar |
+
+Every other key belongs to the profile, including Space, the panel keys, the Command palette key, Find, Fit, Edit or Preview, Ctrl+Shift+Z, and the text, grace note and voice keys. A key press goes to the selected profile first and reaches the app-wide list only if the profile does not bind it. The command table's test fails when a profile binds an app-wide key to a different command, so any override is a deliberate, documented choice. Every command stays reachable from the ribbon, the menus and the Command palette, whatever key the profile gives it.
 
 | Mode | How it works | Phase |
 | --- | --- | --- |
 | Sibelius style | Press N, choose duration on the numeric Keypad layout, type A to G for pitch, digits for intervals above, Ctrl or Cmd plus arrows for octaves | 2 |
 | Finale Simple Entry | Duration keys plus letter names, Finale default key map, with Finale's Full keyboard and Laptop sets | 2, sets in 2.7 |
 | Finale Speedy style | Not a separate key map, because its keys clash with Simple Entry. An option in the Finale map lets a numpad duration enter a note at the caret's height; with MIDI, held keys plus a duration enter a note or chord (see [Phase 2.7](phase-2.7.md)) | 2.7, MIDI in 3 |
-| MIDI step-time | MIDI keyboard gives pitch, Keypad gives duration; chords by holding keys; a duration with no keys held enters a rest. Works the same in the Sibelius and Finale maps | 3 |
+| Dorico style | Duration on the number row (6 is a quarter), A to G for pitch, Shift plus a letter opens a popover for dynamics, key, time, tempo and other notations, Q for chords, I for Insert, K for pitch before duration, L to re-pitch over a rhythm (see [Phase 2.8](phase-2.8.md)) | 2.8 |
+| MIDI step-time | MIDI keyboard gives pitch, Keypad gives duration; chords by holding keys; a duration with no keys held enters a rest. Works the same in every key map | 3 |
 | Mouse | Choose a duration, hover to see a shadow note, click to place | 2 |
 | Real-time (Flexi-time) | Play along to a click, quantized | 4 |
 
@@ -307,7 +322,8 @@ One Rust core does all the music work: model, editing commands, transposition, l
 | 2.5 | Look and feel | The [design system](design.md): shared color, type and spacing tokens for Rust, Dart and CSS; logo and app icons; editor ribbon, menu bar, panels, Keypad, Command palette and dark theme; viewers themed from the same tokens | The Phase 2 lead sheet and choir score are entered using only the new ribbon; the editor and both viewers are shown side by side in light and dark |
 | 2.6 | Sibelius experience | Close the gaps a Sibelius user hits first, as planned in [Phase 2.6](phase-2.6.md): R repeat, Ctrl+2 to 9 tuplets, slurs, hairpins and lines started during entry, Return to respell, Keypad layouts on F7 to F12, Q, K, T and I mid-entry, Space and P playback keys, bar keys, X flip, Shift+V, re-input pitches, selection extension, a laptop key set; fix keys that mean something else in Sibelius (Space, F9, F10, Ctrl+G, palette on comma, Mac keypad row) | A Sibelius user enters the Phase 2 lead sheet and choir score using only Sibelius default keys, with no key doing something other than what Sibelius does |
 | 2.7 | Finale experience | Close the gaps a Finale user hits first, as planned in [Phase 2.7](phase-2.7.md): fix numpad durations, Alt+1 to 8 duration changes (voices move to Shift+Alt+1 to 4) and Shift+T; split the Finale map into Finale's Full keyboard and Laptop sets; add enharmonic respell, double accidentals, stem flip, beam break, articulations, clef, key and time mid-entry, custom tuplets, bar and chord navigation; fold Speedy Entry in as a duration-commits option | A Finale user enters the Phase 2 lead sheet and choir score using only Finale's default Simple Entry keys, with each key set, and no key does something other than what Finale does |
-| 3 | Interchange and playback | MusicXML import and export, MIDI file export. MIDI playback, MIDI step-time input in both key maps (held keys plus a duration, the Finale Speedy Entry way of working). Tab and percussion staves, multi-bar rests, cue notes | Real Sibelius and Finale MusicXML exports import with no lost notes |
+| 2.8 | Dorico experience | Add a Dorico key map, as planned in [Phase 2.8](phase-2.8.md): number-row durations, letters with forced octaves, latched accidentals, dots and articulations, a caret that Space advances and arrows move between staves, Q chords, I Insert, K pitch before duration, L lock duration, O force duration, `;` tuplets, `/` grace notes, V and Shift+V voices, S slurs, Shift-plus-letter popovers with their parsers, Alt-arrow edits, R repeat and F flip | A Dorico user enters the Phase 2 lead sheet and choir score using only Dorico default keys, with no key doing something other than what Dorico does |
+| 3 | Interchange and playback | MusicXML import and export, MIDI file export. MIDI playback, MIDI step-time input in every key map (held keys plus a duration, the Finale Speedy Entry way of working). Tab and percussion staves, multi-bar rests, cue notes | Real Sibelius and Finale MusicXML exports import with no lost notes |
 | 4 | Print and beyond | Page view layer and PDF: line breaks, repeat markings, print. Real-time input, sound in the viewers, React and Vue packages | |
 
 The layout crate is the shared renderer: the apps send commands and options down and get a display list back to paint.
@@ -395,7 +411,8 @@ The viewers come first because they prove the shared core and the file format on
 | 2.5 | Look and feel | The [design system](design.md): shared color, type and spacing tokens for Rust, Dart and CSS; logo and app icons; editor ribbon, menu bar, panels, Keypad, Command palette and dark theme; viewers themed from the same tokens | The Phase 2 lead sheet and choir score are entered using only the new ribbon; the editor and both viewers are shown side by side in light and dark |
 | 2.6 | Sibelius experience | Close the gaps a Sibelius user hits first, as planned in [Phase 2.6](phase-2.6.md): R repeat, Ctrl+2 to 9 tuplets, slurs, hairpins and lines started during entry, Return to respell, Keypad layouts on F7 to F12, Q, K, T and I mid-entry, Space and P playback keys, bar keys, X flip, Shift+V, re-input pitches, selection extension, a laptop key set; fix keys that mean something else in Sibelius (Space, F9, F10, Ctrl+G, palette on comma, Mac keypad row) | A Sibelius user enters the Phase 2 lead sheet and choir score using only Sibelius default keys, with no key doing something other than what Sibelius does |
 | 2.7 | Finale experience | Close the gaps a Finale user hits first, as planned in [Phase 2.7](phase-2.7.md): fix numpad durations, Alt+1 to 8 duration changes (voices move to Shift+Alt+1 to 4) and Shift+T; split the Finale map into Finale's Full keyboard and Laptop sets; add enharmonic respell, double accidentals, stem flip, beam break, articulations, clef, key and time mid-entry, custom tuplets, bar and chord navigation; fold Speedy Entry in as a duration-commits option | A Finale user enters the Phase 2 lead sheet and choir score using only Finale's default Simple Entry keys, with each key set, and no key does something other than what Finale does |
-| 3 | Interchange and playback | MusicXML import and export, MIDI file export. MIDI playback, MIDI step-time input in both key maps (held keys plus a duration, the Finale Speedy Entry way of working). Tab and percussion staves, multi-bar rests, cue notes | Real Sibelius and Finale MusicXML exports import with no lost notes |
+| 2.8 | Dorico experience | Add a Dorico key map, as planned in [Phase 2.8](phase-2.8.md): number-row durations, letters with forced octaves, latched accidentals, dots and articulations, a caret that Space advances and arrows move between staves, Q chords, I Insert, K pitch before duration, L lock duration, O force duration, `;` tuplets, `/` grace notes, V and Shift+V voices, S slurs, Shift-plus-letter popovers with their parsers, Alt-arrow edits, R repeat and F flip | A Dorico user enters the Phase 2 lead sheet and choir score using only Dorico default keys, with no key doing something other than what Dorico does |
+| 3 | Interchange and playback | MusicXML import and export, MIDI file export. MIDI playback, MIDI step-time input in every key map (held keys plus a duration, the Finale Speedy Entry way of working). Tab and percussion staves, multi-bar rests, cue notes | Real Sibelius and Finale MusicXML exports import with no lost notes |
 | 4 | Print and beyond | Page view layer and PDF: line breaks, repeat markings, print. Real-time input, sound in the viewers, React and Vue packages | |
 
 The Phase 1 gate matters most: after it, every file change needs a migration, so open decisions 1 to 7 must be settled by then.

@@ -21,7 +21,32 @@ macOS, Ctrl is Cmd and Alt is Option. MakeMusic ended Finale development in
 August 2024, so its users are choosing a new editor now; a faithful Finale
 key map is how Notare earns them.
 
-## 1. Bugs in the Finale key map today
+## 1. App-wide keys and the Finale profile
+
+The Finale profile's keys win. Only the short app-wide list in the
+[spec](spec.md#note-input) works the same in every profile: Ctrl+N, O, S,
+Shift+S and Q; Ctrl+Z and Ctrl+Y; Ctrl+X, C, V and A; Ctrl+= and Ctrl+- (and
+Ctrl+scroll) to zoom; Esc; Ctrl+F1 for the ribbon; and F6 to move focus.
+Finale uses those keys the same way, or does not use them. Every other key,
+including Space, the panel keys, the Command palette key, Find, Fit, Edit or
+Preview and Ctrl+Shift+Z, is bound by this profile, and a key press reaches
+the app-wide list only when the profile leaves the key unbound.
+
+Three keys that Notare planned as app-wide mean something else in Finale, so
+this profile follows Finale:
+
+| Key | Was planned app-wide as | Finale | In the Finale profile |
+| --- | --- | --- | --- |
+| Space | Hold and drag to pan | Hold Space and click a staff to play from that bar | Space+click plays from the clicked bar once playback exists (Phase 3); pan with middle-drag |
+| Ctrl+F | Find bar | Flip a tie (SmartFind in the Selection tool) | Ctrl+F flips the tie (section 4, item 11); the Find bar has no key in this profile and opens from the Edit menu |
+| Ctrl+Shift+Z | Redo | Undo history list | Redo stays on Ctrl+Y; Ctrl+Shift+Z opens the undo history |
+
+Finale binds none of the other Notare keys in question (F9 and F10 without
+modifiers, Ctrl+Shift+K, Ctrl+Shift+P), so the Finale profile keeps Notare's
+own: F9 and F10 for the panels, Ctrl+Shift+K for the Command palette and
+Ctrl+Shift+P for Edit or Preview.
+
+## 2. Bugs in the Finale key map today
 
 | Key | Notare today | Finale | Change |
 | --- | --- | --- | --- |
@@ -30,7 +55,7 @@ key map is how Notare earns them.
 | Shift+T | Ties to the next note (Shift ignored) | Tie to the previous note | Tie backwards |
 | Shift+2 to 9 | Choose a duration while the caret is active | Add an interval below | Intervals below, in the full-keyboard set |
 
-## 2. Two key sets, as in Finale
+## 3. Two key sets, as in Finale
 
 Finale ships two Simple Entry maps, and Notare's Finale map today is a blend
 of them. Split it into the two Finale sets, chosen in **Note Input ›
@@ -51,7 +76,7 @@ is active on the Keypad panel.
 | Articulation | Alt+A or Numpad * | ` (backtick) |
 | Tuplet | 9 or Numpad 9 | 9 |
 
-## 3. Missing keys, in priority order
+## 4. Missing keys, in priority order
 
 1. **\\ or Alt+E** respells the selected or last note enharmonically.
 2. **Shift+= and Shift+−** add a double sharp and double flat; **=** and
@@ -79,7 +104,7 @@ is active on the Keypad panel.
     selection, Ctrl+Alt+V pastes several times, Ctrl+Shift+V pastes through
     a filter.
 
-## 4. Speedy Entry, folded into the Finale map
+## 5. Speedy Entry, folded into the Finale map
 
 Speedy Entry is a second Finale method in which pitch comes first and the
 duration key commits the note. Its keys clash with Simple Entry (= is a tie
@@ -95,9 +120,9 @@ ideas come in instead:
 - **MIDI step-time (Phase 3).** Hold one or more keys on a MIDI keyboard and
   press a duration to enter that note or chord; press a duration with no keys
   held for a rest. This is how most Speedy users work, and it comes with MIDI
-  input in Phase 3, in both key maps.
+  input in Phase 3, in every key map.
 
-## 5. Keys that stay as they are
+## 6. Keys that stay as they are
 
 These differ from Finale on purpose, and the Finale cheat sheet says so.
 
@@ -110,12 +135,13 @@ These differ from Finale on purpose, and the Finale cheat sheet says so.
 - **No tool palette.** Finale's power is in its keys, not its tools; every
   marking stays editable by selecting it.
 
-## 6. Behaviors to keep
+## 7. Behaviors to keep
 
 - Letters land at the octave nearest the last note.
 - Every edit to the note just entered is one key, with no reselecting.
 - Durations latch across notes; accidentals apply to one note.
 - Keys that Phase 2.6 changes for Sibelius stay as Finale has them in the
-  Finale map (Ctrl+G grace notes, for example).
+  Finale map (Ctrl+G grace notes, for example). Each profile owns its keys;
+  a change for one profile never moves a key in another.
 - A printable cheat sheet for each key set is generated from the same table
   as the menus and tooltips, so the map documents itself.
