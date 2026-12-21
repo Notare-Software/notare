@@ -42,11 +42,11 @@ pub enum Cmd {
     Undo,
     /// Redo.
     Redo,
-    /// Cut (Phase 3).
+    /// Cut the selected notes or bars.
     Cut,
-    /// Copy (Phase 3).
+    /// Copy the selected notes or bars.
     Copy,
-    /// Paste (Phase 3).
+    /// Paste at the selection or the caret.
     Paste,
     /// Paste as a linked repeat (Phase 3).
     PasteLinked,
@@ -135,6 +135,8 @@ pub enum Cmd {
     NextPadLayout,
     /// The laptop key set (number row as the Keypad).
     LaptopKeys,
+    /// Let a section end in a short bar instead of filling it with rests.
+    ShortLastBars,
     /// Tie.
     Tie,
     /// Sibelius keyboard profile.
@@ -533,6 +535,7 @@ impl Cmd {
             PadLayout(10),
             NextPadLayout,
             LaptopKeys,
+            ShortLastBars,
             Sibelius,
             Finale,
             Clef,
@@ -671,6 +674,7 @@ impl Cmd {
             PadLayout(_) => "Keypad: articulations",
             NextPadLayout => "Next Keypad layout",
             LaptopKeys => "Laptop keys",
+            ShortLastBars => "Allow a short last bar",
             Tie => "Tie",
             Sibelius => "Sibelius keys",
             Finale => "Finale Simple keys",
@@ -871,6 +875,7 @@ impl Cmd {
             PadLayout(_) => T("F10"),
             NextPadLayout => T("+"),
             LaptopKeys => I(Icon::Keyboard),
+            ShortLastBars => I(Icon::Settings),
             Tie => G(Glyph::TIE),
             Sibelius | Finale => I(Icon::Keyboard),
             Clef => G(Glyph::TREBLE),
@@ -946,7 +951,7 @@ impl Cmd {
         use Cmd::*;
         match self {
             Import | Export => Some("MusicXML and MIDI arrive in Phase 3"),
-            Cut | Copy | Paste | PasteLinked => Some("Copy and paste arrive in Phase 3"),
+            PasteLinked => Some("Paste as a linked repeat arrives in Phase 3"),
             Barline => Some("Barline changes arrive in Phase 3"),
             TextStyles => Some("Text styles arrive with the page view in Phase 4"),
             Play | Rewind | Mixer | MidiInput => Some("Playback arrives in Phase 3"),

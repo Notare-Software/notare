@@ -105,6 +105,31 @@ move the playback line) arrive with playback in Phase 3.
 - Every command can be found by name in the Command palette, and every key
   can be remapped.
 
+## Fixes from trying it
+
+Entering music with the Sibelius keys turned up these, which apply in every
+key map:
+
+- **Pick-up as a note value.** The Inspector offers the pick-up as a row of
+  notes (16th, 8th, dotted 8th, quarter, dotted quarter, half), each shorter
+  than a bar, instead of a list of beats.
+- **The caret follows the section.** N starts note input in the selected
+  section; a caret left in another section is dropped when you select a
+  section. A new section, and a new pick-up, put the caret at the section's
+  start.
+- **New sections have four bars**, with a bar rest in the fourth.
+- **The last bar stays full.** When an edit leaves a section's last bar short,
+  the rest of the bar fills with rests. Preferences › Allow a short last bar
+  turns this off (it is off by default). The file format is unchanged: the
+  rests are ordinary rests.
+- **Bars can be selected.** A click in a bar's empty space selects the bar,
+  and Shift-click extends the selection to another bar or staff. Delete clears
+  the selection to rests and keeps the bars; Ctrl+C, Ctrl+X and Ctrl+V copy,
+  cut and paste notes and bars.
+- **Irregular bars** (Sibelius's Alt+B) wait for file format v2 and are in
+  the [backlog](backlog.md): v1 can hold a short bar only as the pick-up, as
+  a short last bar, or next to a visible time signature change.
+
 ## How the gate was met
 
 `apps/desktop/src/gate.rs` enters both Phase 2 scores with the Sibelius
@@ -134,8 +159,10 @@ move to staff, re-input pitches and the undo history.
 
 ## Known limits
 
-- Ctrl+Shift+H (hide or show) is in the [backlog](backlog.md) until file
-  format v2.
+- Ctrl+Shift+H (hide or show) and Alt+B (irregular bars) are in the
+  [backlog](backlog.md) until file format v2.
+- The clipboard is Notare's own; copying to other apps arrives with MusicXML
+  in Phase 3. Paste as a linked repeat also waits for Phase 3.
 - The F9, F11 and F12 Keypad layouts are in the backlog; keypad `+` cycles
   through F7, F8 and F10.
 - The line gallery offers only slurs, hairpins and ottavas, the lines the

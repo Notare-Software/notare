@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use notare_model::{Clef, Event, Fraction, Lyric, Placement, Score, Section, StemDirection, Text};
 
 use super::{
-    EditError, Loc, Passage, bar_starts, clear_range, ensure_voice, find_event, insert_sorted,
-    next_event_number, section_mut, tuplet_of, unique_in,
+    EditError, Loc, Passage, bar_at, bar_starts, clear_range, ensure_voice, find_event,
+    insert_sorted, next_event_number, place, section_mut, tuplet_of, unique_in,
 };
 use crate::bars;
 
@@ -270,16 +270,12 @@ pub(super) fn move_to_staff(
 /// along. Returns the id of the first event written.
 pub(super) fn copy(
     score: &mut Score,
+    source: &Section,
     passage: &Passage,
     to_section: &str,
     to_staves: &[String],
     at: Fraction,
 ) -> Result<Option<String>, EditError> {
-    let source = score
-        .sections
-        .get(&passage.section)
-        .ok_or_else(|| EditError::NoSection(passage.section.clone()))?
-        .clone();
     let target = section_mut(score, to_section)?;
     let shift = |x: Fraction| x - passage.from + at;
     let len = passage.to - passage.from;
@@ -405,4 +401,35 @@ pub(super) fn copy(
             .unwrap_or((usize::MAX, 0, Fraction::ZERO))
     });
     Ok(first.map(|(_, id)| id))
+}
+
+/// Clears a passage on its staves. The first voice is left with rests, a
+/// bar rest for each whole bar; the other voices are left empty.
+pub(super) fn clear(section: &mut Section, passage: &Passage) {
+    for staff in &passage.staves {
+        let voices = section.staves.get(staff).map_or(0, |c| c.voices.len());
+        let range = match passage.voice {
+            Some(v) => v..v + 1,
+            None => 0..voices.max(1),
+        };
+        for v in range {
+            let loc = Loc {
+                section: String::new(),
+                staff: staff.clone(),
+                voice: v,
+            };
+            clear_range(section, &loc, passage.from, passage.to);
+            if v != 0 {
+                continue;
+            }
+            // Rests bar by bar, so a cleared last bar keeps its length.
+            let mut at = passage.from;
+            while at < passage.to {
+                let (_, bar_end) = bar_at(section, at);
+                let end = bar_end.min(passage.to);
+                place(section, &loc, at, end - at, Vec::new());
+                at = end;
+            }
+        }
+    }
 }

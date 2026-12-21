@@ -541,6 +541,14 @@ pub fn preferences(editor: &Editor) -> Option<Element<'_, Message>> {
                         .on_toggle(|_| Message::Run(Cmd::LaptopKeys))
                         .text_size(text_size::BODY)
                         .style(style::check(look)),
+                    checkbox(editor.prefs.short_last_bars)
+                        .label(
+                            "Allow a short last bar: when off, the rest of a \
+                             section's last bar fills with rests"
+                        )
+                        .on_toggle(|_| Message::Run(Cmd::ShortLastBars))
+                        .text_size(text_size::BODY)
+                        .style(style::check(look)),
                 ]
                 .spacing(8)
                 .into()

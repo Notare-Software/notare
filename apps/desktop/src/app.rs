@@ -171,8 +171,8 @@ pub enum Message {
     TempoText(String),
     /// Apply the tempo fields.
     SubmitTempo,
-    /// Section pick-up, in quarter notes (0 for none).
-    SectionPickup(u32),
+    /// Section pick-up as a fraction of a whole note (0 for none).
+    SectionPickup(i64, i64),
     /// Transpose the selected section.
     TransposeSection(i32),
     /// Show or hide an instrument in the selected section.
@@ -282,6 +282,8 @@ pub enum DragTarget {
 pub struct Editor {
     /// The score being edited.
     pub doc: Document,
+    /// Music copied with Copy or Cut.
+    pub clipboard: Option<notare_engine::input::Clip>,
     /// The file, if saved.
     pub path: Option<PathBuf>,
     /// The file is newer than this build.
@@ -339,7 +341,12 @@ impl Editor {
             Profile::Sibelius
         };
         let mut editor = Editor {
-            doc: Document::new(score),
+            clipboard: None,
+            doc: {
+                let mut doc = Document::new(score);
+                doc.short_last_bars = prefs.short_last_bars;
+                doc
+            },
             path,
             read_only: false,
             input: {
@@ -442,6 +449,36 @@ impl Editor {
 
     fn select_block(&mut self, block: Option<usize>) {
         self.selected_block = block.filter(|b| *b < self.board.blocks.len());
+        // A caret left in another section is dropped, so N starts in the
+        // section that is selected now.
+        if !self.input.active
+            && let Some(section) = self.selected_section().map(str::to_owned)
+        {
+            if self
+                .input
+                .caret
+                .as_ref()
+                .is_some_and(|c| c.loc.section != section)
+            {
+                self.input.caret = None;
+            }
+            if self
+                .input
+                .selected
+                .as_ref()
+                .is_some_and(|(s, _)| *s != section)
+            {
+                self.input.selected = None;
+            }
+            if self
+                .input
+                .range
+                .as_ref()
+                .is_some_and(|r| r.section != section)
+            {
+                self.input.range = None;
+            }
+        }
         if let Some(section) = self
             .selected_section()
             .and_then(|id| self.doc.score().sections.get(id))
@@ -720,6 +757,7 @@ impl Editor {
                     if let Some(b) = out.entry.and_then(|e| self.board.block_of_entry(e)) {
                         self.select_block(Some(b));
                         self.scroll_to_block(b);
+                        self.caret_to_section_start();
                     }
                 }
             }
@@ -765,10 +803,13 @@ impl Editor {
                     self.apply(Command::SetTempo { section, tempo });
                 }
             }
-            Message::SectionPickup(quarters) => {
+            Message::SectionPickup(num, den) => {
                 if let Some(section) = self.selected_section().map(str::to_owned) {
-                    let pickup = (quarters > 0).then(|| Fraction::new(i64::from(quarters), 4));
-                    self.apply(Command::SetPickup { section, pickup });
+                    let pickup = (num > 0).then(|| Fraction::new(num, den));
+                    if self.apply(Command::SetPickup { section, pickup }).is_some() {
+                        self.refresh_board();
+                        self.caret_to_section_start();
+                    }
                 }
             }
             Message::TransposeSection(semitones) => {
@@ -1544,6 +1585,21 @@ impl Editor {
         });
     }
 
+    /// Points the caret at the start of the selected section (the pick-up,
+    /// if it has one), moving note input there when it is on.
+    fn caret_to_section_start(&mut self) {
+        let Some(caret) = self.default_caret() else {
+            return;
+        };
+        self.input.selected = None;
+        self.input.range = None;
+        if self.input.active {
+            self.input.start(caret);
+        } else {
+            self.input.caret = Some(caret);
+        }
+    }
+
     /// The start of the selected section's first staff.
     fn default_caret(&self) -> Option<Caret> {
         let block = self
@@ -1747,6 +1803,14 @@ impl Editor {
             }
         } else {
             self.input.selected = None;
+            // A click in a bar's empty space selects the bar; Shift-click
+            // extends a bar selection to it.
+            if let (Some(s), Some(b)) = (hit.staff, hit.bar) {
+                let bar = &strip.map.bars[b];
+                let staff = strip.map.staves[s].staff.clone();
+                self.input.range =
+                    Some(self.bar_range(&block.section, &staff, bar.start, bar.end, shift));
+            }
             if let (Some(s), Some(b)) = (hit.staff, hit.bar) {
                 let bar = &strip.map.bars[b];
                 let at = if hit.local.0 >= bar.right {
@@ -1765,6 +1829,94 @@ impl Editor {
                 });
             }
         }
+    }
+
+    /// The bar selection a click in a bar makes: the bar, or with Shift the
+    /// passage from the current selection to it.
+    fn bar_range(
+        &self,
+        section: &str,
+        staff: &str,
+        from: Fraction,
+        to: Fraction,
+        shift: bool,
+    ) -> notare_engine::input::Range {
+        let one = notare_engine::input::Range {
+            section: section.to_owned(),
+            staves: vec![staff.to_owned()],
+            from,
+            to,
+        };
+        let anchor = match (&self.input.range, &self.input.selected) {
+            (Some(r), _) if shift && r.section == section => (
+                r.staves.first().cloned(),
+                r.staves.last().cloned(),
+                r.from,
+                r.to,
+            ),
+            (_, Some((sec, ev))) if shift && sec == section => {
+                match notare_engine::input::locate(self.doc.score(), sec, ev) {
+                    Ok((loc, at)) => (Some(loc.staff.clone()), Some(loc.staff), at, at),
+                    Err(_) => return one,
+                }
+            }
+            _ => return one,
+        };
+        let order: Vec<String> = self
+            .doc
+            .score()
+            .instruments
+            .iter()
+            .flat_map(|i| i.staves.iter().map(|x| x.id.clone()))
+            .collect();
+        let pos = |id: &Option<String>| {
+            id.as_ref()
+                .and_then(|id| order.iter().position(|x| x == id))
+        };
+        let (Some(a), Some(b), Some(c)) = (
+            pos(&anchor.0),
+            pos(&anchor.1),
+            order.iter().position(|x| x == staff),
+        ) else {
+            return one;
+        };
+        let (top, bottom) = (a.min(c), b.max(c));
+        notare_engine::input::Range {
+            section: section.to_owned(),
+            staves: order[top..=bottom].to_vec(),
+            from: anchor.2.min(from),
+            to: anchor.3.max(to),
+        }
+    }
+
+    /// Copy (and with `cut`, Cut): puts the selection on the clipboard.
+    pub(crate) fn copy_selection(&mut self, cut: bool) {
+        let Some(clip) = self.input.copy(&self.doc) else {
+            self.status = "Select a note or a bar to copy".into();
+            return;
+        };
+        self.clipboard = Some(clip);
+        if cut {
+            if self.input.range.is_some() {
+                let effect = self.input.clear_passage(&mut self.doc);
+                let _ = self.effect(effect.unwrap_or_else(|e| Effect::Status(e.to_string())));
+            } else if let Some((section, event)) = self.input.selected.clone() {
+                self.apply(Command::DeleteEvent { section, event });
+            }
+        }
+    }
+
+    /// Paste: writes the clipboard at the selection or the caret.
+    pub(crate) fn paste(&mut self) {
+        let Some(clip) = self.clipboard.clone() else {
+            return;
+        };
+        let Some(target) = self.input.paste_target(self.doc.score()) else {
+            self.status = "Select a bar or a note to paste at".into();
+            return;
+        };
+        let effect = self.input.paste(&mut self.doc, &clip, &target);
+        let _ = self.effect(effect);
     }
 
     /// The passage from the selection (or the current passage) to an event,

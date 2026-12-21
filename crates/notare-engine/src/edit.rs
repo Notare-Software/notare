@@ -511,6 +511,25 @@ pub enum Command {
         /// Where the copy starts.
         at: Fraction,
     },
+    /// Pastes a passage copied earlier: like [`Command::CopyPassage`], but
+    /// the music comes from `source`, the section as it was when copied.
+    PastePassage {
+        /// The copied section.
+        source: Box<Section>,
+        /// What was copied from it.
+        passage: Passage,
+        /// Target section id.
+        to_section: String,
+        /// Target staves, one per staff of the passage, in the same order.
+        to_staves: Vec<String>,
+        /// Where the paste starts.
+        at: Fraction,
+    },
+    /// Clears a passage, leaving rests (Delete on a bar selection).
+    ClearPassage {
+        /// What to clear.
+        passage: Passage,
+    },
 }
 
 /// A stretch of music on one or more staves of a section.
@@ -582,6 +601,8 @@ impl Command {
             SwapVoices { .. } => "Swap voices",
             MoveToStaff { .. } => "Move to staff",
             CopyPassage { .. } => "Copy",
+            PastePassage { .. } => "Paste",
+            ClearPassage { .. } => "Delete",
         }
     }
 }
@@ -637,6 +658,9 @@ pub struct Document {
     /// Bumped on every change, undo and redo, so views know when to re-lay out.
     revision: u64,
     saved_revision: u64,
+    /// Lets a section end in a short bar. Off by default: an edit that leaves
+    /// a section's last bar short fills the rest of the bar with rests.
+    pub short_last_bars: bool,
 }
 
 impl Document {
@@ -648,6 +672,7 @@ impl Document {
             redo: Vec::new(),
             revision: 0,
             saved_revision: 0,
+            short_last_bars: false,
         }
     }
 
@@ -677,6 +702,7 @@ impl Document {
         let label = command.label();
         let mut next = self.score.clone();
         let outcome = apply(&mut next, command)?;
+        self.finish(&mut next);
         if next != self.score {
             let before = std::mem::replace(&mut self.score, next);
             self.undo.push(Step { label, before });
@@ -700,6 +726,7 @@ impl Document {
             .into_iter()
             .map(|c| apply(&mut next, c))
             .collect::<Result<Vec<_>, _>>()?;
+        self.finish(&mut next);
         if next != self.score {
             let before = std::mem::replace(&mut self.score, next);
             self.undo.push(Step { label, before });
@@ -731,12 +758,26 @@ impl Document {
         }
         let mut next = self.score.clone();
         let outcome = apply(&mut next, command)?;
+        self.finish(&mut next);
         if next != self.score {
             self.score = next;
             self.redo.clear();
             self.revision += 1;
         }
         Ok(outcome)
+    }
+
+    /// Fills short last bars in the sections an edit changed, unless
+    /// [`Document::short_last_bars`] allows them.
+    fn finish(&self, next: &mut Score) {
+        if self.short_last_bars {
+            return;
+        }
+        for (id, section) in &mut next.sections {
+            if self.score.sections.get(id) != Some(section) {
+                fill_last_bar(section);
+            }
+        }
     }
 
     /// The labels of every step Undo can revert, newest first.
@@ -885,7 +926,10 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
                 .checked_sub(1)
                 .and_then(|i| score.arrangement.get(i))
                 .and_then(|e| score.sections.get(&e.section_id));
-            let section = empty_section(&name, template);
+            let mut section = empty_section(&name, template);
+            if let Some(staff) = score.instruments.iter().flat_map(|i| &i.staves).next() {
+                pad_bars(&mut section, &staff.id, NEW_SECTION_BARS);
+            }
             let id = unique_section_id(score, &name);
             score.sections.insert(id.clone(), section);
             let entry = new_entry(score, &id);
@@ -908,7 +952,14 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
             if pickup.is_some_and(|p| p >= s.time.bar_length()) {
                 return Err(EditError::Invalid("a pick-up must be shorter than a bar"));
             }
+            let staff = rests_only(s);
             s.pickup = pickup;
+            // A section with no notes yet keeps its empty bars after the
+            // pick-up.
+            if let Some((staff, bars)) = staff {
+                s.staves.values_mut().for_each(|c| c.voices.clear());
+                pad_bars(s, &staff, bars);
+            }
         }
         SetKey { section, fifths } => {
             check_fifths(fifths)?;
@@ -1629,9 +1680,40 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
             for staff in passage.staves.iter().chain(&to_staves) {
                 check_staff(score, staff)?;
             }
-            let first = passage::copy(score, &passage, &to_section, &to_staves, at)?;
+            let source = section_mut(score, &passage.section)?.clone();
+            let first = passage::copy(score, &source, &passage, &to_section, &to_staves, at)?;
             out.event = first.map(|id| (to_section.clone(), id));
             out.next_at = Some(at + (passage.to - passage.from));
+        }
+        PastePassage {
+            source,
+            passage,
+            to_section,
+            to_staves,
+            at,
+        } => {
+            if passage.to <= passage.from {
+                return Err(EditError::Invalid("nothing to paste"));
+            }
+            if passage.staves.len() != to_staves.len() {
+                return Err(EditError::Invalid("one target staff per staff copied"));
+            }
+            for staff in &to_staves {
+                check_staff(score, staff)?;
+            }
+            let first = passage::copy(score, &source, &passage, &to_section, &to_staves, at)?;
+            out.event = first.map(|id| (to_section.clone(), id));
+            out.next_at = Some(at + (passage.to - passage.from));
+        }
+        ClearPassage { passage } => {
+            if passage.to <= passage.from {
+                return Err(EditError::Invalid("nothing to delete"));
+            }
+            for staff in &passage.staves {
+                check_staff(score, staff)?;
+            }
+            passage::clear(section_mut(score, &passage.section)?, &passage);
+            out.next_at = Some(passage.from);
         }
     }
     Ok(out)
@@ -1765,6 +1847,89 @@ fn insert_sorted(voice: &mut Vec<Event>, event: Event) {
         .position(|e| e.at > event.at || (e.at == event.at && e.grace.is_none()))
         .unwrap_or(voice.len());
     voice.insert(i, event);
+}
+
+/// How many empty bars a new section starts with.
+pub const NEW_SECTION_BARS: usize = 4;
+
+/// Fills the rest of a section's last bar with rests when the music stops
+/// part way through it. The rests go on the staff whose music ends last.
+pub fn fill_last_bar(section: &mut Section) {
+    let Some(last) = bars::section_bars(section).last().copied() else {
+        return;
+    };
+    if last.pickup || !last.is_short() {
+        return;
+    }
+    let from = last.end();
+    let to = last.start + last.time.bar_length();
+    let Some(staff) = section
+        .staves
+        .iter()
+        .filter(|(_, c)| {
+            c.voices
+                .iter()
+                .flatten()
+                .any(|e| e.grace.is_none() && e.at + e.dur == from)
+        })
+        .map(|(id, _)| id.clone())
+        .next()
+    else {
+        return;
+    };
+    let rests = pieces(section, from, to - from);
+    let base = next_event_number(section);
+    let content = section.staves.get_mut(&staff).expect("found");
+    ensure_voice(content, 0);
+    for (k, (at, dur)) in rests.into_iter().enumerate() {
+        insert_sorted(
+            &mut content.voices[0],
+            rest_event(format!("e{}", base + k as u64), at, dur),
+        );
+    }
+}
+
+/// Gives a section with no music `bars` empty bars after its pick-up, with a
+/// bar rest in the last one.
+fn pad_bars(section: &mut Section, staff: &str, bars: usize) {
+    if bars < 2 {
+        return;
+    }
+    let bar = section.time.bar_length();
+    let at = section.pickup.unwrap_or(Fraction::ZERO) + bar * (bars as i64 - 1);
+    let id = format!("e{}", next_event_number(section));
+    let content = section.staves.entry(staff.to_owned()).or_default();
+    ensure_voice(content, 0);
+    insert_sorted(&mut content.voices[0], rest_event(id, at, bar));
+}
+
+/// For a section that holds only rests, the staff that holds them and how
+/// many bars they fill after the pick-up.
+fn rests_only(section: &Section) -> Option<(String, usize)> {
+    let mut events = section
+        .staves
+        .iter()
+        .flat_map(|(id, c)| c.voices.iter().flatten().map(move |e| (id, e)));
+    if events.clone().next().is_none() || events.clone().any(|(_, e)| !e.notes.is_empty()) {
+        return None;
+    }
+    if !section.lyrics.is_empty() || !section.lines.is_empty() {
+        return None;
+    }
+    let (staff, _) = events.clone().next()?;
+    let staff = staff.clone();
+    let end = events
+        .by_ref()
+        .map(|(_, e)| e.at + e.dur)
+        .max()
+        .unwrap_or(Fraction::ZERO);
+    let start = section.pickup.unwrap_or(Fraction::ZERO);
+    let bar = section.time.bar_length();
+    let mut bars = 1;
+    while start + bar * bars < end {
+        bars += 1;
+    }
+    Some((staff, bars as usize))
 }
 
 /// The next free event number in a section (`e<n>`).
@@ -2842,5 +3007,60 @@ mod tests {
         assert_eq!(plain_values(f(3, 4)), vec![f(3, 4)]);
         assert!(is_plain(f(3, 8)));
         assert!(!is_plain(f(5, 8)));
+    }
+
+    #[test]
+    fn a_new_section_has_four_empty_bars() {
+        let score = crate::templates::new_score(crate::templates::Template::LeadSheet, "T");
+        let id = &score.arrangement[0].section_id;
+        let bars = bars::section_bars(&score.sections[id]);
+        assert_eq!(bars.len(), NEW_SECTION_BARS);
+        assert!(bars.iter().all(|b| !b.is_short()));
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn a_pickup_keeps_four_empty_bars_after_it() {
+        let score = crate::templates::new_score(crate::templates::Template::LeadSheet, "T");
+        let id = score.arrangement[0].section_id.clone();
+        let mut doc = Document::new(score);
+        doc.apply(Command::SetPickup {
+            section: id.clone(),
+            pickup: Some(f(1, 4)),
+        })
+        .unwrap();
+        let bars = bars::section_bars(&doc.score().sections[&id]);
+        assert_eq!(bars.len(), NEW_SECTION_BARS + 1);
+        assert!(bars[0].pickup && bars[0].length == f(1, 4));
+        assert!(bars[1..].iter().all(|b| !b.is_short()));
+    }
+
+    #[test]
+    fn the_last_bar_stays_full_unless_short_bars_are_allowed() {
+        let mut score = crate::templates::new_score(crate::templates::Template::LeadSheet, "T");
+        let id = score.arrangement[0].section_id.clone();
+        score.sections.get_mut(&id).unwrap().staves.clear();
+        let place = |id: &str| Command::PlaceEvent {
+            loc: loc(id, "s-voice"),
+            at: f(0, 1),
+            dur: f(1, 4),
+            pitches: vec![p(Step::C, 5)],
+            mode: EntryMode::Overwrite,
+        };
+        let mut doc = Document::new(score.clone());
+        doc.apply(place(&id)).unwrap();
+        let s = &doc.score().sections[&id];
+        let bars = bars::section_bars(s);
+        assert_eq!(bars.len(), 1);
+        assert!(!bars[0].is_short(), "beats 2 to 4 are rests");
+        assert_eq!(voice(doc.score(), &id, "s-voice", 0)[1].dur, f(3, 4));
+        doc.undo();
+        assert!(doc.score().sections[&id].staves.is_empty());
+
+        let mut doc = Document::new(score);
+        doc.short_last_bars = true;
+        doc.apply(place(&id)).unwrap();
+        let bars = bars::section_bars(&doc.score().sections[&id]);
+        assert!(bars[0].is_short());
     }
 }

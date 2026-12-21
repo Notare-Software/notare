@@ -377,6 +377,17 @@ impl Editor {
                     .is_some_and(|i| i + 1 < self.doc.score().instruments.len())
             }
             SelectSection => self.input.caret.is_some() || self.input.selected.is_some(),
+            Copy => {
+                self.mode == Mode::Edit
+                    && (self.input.selected.is_some() || self.input.range.is_some())
+            }
+            Cut => edit && (self.input.selected.is_some() || self.input.range.is_some()),
+            Paste => {
+                edit && self.clipboard.is_some()
+                    && (self.input.range.is_some()
+                        || self.input.selected.is_some()
+                        || self.input.caret.is_some())
+            }
             SelectAll => self.mode == Mode::Edit && section,
             UndoHistory => self.doc.undo_label().is_some(),
             RedoHistory => self.doc.redo_label().is_some(),
@@ -436,6 +447,7 @@ impl Editor {
             StickyTuplets => input.sticky_tuplets,
             ReinputPitches => input.reinput,
             LaptopKeys => input.laptop,
+            ShortLastBars => self.doc.short_last_bars,
             PadLayout(n) => input.layout.key() == n,
             HidePanels => self.shell.hidden_panels.is_some(),
             Natural => input.accidental == Some(0),
@@ -543,6 +555,12 @@ impl Editor {
             LaptopKeys => {
                 self.prefs.laptop_keys = !self.prefs.laptop_keys;
                 self.input.laptop = self.prefs.laptop_keys;
+                self.save_prefs();
+                return Task::none();
+            }
+            ShortLastBars => {
+                self.prefs.short_last_bars = !self.prefs.short_last_bars;
+                self.doc.short_last_bars = self.prefs.short_last_bars;
                 self.save_prefs();
                 return Task::none();
             }
@@ -722,8 +740,16 @@ impl Editor {
                 return Task::none();
             }
             About => Message::About(true),
-            Import | Export | Cut | Copy | Paste | PasteLinked | Barline | TextStyles | Play
-            | Rewind | Mixer | MidiInput => return Task::none(),
+            Copy | Cut => {
+                self.copy_selection(cmd == Cut);
+                return Task::none();
+            }
+            Paste => {
+                self.paste();
+                return Task::none();
+            }
+            Import | Export | PasteLinked | Barline | TextStyles | Play | Rewind | Mixer
+            | MidiInput => return Task::none(),
             // Run as Sibelius keys above.
             Repeat | Respell | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | Tuplet(_)
             | StickyTuplets | Appoggiatura | DoubleDot | BarRest | Marcato | Staccatissimo

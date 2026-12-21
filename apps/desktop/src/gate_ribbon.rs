@@ -174,7 +174,7 @@ fn a_lead_sheet_with_the_ribbon() {
     let _ = ed.update(Message::TempoText("Moderato".into()));
     let _ = ed.update(Message::TempoBpm("92".into()));
     let _ = ed.update(Message::SubmitTempo);
-    let _ = ed.update(Message::SectionPickup(1));
+    let _ = ed.update(Message::SectionPickup(1, 4));
 
     // Pick-up: a quarter C, then F G A C, D C (halves), B flat A G, F E
     // (eighths), and a whole F.

@@ -92,6 +92,16 @@ pub struct Range {
     pub to: Fraction,
 }
 
+/// Music on the clipboard: a passage and the section it was copied from,
+/// as it was then.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Clip {
+    /// The section, as it was when copied.
+    pub source: Box<Section>,
+    /// What was copied.
+    pub passage: Passage,
+}
+
 /// The lines in the L gallery: (name, line type).
 const LINES: [(&str, &str); 7] = [
     ("Slur", "slur"),
@@ -920,9 +930,26 @@ impl NoteInput {
 
     /// Alt+click: copies the selection to a place.
     pub fn copy_to(&mut self, doc: &mut Document, target: &Caret) -> Effect {
-        let Some(p) = self.passage(doc.score()) else {
+        let Some(clip) = self.copy(doc) else {
             return Effect::Status("Select a note or a passage to copy".into());
         };
+        self.paste(doc, &clip, target)
+    }
+
+    /// Copy: the selected passage (or note) and its music as it is now.
+    pub fn copy(&self, doc: &Document) -> Option<Clip> {
+        let passage = self.passage(doc.score())?;
+        let source = doc.score().sections.get(&passage.section)?.clone();
+        Some(Clip {
+            source: Box::new(source),
+            passage,
+        })
+    }
+
+    /// Paste: writes a copied passage at a place, over what is there, and
+    /// selects what was pasted.
+    pub fn paste(&mut self, doc: &mut Document, clip: &Clip, target: &Caret) -> Effect {
+        let p = &clip.passage;
         let staves = all_staves(doc.score());
         let Some(first) = staves.iter().position(|s| *s == target.loc.staff) else {
             return Effect::Unhandled;
@@ -931,20 +958,22 @@ impl NoteInput {
             return Effect::Status("Not enough staves below to paste into".into());
         };
         let len = p.to - p.from;
-        match doc.apply(Command::CopyPassage {
+        match doc.apply(Command::PastePassage {
+            source: clip.source.clone(),
             passage: p.clone(),
             to_section: target.loc.section.clone(),
             to_staves: to_staves.to_vec(),
             at: target.at,
         }) {
             Ok(out) => {
-                if let Some(r) = &mut self.range {
-                    *r = Range {
+                if self.range.is_some() || p.voice.is_none() {
+                    self.selected = None;
+                    self.range = Some(Range {
                         section: target.loc.section.clone(),
                         staves: to_staves.to_vec(),
                         from: target.at,
                         to: target.at + len,
-                    };
+                    });
                 } else if out.event.is_some() {
                     self.selected = out.event.clone();
                 }
@@ -952,6 +981,46 @@ impl NoteInput {
             }
             Err(e) => Effect::Status(e.to_string()),
         }
+    }
+
+    /// Where a paste goes: the start of the selected passage or note, or the
+    /// caret.
+    pub fn paste_target(&self, score: &Score) -> Option<Caret> {
+        if let Some(r) = &self.range {
+            return Some(Caret {
+                loc: Loc {
+                    section: r.section.clone(),
+                    staff: r.staves.first()?.clone(),
+                    voice: 0,
+                },
+                at: r.from,
+                pitch: None,
+            });
+        }
+        if let Some((section, event)) = &self.selected {
+            let (loc, at) = locate(score, section, event).ok()?;
+            return Some(Caret {
+                loc,
+                at,
+                pitch: None,
+            });
+        }
+        self.caret.clone()
+    }
+
+    /// Delete on a passage: clears it to rests and keeps it selected.
+    pub fn clear_passage(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
+        let Some(passage) = self.range.as_ref().map(|r| Passage {
+            section: r.section.clone(),
+            staves: r.staves.clone(),
+            voice: None,
+            from: r.from,
+            to: r.to,
+        }) else {
+            return Ok(Effect::Unhandled);
+        };
+        let out = doc.apply(Command::ClearPassage { passage })?;
+        Ok(Effect::Edited(out))
     }
 
     /// The events a passage covers (notes and rests, not grace notes).

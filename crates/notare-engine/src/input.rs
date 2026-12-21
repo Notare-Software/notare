@@ -17,7 +17,7 @@ use crate::transpose;
 
 mod sibelius;
 
-pub use sibelius::{Gallery, PadLayout, Range, gallery_items, tuplet_ratio};
+pub use sibelius::{Clip, Gallery, PadLayout, Range, gallery_items, tuplet_ratio};
 
 /// Which key map is in use.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -392,6 +392,8 @@ impl NoteInput {
     pub fn start(&mut self, caret: Caret) {
         self.active = true;
         self.caret = Some(caret);
+        // A bar selection gives the caret its start and then goes.
+        self.range = None;
         self.last = None;
         self.tuplet_pending = false;
     }
@@ -1136,6 +1138,9 @@ impl NoteInput {
     }
 
     fn delete(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
+        if self.range.is_some() && !self.active {
+            return self.clear_passage(doc);
+        }
         let Some((section, event)) = self.selected.clone() else {
             return Ok(Effect::Unhandled);
         };
@@ -1360,7 +1365,8 @@ mod tests {
 
     #[test]
     fn sibelius_letters_take_the_nearest_octave_and_the_key() {
-        let mut doc = Document::new(templates::new_score(Template::LeadSheet, "T"));
+        let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.short_last_bars = true;
         let section = doc.score().arrangement[0].section_id.clone();
         doc.apply(Command::SetKey { section, fifths: 1 }).unwrap();
         let mut input = NoteInput::default();
@@ -1391,7 +1397,8 @@ mod tests {
 
     #[test]
     fn sibelius_chords_ties_rests_and_octaves() {
-        let mut doc = Document::new(templates::new_score(Template::LeadSheet, "T"));
+        let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.short_last_bars = true;
         let mut input = NoteInput::default();
         start(&doc, &mut input, "s-voice");
         press(&mut input, &mut doc, &letters("c"));
@@ -1422,7 +1429,8 @@ mod tests {
 
     #[test]
     fn sibelius_triplets_and_voices() {
-        let mut doc = Document::new(templates::new_score(Template::LeadSheet, "T"));
+        let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.short_last_bars = true;
         let mut input = NoteInput::default();
         start(&doc, &mut input, "s-voice");
         press(&mut input, &mut doc, &[k(Pad(PadKey::Digit(3)))]);
@@ -1459,10 +1467,11 @@ mod tests {
 
     #[test]
     fn transposing_instruments_are_typed_as_written() {
-        let mut score = templates::new_score(Template::Blank, "T");
+        let mut score = bare(Template::Blank);
         let tpt = templates::instrument("Trumpet in Bb").unwrap();
         edit::apply(&mut score, Command::AddInstrument { instrument: tpt }).unwrap();
         let mut doc = Document::new(score);
+        doc.short_last_bars = true;
         let mut input = NoteInput::default();
         start(&doc, &mut input, "s-trumpet-in-bb");
         press(&mut input, &mut doc, &letters("d"));
@@ -1477,7 +1486,8 @@ mod tests {
 
     #[test]
     fn finale_simple_entry() {
-        let mut doc = Document::new(templates::new_score(Template::LeadSheet, "T"));
+        let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.short_last_bars = true;
         let mut input = NoteInput {
             profile: Profile::FinaleSimple,
             ..Default::default()
@@ -1505,7 +1515,8 @@ mod tests {
 
     #[test]
     fn editing_outside_note_input() {
-        let mut doc = Document::new(templates::new_score(Template::LeadSheet, "T"));
+        let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.short_last_bars = true;
         let mut input = NoteInput::default();
         start(&doc, &mut input, "s-voice");
         press(&mut input, &mut doc, &letters("cde"));
@@ -1577,12 +1588,23 @@ mod tests {
             .collect()
     }
 
+    /// A new score without the empty bars a new section starts with, so the
+    /// tests see only what they type.
+    fn bare(template: Template) -> notare_model::Score {
+        let mut score = templates::new_score(template, "T");
+        for section in score.sections.values_mut() {
+            section.staves.values_mut().for_each(|c| c.voices.clear());
+        }
+        score
+    }
+
     fn section_of(doc: &Document) -> &Section {
         &doc.score().sections[&doc.score().arrangement[0].section_id]
     }
 
     fn lead_sheet() -> (Document, NoteInput) {
-        let doc = Document::new(templates::new_score(Template::LeadSheet, "T"));
+        let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.short_last_bars = true;
         let mut input = NoteInput {
             mac_keypad: false,
             ..NoteInput::default()
@@ -1843,7 +1865,8 @@ mod tests {
 
     #[test]
     fn passages_flip_swap_move_and_repeat() {
-        let mut doc = Document::new(templates::new_score(Template::ChoirSatb, "T"));
+        let mut doc = Document::new(bare(Template::ChoirSatb));
+        doc.short_last_bars = true;
         let mut input = NoteInput::default();
         start(&doc, &mut input, "s-soprano");
         press(&mut input, &mut doc, &letters("cdef"));
@@ -1929,5 +1952,50 @@ mod tests {
         assert_eq!(sibelius::respell(p(Step::B, 0, 4)), p(Step::C, -1, 5));
         assert_eq!(sibelius::respell(p(Step::C, -1, 5)), p(Step::B, 0, 4));
         assert_eq!(sibelius::respell(p(Step::E, 1, 4)), p(Step::F, 0, 4));
+    }
+
+    #[test]
+    fn bars_copy_paste_and_clear() {
+        let (mut doc, mut input) = lead_sheet();
+        doc.short_last_bars = false;
+        press(&mut input, &mut doc, &letters("cdef"));
+        press(&mut input, &mut doc, &[k(Escape), k(Escape)]);
+        let section = doc.score().arrangement[0].section_id.clone();
+        let bar = |n: i64| Range {
+            section: section.clone(),
+            staves: vec!["s-voice".into()],
+            from: f(n, 1),
+            to: f(n + 1, 1),
+        };
+        // Copy bar 1 and paste it into bar 2.
+        input.range = Some(bar(0));
+        let clip = input.copy(&doc).expect("a bar is selected");
+        input.range = None;
+        input.caret = Some(Caret {
+            loc: Loc {
+                section: section.clone(),
+                staff: "s-voice".into(),
+                voice: 0,
+            },
+            at: f(1, 1),
+            pitch: None,
+        });
+        let target = input.paste_target(doc.score()).unwrap();
+        assert!(matches!(
+            input.paste(&mut doc, &clip, &target),
+            Effect::Edited(_)
+        ));
+        assert_eq!(
+            names(&doc, "s-voice", 0),
+            ["C5", "D5", "E5", "F5", "C5", "D5", "E5", "F5"]
+        );
+        assert_eq!(input.range, Some(bar(1)), "the pasted bar is selected");
+        // Delete clears the last bar to a bar rest; the bar stays.
+        press(&mut input, &mut doc, &[k(Delete)]);
+        assert_eq!(names(&doc, "s-voice", 0), ["C5", "D5", "E5", "F5", "r"]);
+        assert_eq!(crate::bars::section_bars(section_of(&doc)).len(), 2);
+        // Undo brings the pasted notes back.
+        doc.undo();
+        assert_eq!(names(&doc, "s-voice", 0).len(), 8);
     }
 }

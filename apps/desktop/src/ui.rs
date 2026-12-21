@@ -439,22 +439,7 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
         .iter()
         .find(|t| t.value == (section.time.beats, section.time.beat_type))
         .cloned();
-    let pickups: Vec<_> = (0..4)
-        .map(|q| {
-            choice(
-                q,
-                if q == 0 {
-                    "No pick-up".to_owned()
-                } else {
-                    format!("{q} beat{}", if q > 1 { "s" } else { "" })
-                },
-            )
-        })
-        .collect();
-    let quarters = section
-        .pickup
-        .map_or(0, |p| (p.to_f64() * 4.0).round().max(0.0) as u32);
-    let pickup_now = pickups.iter().find(|p| p.value == quarters).cloned();
+    let pickups = pickup_buttons(look, section);
     let label = |s: &'static str| caption(look, s);
     let group = |items: Vec<Element<'static, Message>>| column(items).spacing(6);
     let mut instruments = column![].spacing(6);
@@ -496,14 +481,7 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
             .width(Length::FillPortion(2)),
         ]
         .spacing(8),
-        group(vec![
-            label("Pick-up").into(),
-            widgets::dropdown(look, pickups, pickup_now, |c| Message::SectionPickup(
-                c.value
-            ))
-            .width(Length::Fill)
-            .into(),
-        ]),
+        group(vec![label("Pick-up").into(), pickups]),
         column![
             label("Tempo"),
             row![
@@ -736,5 +714,109 @@ fn status_bar(editor: &Editor) -> Element<'_, Message> {
     .align_y(Vertical::Center)
     .width(Length::Fill)
     .style(style::window(look))
+    .into()
+}
+
+/// The pick-up lengths offered in the Inspector, as note values.
+/// Each is the length (`num / den` of a whole note), the plain note value
+/// drawn, whether it is dotted, and its name.
+pub const PICKUPS: [(i64, i64, i64, bool, &str); 6] = [
+    (1, 16, 16, false, "16th"),
+    (1, 8, 8, false, "8th"),
+    (3, 16, 8, true, "Dotted 8th"),
+    (1, 4, 4, false, "Quarter"),
+    (3, 8, 4, true, "Dotted quarter"),
+    (1, 2, 2, false, "Half"),
+];
+
+/// The pick-up as a row of note buttons: none, then each value shorter than
+/// a bar. A pick-up of another length (from a file) shows as text.
+fn pickup_buttons(look: Look, section: &notare_model::Section) -> Element<'static, Message> {
+    use notare_model::Fraction;
+    let size = widgets::small_height(look) + 4.0;
+    let now = section.pickup.filter(|p| !p.is_zero());
+    let bar = section.time.bar_length();
+    let pick = |face: Element<'static, Message>,
+                on: bool,
+                tip: String,
+                msg: Message|
+     -> Element<'static, Message> {
+        let b = button(container(face).center_x(size).center_y(size))
+            .width(size)
+            .height(size)
+            .padding(0)
+            .style(style::button(
+                look,
+                if on { Btn::Active } else { Btn::Ghost },
+            ))
+            .on_press(msg);
+        iced::widget::tooltip(
+            b,
+            container(body(tip))
+                .padding([6, 10])
+                .style(style::floating(look)),
+            iced::widget::tooltip::Position::Bottom,
+        )
+        .gap(6)
+        .into()
+    };
+    let tint = |on: bool| widgets::tint(look, true, on);
+    let mut out = row![pick(
+        widgets::face(
+            crate::commands::Face::Text("–"),
+            size * 0.7,
+            tint(now.is_none())
+        ),
+        now.is_none(),
+        "No pick-up".into(),
+        Message::SectionPickup(0, 1),
+    )]
+    .spacing(2)
+    .align_y(Alignment::Center);
+    let mut matched = now.is_none();
+    for (num, den, base, dotted, name) in PICKUPS {
+        let value = Fraction::new(num, den);
+        if value >= bar {
+            continue;
+        }
+        let on = now == Some(value);
+        matched |= on;
+        out = out.push(pick(
+            note_value(base, dotted, size, tint(on)),
+            on,
+            format!("{name} pick-up"),
+            Message::SectionPickup(num, den),
+        ));
+    }
+    if let Some(p) = now.filter(|_| !matched) {
+        out = out.push(caption(look, format!("{p} of a whole note")));
+    }
+    out.into()
+}
+
+/// A note value drawn with Bravura: `den` is 2 for a half note, 4 for a
+/// quarter and so on.
+fn note_value(
+    den: i64,
+    dotted: bool,
+    size: f32,
+    tint: notare_theme::Rgba,
+) -> Element<'static, Message> {
+    use crate::icons::Glyph;
+    let glyph = match den {
+        2 => Glyph::HALF,
+        4 => Glyph::QUARTER,
+        8 => Glyph::EIGHTH,
+        _ => Glyph::SIXTEENTH,
+    };
+    let note = widgets::face(crate::commands::Face::Glyph(glyph), size * 0.62, tint);
+    if !dotted {
+        return note;
+    }
+    row![
+        note,
+        widgets::face(crate::commands::Face::Glyph(Glyph::DOT), size * 0.3, tint)
+    ]
+    .align_y(Alignment::Center)
     .into()
 }

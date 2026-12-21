@@ -7,7 +7,7 @@ use iced::keyboard::Modifiers;
 use iced::{Point, Size, mouse};
 use notare_engine::input::{KeyCode, KeyPress, Mods, PadKey, Profile, TextRequest};
 use notare_engine::templates::{Template, new_score};
-use notare_model::Score;
+use notare_model::{Fraction, Score};
 use notare_vello::backend::{Backend, Decision};
 
 use crate::app::{Editor, EntryAction, Message, Mode};
@@ -232,7 +232,7 @@ fn a_lead_sheet_end_to_end() {
     let _ = ed.update(Message::TempoText("Moderato".into()));
     let _ = ed.update(Message::TempoBpm("92".into()));
     let _ = ed.update(Message::SubmitTempo);
-    let _ = ed.update(Message::SectionPickup(1));
+    let _ = ed.update(Message::SectionPickup(1, 4));
 
     // Sibelius: N starts note input at the section's start.
     plain(&mut ed, KeyCode::Letter('n'));
@@ -803,4 +803,89 @@ fn fast_typing_in_the_lyrics_box_keeps_syllables_apart() {
         lyrics,
         [("la", Some(Begin)), ("la", Some(End)), ("t", Some(Single))]
     );
+}
+
+/// The entry fixes from trying Phase 2.6 with Sibelius keys: new sections
+/// have four bars and take the caret, N starts in the selected section, a
+/// pick-up moves the caret to it, the last bar stays full, and bars can be
+/// selected, copied, pasted and cleared.
+#[test]
+fn sections_bars_and_the_clipboard() {
+    use notare_engine::bars::section_bars;
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    assert_eq!(section_bars(&ed.doc.score().sections[&verse]).len(), 4);
+
+    // Type into the verse, then add a chorus: it has four bars, and N
+    // starts there rather than where the verse left off.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    letters(&mut ed, "c d");
+    plain(&mut ed, KeyCode::Escape);
+    plain(&mut ed, KeyCode::Escape);
+    let _ = ed.update(Message::NewSectionName("Chorus".into()));
+    let _ = ed.update(Message::AddSection);
+    let chorus = ed.selected_section().unwrap().to_owned();
+    assert_ne!(chorus, verse);
+    assert_eq!(section_bars(&ed.doc.score().sections[&chorus]).len(), 4);
+    plain(&mut ed, KeyCode::Letter('n'));
+    assert!(ed.input.active);
+    assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, chorus);
+    plain(&mut ed, KeyCode::Escape);
+
+    // Selecting the verse again: N starts in the verse.
+    let b = block_of_section(&ed, &verse);
+    let _ = ed.update(Message::SelectBlock(b));
+    plain(&mut ed, KeyCode::Escape);
+    plain(&mut ed, KeyCode::Letter('n'));
+    assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, verse);
+    plain(&mut ed, KeyCode::Escape);
+
+    // An eighth-note pick-up in the chorus moves the caret to its start.
+    let b = block_of_section(&ed, &chorus);
+    let _ = ed.update(Message::SelectBlock(b));
+    let _ = ed.update(Message::SectionPickup(1, 8));
+    let s = &ed.doc.score().sections[&chorus];
+    assert_eq!(s.pickup, Some(Fraction::new(1, 8)));
+    let bars = section_bars(s);
+    assert_eq!(bars.len(), 5, "the pick-up and four full bars");
+    let caret = ed.input.caret.clone().unwrap();
+    assert_eq!(
+        (caret.loc.section.as_str(), caret.at),
+        (chorus.as_str(), Fraction::ZERO)
+    );
+
+    // The last bar stays full: a quarter typed into bar 4 leaves rests.
+    let b = block_of_section(&ed, &chorus);
+    click_bar(&mut ed, b, 0, 4);
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 4);
+    letters(&mut ed, "e");
+    plain(&mut ed, KeyCode::Escape);
+    plain(&mut ed, KeyCode::Escape);
+    let bars = section_bars(&ed.doc.score().sections[&chorus]);
+    assert_eq!(bars.len(), 5);
+    assert!(!bars[4].is_short(), "{bars:?}");
+
+    // Click bar 1 of the verse to select it; copy it into bar 3; Delete
+    // clears bar 3 again.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    let range = ed.input.range.clone().expect("the bar is selected");
+    assert_eq!(
+        (range.from, range.to),
+        (Fraction::ZERO, Fraction::new(1, 1))
+    );
+    cmd(&mut ed, 'c');
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 2);
+    cmd(&mut ed, 'v');
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 4);
+    let range = ed.input.range.clone().expect("the pasted bar is selected");
+    assert_eq!(range.from, Fraction::new(2, 1));
+    plain(&mut ed, KeyCode::Delete);
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 2);
+    assert_eq!(section_bars(&ed.doc.score().sections[&verse]).len(), 4);
+    assert!(notare_model::validate(ed.doc.score()).is_empty());
 }
