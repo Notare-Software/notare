@@ -158,12 +158,10 @@ panel stay in the Notations tab.
 
 ## 4. Open questions
 
-- **128th and double whole notes** (keys 1 and 9). They need the same engine
-  support as Phase 2.7's item for Finale; until then 1 and 9 do nothing and
-  say so in the status bar. The help names keys 4 to 7 only, so the outer
-  values are checked in Dorico before the map ships.
-- **Rests in secondary voices.** Dorico fills gaps with rests in every
-  voice; Notare does this in voice 1 only.
+- **128th and double whole notes** (keys 1 and 9) use the engine support
+  that Phase 2.7 adds for Finale, so Phase 2.8 depends on that item. The help
+  names keys 4 to 7 only, so the outer values are checked in Dorico before
+  the map ships.
 - **Force duration** keeps a typed value unsplit across beats. Notare
   splits by the meter when it writes; keeping a value whole may need a flag
   in the file, which is a schema question for after v1.
@@ -175,7 +173,9 @@ panel stay in the Notations tab.
 - Every default works without a numeric keypad.
 - One modifier grammar: Alt changes the selection, Shift+Alt changes its
   duration, Ctrl makes either change larger.
-- Rests between notes and ties across barlines are never typed.
+- Rests between notes and ties across barlines are never typed. Gaps fill
+  with rests in voice 1 only, as Notare does today; other voices keep their
+  gaps empty, by design.
 - Every popover entry is also a ribbon button, and every command can be
   found by name in the Command palette.
 - Each profile owns its keys; a change for one profile never moves a key in
