@@ -10,13 +10,15 @@
 //! of step with the commands.
 
 use notare_model::{
-    ArrangementEntry, Articulation, ChordSymbol, Event, Fraction, Grace, Instrument, Key,
-    KeyChange, Line, Lyric, Note, Pitch, RehearsalMark, Score, Section, StaffContent, Syllabic,
-    Tempo, Text, TextType, TimeChange, TimeSignature, Tuplet, View,
+    ArrangementEntry, Articulation, ChordSymbol, Clef, ClefChange, Event, Fraction, Grace,
+    Instrument, Key, KeyChange, Line, Lyric, Note, Pitch, RehearsalMark, Score, Section,
+    StaffContent, Syllabic, Tempo, Text, TextType, TimeChange, TimeSignature, Tuplet, View,
 };
 
 use crate::bars;
 use crate::transpose;
+
+mod passage;
 
 /// How many commands undo remembers.
 pub const UNDO_LIMIT: usize = 500;
@@ -425,6 +427,105 @@ pub enum Command {
         /// Line id.
         id: String,
     },
+    /// Moves the end of a line to another event (a line growing as notes
+    /// are typed).
+    SetLineEnd {
+        /// Section id.
+        section: String,
+        /// Line id.
+        id: String,
+        /// The new last event.
+        to: String,
+    },
+    /// Adds, replaces or removes a clef change on a staff.
+    SetClefChange {
+        /// Section id.
+        section: String,
+        /// Staff id.
+        staff: String,
+        /// Position.
+        at: Fraction,
+        /// The clef, or `None` to remove the change at `at`.
+        clef: Option<Clef>,
+    },
+    /// Adds an empty bar after the section's last bar.
+    AddBar {
+        /// Section id.
+        section: String,
+        /// The staff that holds the bar rest.
+        staff: String,
+    },
+    /// Inserts an empty bar at a position, pushing later music to the right.
+    InsertBar {
+        /// Section id.
+        section: String,
+        /// Where the bar goes (a bar start).
+        at: Fraction,
+    },
+    /// Deletes `[from, to)` on every staff and closes the gap.
+    DeleteBars {
+        /// Section id.
+        section: String,
+        /// Start.
+        from: Fraction,
+        /// End.
+        to: Fraction,
+    },
+    /// Flips stems and the side lines are drawn on.
+    Flip {
+        /// Section id.
+        section: String,
+        /// Events whose stems flip.
+        events: Vec<String>,
+        /// Lines that move to the other side.
+        lines: Vec<String>,
+    },
+    /// Swaps voices 1 and 2 on a staff between two positions.
+    SwapVoices {
+        /// Section id.
+        section: String,
+        /// Staff id.
+        staff: String,
+        /// Start.
+        from: Fraction,
+        /// End.
+        to: Fraction,
+    },
+    /// Moves events to another staff, keeping their voice and position.
+    MoveToStaff {
+        /// Section id.
+        section: String,
+        /// Event ids.
+        events: Vec<String>,
+        /// The staff they move to.
+        staff: String,
+    },
+    /// Copies a passage to another place, overwriting what is there.
+    CopyPassage {
+        /// What to copy.
+        passage: Passage,
+        /// Target section id.
+        to_section: String,
+        /// Target staves, one per staff of the passage, in the same order.
+        to_staves: Vec<String>,
+        /// Where the copy starts.
+        at: Fraction,
+    },
+}
+
+/// A stretch of music on one or more staves of a section.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Passage {
+    /// Section id.
+    pub section: String,
+    /// Staff ids, top to bottom.
+    pub staves: Vec<String>,
+    /// One voice, or every voice.
+    pub voice: Option<usize>,
+    /// Start.
+    pub from: Fraction,
+    /// End.
+    pub to: Fraction,
 }
 
 impl Command {
@@ -473,6 +574,14 @@ impl Command {
             RemoveText { .. } => "Delete text",
             AddLine { .. } => "Line",
             RemoveLine { .. } => "Delete line",
+            SetLineEnd { .. } => "Line",
+            SetClefChange { .. } => "Clef",
+            AddBar { .. } | InsertBar { .. } => "Add bar",
+            DeleteBars { .. } => "Delete bars",
+            Flip { .. } => "Flip",
+            SwapVoices { .. } => "Swap voices",
+            MoveToStaff { .. } => "Move to staff",
+            CopyPassage { .. } => "Copy",
         }
     }
 }
@@ -611,6 +720,44 @@ impl Document {
     /// The label of the command Redo would apply again.
     pub fn redo_label(&self) -> Option<&'static str> {
         self.redo.last().map(|s| s.label)
+    }
+
+    /// Applies a command as part of the last undo step, so one Undo reverts
+    /// both (a line growing with each note typed). With no step to join it
+    /// is recorded on its own.
+    pub fn apply_amend(&mut self, command: Command) -> Result<Outcome, EditError> {
+        if self.undo.is_empty() {
+            return self.apply(command);
+        }
+        let mut next = self.score.clone();
+        let outcome = apply(&mut next, command)?;
+        if next != self.score {
+            self.score = next;
+            self.redo.clear();
+            self.revision += 1;
+        }
+        Ok(outcome)
+    }
+
+    /// The labels of every step Undo can revert, newest first.
+    pub fn undo_labels(&self) -> Vec<&'static str> {
+        self.undo.iter().rev().map(|s| s.label).collect()
+    }
+
+    /// The labels of every step Redo can apply again, next first.
+    pub fn redo_labels(&self) -> Vec<&'static str> {
+        self.redo.iter().rev().map(|s| s.label).collect()
+    }
+
+    /// Undoes `count` steps (the undo history list). Returns how many were
+    /// undone.
+    pub fn undo_many(&mut self, count: usize) -> usize {
+        (0..count).take_while(|_| self.undo().is_some()).count()
+    }
+
+    /// Redoes `count` steps. Returns how many were redone.
+    pub fn redo_many(&mut self, count: usize) -> usize {
+        (0..count).take_while(|_| self.redo().is_some()).count()
     }
 
     /// Reverts the last command. Returns its label.
@@ -1374,6 +1521,118 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
                 return Err(EditError::NotFound(id));
             }
         }
+        SetLineEnd { section, id, to } => {
+            let s = section_mut(score, &section)?;
+            if find_event(s, &to).is_none() {
+                return Err(EditError::NoEvent(to));
+            }
+            let line = s
+                .lines
+                .iter_mut()
+                .find(|l| l.id == id)
+                .ok_or_else(|| EditError::NotFound(id.clone()))?;
+            line.to = to;
+            out.id = Some(id);
+        }
+        SetClefChange {
+            section,
+            staff,
+            at,
+            clef,
+        } => {
+            check_staff(score, &staff)?;
+            if at < Fraction::ZERO {
+                return Err(EditError::Invalid(
+                    "a clef change cannot come before the section",
+                ));
+            }
+            let s = section_mut(score, &section)?;
+            let content = s.staves.entry(staff).or_default();
+            content.clef_changes.retain(|c| c.at != at);
+            if let Some(clef) = clef {
+                content.clef_changes.push(ClefChange {
+                    at,
+                    clef,
+                    extra: Default::default(),
+                });
+                content.clef_changes.sort_by_key(|c| c.at);
+            }
+        }
+        AddBar { section, staff } => {
+            check_staff(score, &staff)?;
+            let s = section_mut(score, &section)?;
+            let at = passage::next_bar_start(s);
+            let len = bars::time_at(s, at).bar_length();
+            let loc = Loc {
+                section: section.clone(),
+                staff,
+                voice: 0,
+            };
+            let (id, end) = place(s, &loc, at, len, Vec::new());
+            out.event = Some((section, id));
+            out.next_at = Some(end);
+        }
+        InsertBar { section, at } => {
+            let s = section_mut(score, &section)?;
+            // Notes never cross a bar start, so nothing needs cutting.
+            let len = bars::time_at(s, at).bar_length();
+            shift_after(s, at, len);
+            out.next_at = Some(at);
+        }
+        DeleteBars { section, from, to } => {
+            if to <= from {
+                return Err(EditError::Invalid("nothing to delete"));
+            }
+            let s = section_mut(score, &section)?;
+            passage::delete_bars(s, &section, from, to);
+            out.next_at = Some(from);
+        }
+        Flip {
+            section,
+            events,
+            lines,
+        } => {
+            passage::flip(score, &section, &events, &lines)?;
+        }
+        SwapVoices {
+            section,
+            staff,
+            from,
+            to,
+        } => {
+            check_staff(score, &staff)?;
+            let s = section_mut(score, &section)?;
+            passage::swap_voices(s, &staff, from, to);
+        }
+        MoveToStaff {
+            section,
+            events,
+            staff,
+        } => {
+            check_staff(score, &staff)?;
+            let s = section_mut(score, &section)?;
+            passage::move_to_staff(s, &section, &events, &staff)?;
+            out.event = events.first().map(|e| (section.clone(), e.clone()));
+        }
+        CopyPassage {
+            passage,
+            to_section,
+            to_staves,
+            at,
+        } => {
+            if passage.to <= passage.from {
+                return Err(EditError::Invalid("nothing to copy"));
+            }
+            if passage.staves.len() != to_staves.len() {
+                return Err(EditError::Invalid("one target staff per staff copied"));
+            }
+            for staff in passage.staves.iter().chain(&to_staves) {
+                check_staff(score, staff)?;
+            }
+            let first = passage::copy(score, &passage, &to_section, &to_staves, at)?;
+            out.event = first.map(|id| (to_section.clone(), id));
+            out.next_at = Some(at + (passage.to - passage.from));
+        }
     }
     Ok(out)
 }
@@ -1381,8 +1640,10 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
 // ---------------------------------------------------------------------------
 // Music helpers
 
-/// The plain note values, longest first: whole to 64th, each also dotted.
-const PLAIN: [(i64, i64); 14] = [
+/// The plain note values, longest first: breve to 64th, each also dotted.
+const PLAIN: [(i64, i64); 16] = [
+    (3, 1),
+    (2, 1),
     (3, 2),
     (1, 1),
     (3, 4),
@@ -1402,6 +1663,13 @@ const PLAIN: [(i64, i64); 14] = [
 /// True when a duration can be written as one note (plain or dotted).
 pub fn is_plain(dur: Fraction) -> bool {
     PLAIN.iter().any(|&(n, d)| Fraction::new(n, d) == dur)
+}
+
+/// True for a double-dotted note value (7/4 of a plain value).
+fn is_double_dotted(dur: Fraction) -> bool {
+    let base = Fraction::new(dur.num() * 4, dur.den() * 7);
+    let power_of_two = |n: i64| n > 0 && n & (n - 1) == 0;
+    (base.num() == 1 && power_of_two(base.den())) || base == Fraction::new(2, 1)
 }
 
 /// Splits a length into plain values, longest first.
@@ -1688,7 +1956,11 @@ fn place(
         }
     }
     clear_range(section, loc, at, end);
-    let pieces = pieces(section, at, dur);
+    let mut pieces = pieces(section, at, dur);
+    // A double-dotted value typed inside one bar is written as typed.
+    if is_double_dotted(dur) && bar_at(section, at).1 >= end {
+        pieces = vec![(at, dur)];
+    }
     let base = next_event_number(section);
     let content = section.staves.entry(loc.staff.clone()).or_default();
     ensure_voice(content, loc.voice);
