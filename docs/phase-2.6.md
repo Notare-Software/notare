@@ -126,6 +126,13 @@ key map:
   and Shift-click extends the selection to another bar or staff. Delete clears
   the selection to rests and keeps the bars; Ctrl+C, Ctrl+X and Ctrl+V copy,
   cut and paste notes and bars.
+- **Duplicating endings.** Duplicate on an alternate ending adds the next
+  ending of the same section, a copy of the one duplicated. Duplicate on a
+  section with endings copies it together with its endings, after its last
+  ending.
+- **Context menus** offer Delete section in a section's empty space too, and
+  open upward or leftward when they would run off the window, so the last
+  items (Delete section on the header menu) stay in reach.
 - **A blank score** gets its four bars when its first instrument is added.
 - **Alternate endings from bars.** With a section's last bars selected,
   Make alternate endings from bars (Alt+E, on the right-click menu, the

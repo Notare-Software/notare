@@ -819,7 +819,10 @@ impl Editor {
         }
         vec![
             Some(Paste),
+            None,
             Some(NewSection),
+            Some(Duplicate),
+            Some(DeleteSection),
             None,
             Some(Fit),
             Some(ZoomIn),

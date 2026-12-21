@@ -1115,15 +1115,47 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
             if let Some(lyrics) = entry.lyrics {
                 section.lyrics = lyrics;
             }
+            // An ending's copy is the next ending of the same section.
+            if let Some(base) = section.ending_of.clone() {
+                let added = apply(score, AddAlternateEnding { section: base })?;
+                let id = added.section.clone().expect("an ending");
+                let new = section_mut(score, &id)?;
+                section.name = std::mem::take(&mut new.name);
+                section.ending_number = new.ending_number;
+                *new = section;
+                return Ok(added);
+            }
+            let endings = endings_of(score, &entry.section_id);
             section.name = copy_name(score, &section.name);
-            section.ending_of = None;
-            section.ending_number = None;
             let id = unique_section_id(score, &section.name);
             score.sections.insert(id.clone(), section);
+            // A section with endings is copied with them, after its last
+            // ending.
+            let at = score
+                .arrangement
+                .iter()
+                .rposition(|e| endings.contains(&e.section_id))
+                .map_or(index + 1, |i| i + 1);
             let new = new_entry(score, &id);
-            score.arrangement.insert(index + 1, new);
+            score.arrangement.insert(at, new);
+            for ending in &endings {
+                let content = score.sections[ending].clone();
+                let added = apply(
+                    score,
+                    AddAlternateEnding {
+                        section: id.clone(),
+                    },
+                )?;
+                let new_id = added.section.expect("an ending");
+                let new = section_mut(score, &new_id)?;
+                let mut content = content;
+                content.name = std::mem::take(&mut new.name);
+                content.ending_of = Some(id.clone());
+                content.ending_number = new.ending_number;
+                *new = content;
+            }
             out.section = Some(id);
-            out.entry = Some(index + 1);
+            out.entry = Some(at);
         }
         MakeIndependent { index } => {
             let entry = score
@@ -1945,6 +1977,18 @@ fn insert_sorted(voice: &mut Vec<Event>, event: Event) {
         .position(|e| e.at > event.at || (e.at == event.at && e.grace.is_none()))
         .unwrap_or(voice.len());
     voice.insert(i, event);
+}
+
+/// A section's alternate endings, first to last.
+fn endings_of(score: &Score, section: &str) -> Vec<String> {
+    let mut endings: Vec<(u32, String)> = score
+        .sections
+        .iter()
+        .filter(|(_, s)| s.ending_of.as_deref() == Some(section))
+        .map(|(id, s)| (s.ending_number.unwrap_or(0), id.clone()))
+        .collect();
+    endings.sort();
+    endings.into_iter().map(|(_, id)| id).collect()
 }
 
 /// How many empty bars a new section starts with.
@@ -3241,5 +3285,72 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn duplicating_endings_and_sections_with_endings() {
+        let mut score = crate::templates::new_score(crate::templates::Template::LeadSheet, "T");
+        let id = score.arrangement[0].section_id.clone();
+        for bar in 0..4 {
+            apply(
+                &mut score,
+                Command::PlaceEvent {
+                    loc: loc(&id, "s-voice"),
+                    at: f(bar, 1),
+                    dur: f(1, 1),
+                    pitches: vec![p(Step::C, 5)],
+                    mode: EntryMode::Overwrite,
+                },
+            )
+            .unwrap();
+        }
+        apply(
+            &mut score,
+            Command::EndingsFromBars {
+                section: id.clone(),
+                from: f(3, 1),
+                count: 2,
+            },
+        )
+        .unwrap();
+        let numbers = |score: &Score| -> Vec<(String, Option<u32>)> {
+            score
+                .arrangement
+                .iter()
+                .map(|e| {
+                    let s = &score.sections[&e.section_id];
+                    (
+                        s.ending_of.clone().unwrap_or(e.section_id.clone()),
+                        s.ending_number,
+                    )
+                })
+                .collect()
+        };
+        // Duplicating Ending 1 adds Ending 3 to the same section.
+        apply(&mut score, Command::Duplicate { index: 1 }).unwrap();
+        assert_valid(&score);
+        let order = numbers(&score);
+        assert_eq!(order.len(), 6);
+        assert!(order.iter().all(|(s, _)| *s == id));
+        assert_eq!(order[5].1, Some(3));
+        assert_eq!(endings_of(&score, &id).len(), 3);
+        // Duplicating the section copies it with its three endings, after
+        // the last one.
+        let out = apply(&mut score, Command::Duplicate { index: 0 }).unwrap();
+        assert_valid(&score);
+        let copy = out.section.unwrap();
+        assert_ne!(copy, id);
+        assert_eq!(out.entry, Some(6));
+        let endings = endings_of(&score, &copy);
+        assert_eq!(endings.len(), 3);
+        for e in &endings {
+            assert_eq!(
+                score.sections[e].staves["s-voice"].voices[0][0].notes.len(),
+                1
+            );
+        }
+        let order = numbers(&score);
+        assert_eq!(order.len(), 12);
+        assert!(order[6..].iter().all(|(s, _)| *s == copy));
     }
 }

@@ -250,6 +250,37 @@ fn modal<'a>(
 /// The right-click menu at the pointer.
 pub fn context_menu(editor: &Editor) -> Option<Element<'_, Message>> {
     let (at, items) = editor.shell.context.as_ref()?;
+    // Rows are about 28 px and separators 9; the menu opens up or left
+    // when it would run off the window, so its last items stay in reach.
+    let rows = items.iter().filter(|i| i.is_some()).count() as f32;
+    let seps = items.len() as f32 - rows;
+    let (w, h) = (248.0, rows * 28.0 + seps * 9.0 + 8.0);
+    let at = *at;
+    Some(
+        iced::widget::stack![
+            mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+                .on_press(Message::Dismiss)
+                .on_right_press(Message::Dismiss),
+            iced::widget::responsive(move |size| {
+                let x = if at.x + w > size.width {
+                    (at.x - w).max(0.0)
+                } else {
+                    at.x
+                };
+                let y = if at.y + h > size.height {
+                    (size.height - h).max(0.0)
+                } else {
+                    at.y
+                };
+                pin(opaque(context_items(editor, items))).x(x).y(y).into()
+            })
+        ]
+        .into(),
+    )
+}
+
+/// The context menu's card.
+fn context_items<'a>(editor: &'a Editor, items: &'a [Option<Cmd>]) -> Element<'a, Message> {
     let look = editor.look();
     let mut col = column![].spacing(1).width(240);
     for item in items {
@@ -280,16 +311,10 @@ pub fn context_menu(editor: &Editor) -> Option<Element<'_, Message>> {
             None => col = col.push(container(widgets::hline(look)).padding([4, 4])),
         }
     }
-    let menu = container(col).padding(4).style(style::floating(look));
-    Some(
-        iced::widget::stack![
-            mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-                .on_press(Message::Dismiss)
-                .on_right_press(Message::Dismiss),
-            pin(opaque(menu)).x(at.x).y(at.y)
-        ]
-        .into(),
-    )
+    container(col)
+        .padding(4)
+        .style(style::floating(look))
+        .into()
 }
 
 /// Toasts above the status bar, newest last.

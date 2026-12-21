@@ -949,4 +949,19 @@ fn last_bars_become_alternate_endings() {
     // The first ending is selected, with the caret at its start.
     let first = ed.selected_section().unwrap();
     assert_eq!(score.sections[first].ending_number, Some(1));
+    // Duplicate on an ending adds a third ending to the verse.
+    let _ = ed.run(crate::commands::Cmd::Duplicate);
+    let score = ed.doc.score();
+    let endings = score
+        .sections
+        .values()
+        .filter(|s| s.ending_of.as_deref() == Some(verse.as_str()))
+        .count();
+    assert_eq!(endings, 3);
+    assert_eq!(score.arrangement.len(), 6);
+    // The menu for a section's empty space offers Delete section.
+    assert!(
+        ed.context_commands(false, false)
+            .contains(&Some(crate::commands::Cmd::DeleteSection))
+    );
 }
