@@ -126,6 +126,19 @@ key map:
   and Shift-click extends the selection to another bar or staff. Delete clears
   the selection to rests and keeps the bars; Ctrl+C, Ctrl+X and Ctrl+V copy,
   cut and paste notes and bars.
+- **A blank score** gets its four bars when its first instrument is added.
+- **Alternate endings from bars.** With a section's last bars selected,
+  Make alternate endings from bars (Alt+E, on the right-click menu, the
+  Sections menu and the ribbon) asks how many endings to make, then moves
+  those bars into that many endings, each with its own copy to change.
+  Sibelius leaves Alt+E free. Endings sit closer to their section.
+- **Keypad tabs** are icons; the tooltip gives the layout's name and key.
+- **Centred music glyphs.** Set as text, a Bravura glyph sits on the font's
+  baseline in a line box sized by Bravura's tall ascent and descent, so notes
+  with stems drew high and rests and ties drew low on every glyph button.
+  Buttons now draw the glyph's outline centred by its own ink bounds
+  (`notare_vello::glyph`), and fixed-size buttons centre their content. The
+  ribbon's durations fit in two rows.
 - **Irregular bars** (Sibelius's Alt+B) wait for file format v2 and are in
   the [backlog](backlog.md): v1 can hold a short bar only as the pick-up, as
   a short last bar, or next to a visible time signature change.

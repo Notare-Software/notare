@@ -307,11 +307,6 @@ impl Glyph {
             _ => 1.0,
         }
     }
-
-    /// The glyph as a string.
-    pub fn text(self) -> String {
-        self.0.to_string()
-    }
 }
 
 /// The Notare logo files from `design/logo/`, drawn in their own colors.

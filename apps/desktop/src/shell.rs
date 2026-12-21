@@ -134,6 +134,8 @@ pub struct FindBar {
     pub query: String,
     /// Go to bar rather than Find.
     pub goto: bool,
+    /// How many alternate endings to make, rather than Find.
+    pub endings: bool,
 }
 
 /// The Command palette.
@@ -377,6 +379,7 @@ impl Editor {
                     .is_some_and(|i| i + 1 < self.doc.score().instruments.len())
             }
             SelectSection => self.input.caret.is_some() || self.input.selected.is_some(),
+            MakeEndings => edit && self.endings_range().is_some(),
             Copy => {
                 self.mode == Mode::Edit
                     && (self.input.selected.is_some() || self.input.range.is_some())
@@ -537,6 +540,7 @@ impl Editor {
             }
             Find => return self.open_find(false),
             GoToBar => return self.open_find(true),
+            MakeEndings => return self.open_endings_prompt(),
             FindNext => {
                 self.find_next();
                 return Task::none();
@@ -784,6 +788,18 @@ impl Editor {
                 Some(DeleteSection),
             ]);
             return items;
+        }
+        let endings = self.can(MakeEndings).then_some(MakeEndings);
+        if endings.is_some() {
+            return vec![
+                endings,
+                None,
+                Some(Copy),
+                Some(Cut),
+                Some(Paste),
+                None,
+                Some(DeleteBars),
+            ];
         }
         if on_event {
             return vec![

@@ -1017,7 +1017,15 @@ impl Editor {
                 let Some(f) = self.shell.find.clone() else {
                     return Task::none();
                 };
-                if f.goto {
+                if f.endings {
+                    match f.query.trim().parse::<u32>() {
+                        Ok(n) if n >= 1 => {
+                            self.shell.find = None;
+                            self.make_endings(n);
+                        }
+                        _ => self.status = "Type how many endings, 1 or more".into(),
+                    }
+                } else if f.goto {
                     self.shell.find = None;
                     self.go_to_bar(f.query.trim());
                 } else {
@@ -1461,6 +1469,7 @@ impl Editor {
                 self.shell.find_query.clone()
             },
             goto,
+            endings: false,
         });
         iced::widget::operation::focus(crate::overlays::FIND_INPUT)
     }
@@ -1491,6 +1500,67 @@ impl Editor {
 
     /// Selects the first note of a bar of the selected section (bar 1 is
     /// the first full bar; a pick-up is bar 0).
+    /// The bar selection Make alternate endings works on: the section and
+    /// where the endings start, when the selection runs to the section's end
+    /// in a section that can take endings.
+    pub(crate) fn endings_range(&self) -> Option<(String, Fraction)> {
+        let r = self.input.range.as_ref()?;
+        let score = self.doc.score();
+        let s = score.sections.get(&r.section)?;
+        if s.ending_of.is_some()
+            || score
+                .sections
+                .values()
+                .any(|x| x.ending_of.as_deref() == Some(r.section.as_str()))
+        {
+            return None;
+        }
+        let bars = notare_engine::bars::section_bars(s);
+        let last = bars.last()?;
+        // The bar the selection starts in, and never the first bar.
+        let start = bars.iter().rev().find(|b| b.start <= r.from)?.start;
+        (r.to >= last.end() && start > Fraction::ZERO).then(|| (r.section.clone(), start))
+    }
+
+    /// Asks how many alternate endings to make.
+    pub(crate) fn open_endings_prompt(&mut self) -> Task<Message> {
+        if self.endings_range().is_none() {
+            self.status = "Select the section's last bars first".into();
+            return Task::none();
+        }
+        self.shell.find = Some(FindBar {
+            query: "2".into(),
+            goto: false,
+            endings: true,
+        });
+        iced::widget::operation::focus(crate::overlays::FIND_INPUT)
+    }
+
+    /// Makes `count` alternate endings from the selected last bars.
+    pub(crate) fn make_endings(&mut self, count: u32) {
+        let Some((section, from)) = self.endings_range() else {
+            return;
+        };
+        if let Some(out) = self.apply(Command::EndingsFromBars {
+            section,
+            from,
+            count,
+        }) {
+            self.input.range = None;
+            self.input.selected = None;
+            self.refresh_board();
+            if let Some(b) = out.entry.and_then(|e| self.board.block_of_entry(e)) {
+                self.select_block(Some(b));
+                self.scroll_to_block(b);
+                self.caret_to_section_start();
+            }
+            self.status = format!(
+                "Made {count} alternate ending{}",
+                if count == 1 { "" } else { "s" }
+            );
+        }
+    }
+
     fn go_to_bar(&mut self, number: &str) {
         let Ok(n) = number.parse::<usize>() else {
             self.status = "Type a bar number".into();

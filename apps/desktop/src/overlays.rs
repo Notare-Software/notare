@@ -184,7 +184,9 @@ pub fn list(editor: &Editor) -> Option<Element<'_, Message>> {
 pub fn find_bar(editor: &Editor) -> Option<Element<'_, Message>> {
     let f = editor.shell.find.as_ref()?;
     let look = editor.look();
-    let (placeholder, tip_text) = if f.goto {
+    let (placeholder, tip_text) = if f.endings {
+        ("How many endings", "Enter to make them · Esc to close")
+    } else if f.goto {
         ("Bar number", "Enter to go · Esc to close")
     } else {
         (
@@ -442,19 +444,47 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
         let on = editor.input.layout == layout;
         // A tab lights when the selection uses its layout.
         let lit = on || used.contains(&layout);
-        let name = format!("F{} {}", layout.key(), layout.name());
+        // Icon tabs; the tooltip names the layout and its key.
+        let g = match layout {
+            Layout::Notes => crate::icons::Glyph::QUARTER,
+            Layout::More => crate::icons::Glyph::GRACE,
+            Layout::Articulations => crate::icons::Glyph::FERMATA,
+        };
+        let tint = if lit {
+            look.chrome.accent
+        } else {
+            look.chrome.text_secondary
+        };
+        let tab = button(
+            container(widgets::face(crate::commands::Face::Glyph(g), 18.0, tint))
+                .center_x(Length::Fill)
+                .center_y(Length::Fill),
+        )
+        .width(32)
+        .height(26)
+        .padding(0)
+        .style(style::button(
+            look,
+            if on { Btn::Active } else { Btn::Ghost },
+        ))
+        .on_press(Message::KeypadLayout(layout));
         tabs = tabs.push(
-            button(caption(look, name).color(style::color(if lit {
-                look.chrome.accent
-            } else {
-                look.chrome.text_secondary
-            })))
-            .padding([2, 6])
-            .style(style::button(
-                look,
-                if on { Btn::Active } else { Btn::Ghost },
-            ))
-            .on_press(Message::KeypadLayout(layout)),
+            iced::widget::tooltip(
+                tab,
+                container(
+                    row![
+                        widgets::body(layout.name()),
+                        text(format!("F{}", layout.key()))
+                            .size(text_size::MONO)
+                            .color(style::color(look.chrome.text_secondary)),
+                    ]
+                    .spacing(12),
+                )
+                .padding([6, 10])
+                .style(style::floating(look)),
+                iced::widget::tooltip::Position::Bottom,
+            )
+            .gap(6),
         );
     }
     let grip = mouse_area(

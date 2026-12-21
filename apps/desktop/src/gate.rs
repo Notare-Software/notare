@@ -889,3 +889,42 @@ fn sections_bars_and_the_clipboard() {
     assert_eq!(section_bars(&ed.doc.score().sections[&verse]).len(), 4);
     assert!(notare_model::validate(ed.doc.score()).is_empty());
 }
+
+/// Select the last bar, press Alt+E, ask for two endings: the bar becomes
+/// two alternate endings that each start with a copy of it.
+#[test]
+fn last_bars_become_alternate_endings() {
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 6);
+    letters(&mut ed, "c d e f");
+    plain(&mut ed, KeyCode::Escape);
+    plain(&mut ed, KeyCode::Escape);
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 3);
+    assert!(ed.can(crate::commands::Cmd::MakeEndings));
+    keys(&mut ed, KeyCode::Letter('e'), false, false, true);
+    assert!(ed.shell.find.as_ref().is_some_and(|f| f.endings));
+    let _ = ed.update(Message::FindQuery("2".into()));
+    let _ = ed.update(Message::FindSubmit);
+    let score = ed.doc.score();
+    let endings: Vec<_> = score
+        .sections
+        .values()
+        .filter(|s| s.ending_of.as_deref() == Some(verse.as_str()))
+        .collect();
+    assert_eq!(endings.len(), 2);
+    for e in endings {
+        let v = &e.staves["s-voice"].voices[0];
+        assert_eq!(v.iter().filter(|e| !e.notes.is_empty()).count(), 1);
+    }
+    assert_eq!(notes(score, &verse, "s-voice").len(), 3);
+    assert_eq!(score.arrangement.len(), 4);
+    assert!(notare_model::validate(score).is_empty());
+    // The first ending is selected, with the caret at its start.
+    let first = ed.selected_section().unwrap();
+    assert_eq!(score.sections[first].ending_number, Some(1));
+}

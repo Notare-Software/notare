@@ -218,6 +218,16 @@ pub enum Command {
         /// The shared section.
         section: String,
     },
+    /// Turns a section's last bars, from `from` to its end, into `count`
+    /// alternate endings that each start with a copy of those bars.
+    EndingsFromBars {
+        /// The section.
+        section: String,
+        /// Where the endings start (a bar start).
+        from: Fraction,
+        /// How many endings, at least one.
+        count: u32,
+    },
 
     // ---- Views ----
     /// Adds a named view.
@@ -571,6 +581,7 @@ impl Command {
             Duplicate { .. } => "Duplicate section",
             MakeIndependent { .. } => "Make independent",
             AddAlternateEnding { .. } => "Add alternate ending",
+            EndingsFromBars { .. } => "Make alternate endings",
             AddView { .. } => "Add view",
             RenameView { .. } => "Rename view",
             SetViewInstruments { .. } => "Edit view",
@@ -858,6 +869,19 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
                 taken.push(staff.id.clone());
             }
             out.id = Some(instrument.id.clone());
+            // Sections with no music yet (a blank score's first section) get
+            // their four empty bars on the new instrument's first staff.
+            if let Some(staff) = instrument.staves.first().map(|s| s.id.clone()) {
+                for section in score.sections.values_mut() {
+                    let empty = section
+                        .staves
+                        .values()
+                        .all(|c| c.voices.iter().all(Vec::is_empty));
+                    if empty {
+                        pad_bars(section, &staff, NEW_SECTION_BARS);
+                    }
+                }
+            }
             score.instruments.push(instrument);
         }
         RemoveInstrument { id } => {
@@ -1169,6 +1193,80 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
             score.arrangement.insert(index, entry);
             out.section = Some(id);
             out.entry = Some(index);
+        }
+
+        EndingsFromBars {
+            section,
+            from,
+            count,
+        } => {
+            if count == 0 {
+                return Err(EditError::Invalid("make at least one ending"));
+            }
+            let base = score
+                .sections
+                .get(&section)
+                .ok_or_else(|| EditError::NoSection(section.clone()))?
+                .clone();
+            if base.ending_of.is_some() {
+                return Err(EditError::Invalid("an ending cannot have its own endings"));
+            }
+            if score
+                .sections
+                .values()
+                .any(|s| s.ending_of.as_deref() == Some(&section))
+            {
+                return Err(EditError::Invalid("this section already has endings"));
+            }
+            let end = bars::section_length(&base);
+            if from <= Fraction::ZERO || from >= end {
+                return Err(EditError::Invalid(
+                    "select the last bars, leaving at least one bar before them",
+                ));
+            }
+            let staves: Vec<String> = score
+                .instruments
+                .iter()
+                .flat_map(|i| i.staves.iter().map(|s| s.id.clone()))
+                .filter(|id| base.staves.contains_key(id))
+                .collect();
+            let passage = Passage {
+                section: section.clone(),
+                staves: staves.clone(),
+                voice: None,
+                from,
+                to: end,
+            };
+            let mut first = None;
+            for _ in 0..count {
+                let added = apply(
+                    score,
+                    AddAlternateEnding {
+                        section: section.clone(),
+                    },
+                )?;
+                let id = added.section.expect("an ending");
+                if !staves.is_empty() {
+                    passage::copy(score, &base, &passage, &id, &staves, Fraction::ZERO)?;
+                }
+                let ending = section_mut(score, &id)?;
+                for c in base
+                    .chord_symbols
+                    .iter()
+                    .filter(|c| c.at >= from && c.at < end)
+                {
+                    let mut c = c.clone();
+                    c.at = c.at - from;
+                    ending.chord_symbols.push(c);
+                }
+                first.get_or_insert((id, added.entry));
+            }
+            let s = section_mut(score, &section)?;
+            passage::delete_bars(s, &section, from, end);
+            if let Some((id, entry)) = first {
+                out.section = Some(id);
+                out.entry = entry;
+            }
         }
 
         AddView { name, instruments } => {
@@ -3062,5 +3160,86 @@ mod tests {
         doc.apply(place(&id)).unwrap();
         let bars = bars::section_bars(&doc.score().sections[&id]);
         assert!(bars[0].is_short());
+    }
+
+    #[test]
+    fn a_blank_score_gets_four_bars_with_its_first_instrument() {
+        use crate::templates::{Template, instrument, new_score};
+        let mut score = new_score(Template::Blank, "T");
+        let id = score.arrangement[0].section_id.clone();
+        assert_eq!(bars::section_bars(&score.sections[&id]).len(), 1);
+        apply(
+            &mut score,
+            Command::AddInstrument {
+                instrument: instrument("Piano").unwrap(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            bars::section_bars(&score.sections[&id]).len(),
+            NEW_SECTION_BARS
+        );
+        assert_valid(&score);
+    }
+
+    #[test]
+    fn the_last_bars_become_alternate_endings() {
+        let mut score = crate::templates::new_score(crate::templates::Template::LeadSheet, "T");
+        let id = score.arrangement[0].section_id.clone();
+        // Four bars of whole notes.
+        for bar in 0..4 {
+            apply(
+                &mut score,
+                Command::PlaceEvent {
+                    loc: loc(&id, "s-voice"),
+                    at: f(bar, 1),
+                    dur: f(1, 1),
+                    pitches: vec![p(Step::C, 5)],
+                    mode: EntryMode::Overwrite,
+                },
+            )
+            .unwrap();
+        }
+        let out = apply(
+            &mut score,
+            Command::EndingsFromBars {
+                section: id.clone(),
+                from: f(3, 1),
+                count: 2,
+            },
+        )
+        .unwrap();
+        assert_valid(&score);
+        assert_eq!(bars::section_bars(&score.sections[&id]).len(), 3);
+        let endings: Vec<_> = score
+            .sections
+            .iter()
+            .filter(|(_, s)| s.ending_of.as_deref() == Some(id.as_str()))
+            .collect();
+        assert_eq!(endings.len(), 2);
+        for (_, e) in &endings {
+            let v = &e.staves["s-voice"].voices[0];
+            assert_eq!(v.len(), 1);
+            assert_eq!((v[0].at, v[0].dur, v[0].notes.len()), (f(0, 1), f(1, 1), 1));
+        }
+        let order: Vec<_> = score
+            .arrangement
+            .iter()
+            .map(|e| score.sections[&e.section_id].ending_number)
+            .collect();
+        assert_eq!(order, [None, Some(1), None, Some(2)]);
+        assert!(out.section.is_some());
+        // Not twice, and never the whole section.
+        assert!(
+            apply(
+                &mut score,
+                Command::EndingsFromBars {
+                    section: id.clone(),
+                    from: f(2, 1),
+                    count: 1,
+                },
+            )
+            .is_err()
+        );
     }
 }

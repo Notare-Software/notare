@@ -94,16 +94,24 @@ pub fn groups(tab: Tab) -> Vec<Group> {
             ),
             group(
                 "Durations",
+                // Two rows: a third did not fit the ribbon's height.
                 vec![Q(vec![
-                    vec![Duration(7), Duration(0), Duration(1), Duration(2), Dot],
+                    vec![
+                        Duration(7),
+                        Duration(0),
+                        Duration(1),
+                        Duration(2),
+                        Dot,
+                        DoubleDot,
+                    ],
                     vec![
                         Duration(3),
                         Duration(4),
                         Duration(5),
                         Duration(6),
-                        DoubleDot,
+                        Rest,
+                        BarRest,
                     ],
-                    vec![Rest, BarRest],
                 ])],
             ),
             group(
@@ -181,7 +189,7 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                 "Repeats",
                 vec![L(LinkedRepeat), L(Duplicate), L(MakeIndependent)],
             ),
-            group("Endings", vec![L(AlternateEnding)]),
+            group("Endings", vec![L(AlternateEnding), S(vec![MakeEndings])]),
             group("Order", vec![S(vec![SectionUp, SectionDown])]),
             group(
                 "Transpose section",

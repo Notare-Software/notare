@@ -26,7 +26,7 @@ pub const SLIM: f32 = 3.5;
 /// Space between rows.
 pub const ROW_GAP: f32 = 2.5;
 /// Space between a section and its endings on one row.
-pub const ENDING_GAP: f32 = 3.0;
+pub const ENDING_GAP: f32 = 1.0;
 /// Left margin of the board.
 pub const MARGIN: f32 = 1.0;
 /// Room past a strip's end that still clicks into it, staff spaces.

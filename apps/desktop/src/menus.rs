@@ -103,6 +103,7 @@ fn entries(name: &str) -> Vec<Entry> {
             C(Duplicate),
             C(MakeIndependent),
             C(AlternateEnding),
+            C(MakeEndings),
             Line,
             C(SectionUp),
             C(SectionDown),

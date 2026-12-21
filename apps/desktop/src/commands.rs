@@ -213,6 +213,8 @@ pub enum Cmd {
     MakeIndependent,
     /// The next alternate ending.
     AlternateEnding,
+    /// Turns the selected last bars into alternate endings.
+    MakeEndings,
     /// Transpose the selected section up a half step.
     TransposeUp,
     /// Transpose the selected section down a half step.
@@ -464,6 +466,8 @@ pub fn profile_keys(profile: Profile) -> Vec<(KeyPress, Cmd)> {
             (press(KeyCode::Letter('y'), true, true, false), RedoHistory),
             (press(KeyCode::Digit(0), false, true, false), Fit),
             (press(KeyCode::Digit(1), false, true, false), Zoom100),
+            // Sibelius leaves Alt+E free.
+            (press(KeyCode::Letter('e'), false, false, true), MakeEndings),
         ],
         Profile::FinaleSimple => vec![
             (press(KeyCode::Letter('k'), true, true, false), Palette),
@@ -471,6 +475,7 @@ pub fn profile_keys(profile: Profile) -> Vec<(KeyPress, Cmd)> {
             (press(KeyCode::F(10), false, false, false), InspectorPanel),
             (press(KeyCode::Letter('p'), true, true, false), PreviewMode),
             (press(KeyCode::Letter('z'), true, true, false), Redo),
+            (press(KeyCode::Letter('e'), false, false, true), MakeEndings),
         ],
     }
 }
@@ -570,6 +575,7 @@ impl Cmd {
             Duplicate,
             MakeIndependent,
             AlternateEnding,
+            MakeEndings,
             TransposeUp,
             TransposeDown,
             SectionUp,
@@ -710,6 +716,7 @@ impl Cmd {
             Duplicate => "Duplicate",
             MakeIndependent => "Make independent",
             AlternateEnding => "Alternate ending",
+            MakeEndings => "Make alternate endings from bars",
             TransposeUp => "Transpose section up",
             TransposeDown => "Transpose section down",
             SectionUp => "Move section earlier",
@@ -907,7 +914,7 @@ impl Cmd {
             LinkedRepeat => I(Icon::LinkedRepeat),
             Duplicate => I(Icon::CopyPlus),
             MakeIndependent => I(Icon::MakeIndependent),
-            AlternateEnding => I(Icon::AlternateEnding),
+            AlternateEnding | MakeEndings => I(Icon::AlternateEnding),
             TransposeUp | TransposeDown => I(Icon::TransposeSection),
             SectionUp => I(Icon::ArrowUp),
             SectionDown => I(Icon::ArrowDown),
