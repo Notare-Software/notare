@@ -107,7 +107,7 @@ The **Note Input** tab is the default when a file opens. The **File** commands l
 
 ### Menu bar
 
-On macOS the menu bar is the system one (through the `muda` crate). On Windows and Linux it is a slim 28 px in-window bar drawn with the `iced_aw` menu widget ([iced\_aw 0.14 menu](https://docs.rs/crate/iced_aw/0.14.1/source/src/widget/menu/README.md)). Menus: **File** (New, Open, Open recent, Save, Save as, Import, Export, Score Info, Preferences, Quit), **Edit** (Undo, Redo, Cut, Copy, Paste, Select, Find bar), **View** (mirrors the View tab), **Sections**, **Help** (Shortcuts, Report a bug, About with the renderer in use). Every menu item shows its shortcut.
+On macOS the menu bar will be the system one (through the `muda` crate); until then, and on Windows and Linux, it is a slim 28 px in-window bar drawn with the `iced_aw` menu widget ([iced\_aw 0.14 menu](https://docs.rs/crate/iced_aw/0.14.1/source/src/widget/menu/README.md)). Menus: **File** (New, Open, Open recent, Save, Save as, Import, Export, Score Info, Preferences, Quit), **Edit** (Undo, Redo, Cut, Copy, Paste, Select, Find bar), **View** (mirrors the View tab), **Sections**, **Help** (Shortcuts, Report a bug, About with the renderer in use). Every menu item shows its shortcut.
 
 ### Context menus
 
@@ -115,7 +115,7 @@ Right-click shows commands for what is under the pointer only, at most 12 items,
 
 ### Shortcuts
 
-Shortcuts come from the keyboard profile (Sibelius, Finale or custom) chosen in Preferences, and the ribbon reads them from the same table, so a tooltip always shows the shortcut that is really bound. A searchable **Command palette** (Ctrl or Cmd+K) runs any command by name and shows its shortcut; it is how new users learn the keys.
+Shortcuts come from the keyboard profile (Sibelius, Finale or custom) chosen in Preferences, and the ribbon reads them from the same table, so a tooltip always shows the shortcut that is really bound. A searchable **Command palette** (Ctrl or Cmd+Shift+K, because Ctrl+K is Chord Symbols in both key maps) runs any command by name and shows its shortcut and ribbon tab; it is how new users learn the keys.
 
 ## Color system
 
@@ -280,6 +280,8 @@ Phase 2.5 is four pull requests, in this order, none of which changes an editing
 4. **Editor polish.** Keypad, note-input states, toasts, Start page, dark theme and Compact density, plus screenshots for the wiki.
 
 Gate: the Phase 2 lead sheet and choir score are entered end to end using only the new ribbon, with screenshots of the editor and both viewers in light and dark side by side.
+
+In the event the four parts landed together; [Phase 2.5](phase-2.5.md) records what was built and where it differs from this plan.
 
 ### Decisions
 

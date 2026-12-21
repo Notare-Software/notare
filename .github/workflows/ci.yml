@@ -40,6 +40,8 @@ jobs:
               - 'fonts/**'
               - 'scripts/compare-goldens.mjs'
               - 'scripts/check-frozen-schemas.mjs'
+              - 'design/tokens.json'
+              - 'scripts/gen-tokens.mjs'
               - '.github/workflows/ci.yml'
             core: &core
               - 'crates/**'
@@ -50,6 +52,8 @@ jobs:
               - *shared
               - 'crates/**'
               - 'apps/desktop/**'
+              - 'design/logo/**'
+              - 'design/icons/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -57,6 +61,8 @@ jobs:
             desktop:
               - *core
               - 'apps/desktop/**'
+              - 'design/logo/**'
+              - 'design/icons/**'
               - 'fonts/**'
               - '.github/workflows/ci.yml'
             web:
@@ -238,6 +244,8 @@ jobs:
       - name: Frozen schema versions are unchanged
         run: pnpm check:schemas
       - run: pnpm validate:fixtures
+      - name: Generated design tokens are up to date
+        run: pnpm check:tokens
 
   dco:
     if: github.event_name == 'pull_request'

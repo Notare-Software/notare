@@ -17,6 +17,7 @@
 | Web packages | `pnpm install`, `pnpm build:wasm`, `pnpm build`, `pnpm typecheck`, `pnpm test`, then `pnpm test:browser` to drive `<notare-viewer>` in Chromium |
 | Flutter package | `cargo build -p notare-ffi`, `flutter pub get` at the root, then `flutter analyze` and `flutter test` in `packages/viewer-flutter` |
 | Schema | `pnpm check:schemas` (frozen versions unchanged), `pnpm validate:fixtures` |
+| Design tokens | `pnpm tokens` after editing `design/tokens.json`; `pnpm check:tokens` checks the generated files are current |
 
 `cargo build` and `cargo test` at the root skip the desktop editor, which pulls
 in the GPU stack; build it with `-p notare-desktop`.
@@ -24,6 +25,12 @@ in the GPU stack; build it with `-p notare-desktop`.
 `pnpm build:wasm` needs `wasm-bindgen-cli` at the version in `Cargo.lock`
 (`cargo install wasm-bindgen-cli --version <version> --locked`). The Flutter
 tests load the core from `target/debug`, so build `notare-ffi` first.
+
+`pnpm tokens` writes `crates/notare-theme/src/tokens.rs`,
+`packages/viewer-flutter/lib/src/notare_theme.dart`,
+`packages/viewer-core/src/tokens.ts` and `packages/viewer-core/src/tokens.css`
+from `design/tokens.json`. Never edit those four by hand; commit them with the
+tokens change.
 
 After changing `crates/notare-ffi/src/api`, run
 `flutter_rust_bridge_codegen generate` in `packages/viewer-flutter` and commit
@@ -89,11 +96,11 @@ decide which jobs run:
 
 | Job | Runs when these change |
 | --- | --- |
-| `rust` | `crates/`, `apps/desktop/`, Cargo files, `fixtures/`, `schema/`, `fonts/` |
-| `desktop` (Linux, macOS, Windows) | `crates/`, `apps/desktop/`, Cargo files, `fonts/` |
+| `rust` | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fixtures/`, `schema/`, `fonts/`, `design/tokens.json` |
+| `desktop` (Linux, macOS, Windows) | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fonts/` |
 | `web` | `packages/viewer-core/`, `packages/viewer-angular/`, pnpm files, `crates/`, `fixtures/`, `schema/`, `fonts/`, its scripts |
 | `flutter` | `packages/viewer-flutter/`, `pubspec.yaml`, `crates/`, `fixtures/`, `schema/`, `fonts/` |
-| `schema` | `schema/`, `fixtures/`, `fonts/` |
+| `schema` | `schema/`, `fixtures/`, `fonts/`, `design/tokens.json` (also checks the generated tokens) |
 | `dco` | every pull request |
 
 `ci-ok` passes when every job that ran passed; make it the required check in
@@ -126,8 +133,16 @@ Linux).
 `cargo run -p notare-desktop` opens a new lead sheet;
 `cargo run -p notare-desktop -- path/to/song.notare` opens a file. Press **N**
 (Sibelius keys) to start note input at the selected section, or choose a
-value with **1** to **7** (Finale Simple keys); switch key maps in the
-toolbar.
+value with **1** to **7** (Finale Simple keys); switch key maps in
+**Note Input › Keyboard** on the ribbon or in Preferences.
+
+Every command is also on the ribbon, in the menus and in the **Command
+palette** (Ctrl+Shift+K, or Cmd+Shift+K on macOS; Ctrl+K stays Chord
+Symbols), which shows each command's shortcut and ribbon tab. F9 and F10 show
+or hide the Arrangement panel and the Inspector, Ctrl+F1 (or a double-click on
+a tab) collapses the ribbon, and right-click offers the commands for what is
+under the pointer. Theme (System, Light, Dark), page color and Compact density
+are in **View** and Preferences.
 
 | | Sibelius | Finale Simple |
 | --- | --- | --- |
@@ -147,5 +162,6 @@ to place the shadow note and Shift-click to add to a chord; scroll to pan,
 Ctrl-scroll to zoom, and hold Space or the middle button to drag.
 
 `cargo test -p notare-desktop gate` enters a lead sheet and a choir score
-through the editor with the CPU renderer; pictures of the result are written
-to `target/gate/`.
+through the editor with the CPU renderer, once with the keys
+(`gate.rs`) and once with only ribbon buttons and the mouse (`gate_ribbon.rs`);
+pictures of the result, in light and dark, are written to `target/gate/`.

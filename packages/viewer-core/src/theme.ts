@@ -1,3 +1,5 @@
+import { tokens } from './tokens.js';
+
 /** Viewer themes from the product spec. `system` follows the platform's light or dark setting. */
 export type Theme = 'system' | 'light' | 'dark' | 'sepia';
 
@@ -10,10 +12,11 @@ export interface ThemeColors {
   cursor: string;
 }
 
+/** The page themes, from the design tokens (`page.*` in design/tokens.json). */
 export const THEMES: Readonly<Record<Exclude<Theme, 'system'>, ThemeColors>> = {
-  light: { ink: '#000000', paper: '#ffffff', cursor: 'rgba(37, 99, 235, 0.55)' },
-  dark: { ink: '#e8e6e3', paper: '#121212', cursor: 'rgba(96, 165, 250, 0.6)' },
-  sepia: { ink: '#3b2f1e', paper: '#f4ecd8', cursor: 'rgba(180, 83, 9, 0.5)' },
+  light: { ...tokens.page.light },
+  dark: { ...tokens.page.dark },
+  sepia: { ...tokens.page.sepia },
 };
 
 /** The colours for a theme; `system` asks `prefers-color-scheme`. */
@@ -21,4 +24,17 @@ export function resolveTheme(theme: Theme | string | null | undefined): ThemeCol
   if (theme === 'light' || theme === 'dark' || theme === 'sepia') return THEMES[theme];
   const dark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
   return dark ? THEMES.dark : THEMES.light;
+}
+
+/**
+ * A theme with the host page's overrides applied: `--notare-ink`, `--notare-page`
+ * and `--notare-accent` (the playback cursor) set on the element or an ancestor.
+ */
+export function withOverrides(colors: ThemeColors, style: Pick<CSSStyleDeclaration, 'getPropertyValue'>): ThemeColors {
+  const read = (name: string) => style.getPropertyValue(name).trim();
+  return {
+    ink: read('--notare-ink') || colors.ink,
+    paper: read('--notare-page') || colors.paper,
+    cursor: read('--notare-accent') || colors.cursor,
+  };
 }

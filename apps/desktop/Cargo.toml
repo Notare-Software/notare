@@ -19,12 +19,17 @@ notare-engine.workspace = true
 indexmap.workspace = true
 notare-layout.workspace = true
 notare-vello.workspace = true
-iced = { workspace = true, features = ["wgpu", "tiny-skia", "canvas", "image", "advanced"] }
+iced = { workspace = true, features = ["wgpu", "tiny-skia", "canvas", "image", "svg", "smol", "advanced"] }
+iced_aw = { version = "0.14", default-features = false, features = ["menu"] }
+notare-theme.workspace = true
 vello = "0.7"
 serde.workspace = true
 serde_json.workspace = true
 dirs = "6"
 rfd = "0.18"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [lints]
 workspace = true

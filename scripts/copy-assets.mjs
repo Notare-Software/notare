@@ -9,6 +9,7 @@ mkdirSync(join(pkg, 'dist/wasm'), { recursive: true });
 for (const file of ['notare_wasm.js', 'notare_wasm.d.ts', 'notare_wasm_bg.wasm', 'notare_wasm_bg.wasm.d.ts']) {
   cpSync(join(pkg, 'src/wasm', file), join(pkg, 'dist/wasm', file));
 }
+cpSync(join(pkg, 'src/tokens.css'), join(pkg, 'dist/tokens.css'));
 mkdirSync(join(pkg, 'dist/fonts'), { recursive: true });
 for (const [from, to] of [
   ['fonts/bravura/Bravura.woff2', 'Bravura.woff2'],

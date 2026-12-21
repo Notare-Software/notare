@@ -384,7 +384,7 @@ impl NoteInput {
     }
 
     /// The key shown on a staff at a position.
-    fn shown_key(&self, score: &Score, section: &Section, staff: &str, at: Fraction) -> i8 {
+    pub fn shown_key(&self, score: &Score, section: &Section, staff: &str, at: Fraction) -> i8 {
         let fifths = key_at(section, at);
         match self.shown(score, staff) {
             Some(t) => transpose::transposed_key(fifths, transpose::written_interval(t)),

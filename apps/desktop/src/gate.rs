@@ -16,7 +16,12 @@ use crate::painter::BoardPainter;
 use crate::prefs::Preferences;
 use crate::surface::{Painter, SurfaceEvent};
 
-fn editor(template: Template) -> Editor {
+/// An editor on a blank lead sheet, sized like a window.
+pub fn test_editor() -> Editor {
+    editor(Template::LeadSheet)
+}
+
+pub(crate) fn editor(template: Template) -> Editor {
     let mut ed = Editor::new(
         new_score(template, ""),
         None,
@@ -77,7 +82,7 @@ fn pad(ed: &mut Editor, d: u8) {
 }
 
 /// Clicks a board position (staff spaces).
-fn click_board(ed: &mut Editor, x: f32, y: f32, shift: bool) {
+pub(crate) fn click_board(ed: &mut Editor, x: f32, y: f32, shift: bool) {
     let (sx, sy) = ed.camera.to_screen(x, y);
     let _ = ed.update(Message::Surface(SurfaceEvent::Pressed {
         at: Point::new(sx, sy),
@@ -94,7 +99,7 @@ fn click_board(ed: &mut Editor, x: f32, y: f32, shift: bool) {
     }));
 }
 
-fn block_of_section(ed: &Editor, section: &str) -> usize {
+pub(crate) fn block_of_section(ed: &Editor, section: &str) -> usize {
     ed.board
         .blocks
         .iter()
@@ -103,7 +108,7 @@ fn block_of_section(ed: &Editor, section: &str) -> usize {
 }
 
 /// Clicks the start of a bar on a staff of a block, away from any note.
-fn click_bar(ed: &mut Editor, block: usize, staff: usize, bar: usize) {
+pub(crate) fn click_bar(ed: &mut Editor, block: usize, staff: usize, bar: usize) {
     let b = &ed.board.blocks[block];
     let strip = b.strip.as_ref().expect("expanded");
     let (ox, oy) = b.strip_origin();
@@ -116,7 +121,7 @@ fn click_bar(ed: &mut Editor, block: usize, staff: usize, bar: usize) {
 }
 
 /// Clicks an event's notehead area in a block.
-fn click_event(ed: &mut Editor, block: usize, event: &str) {
+pub(crate) fn click_event(ed: &mut Editor, block: usize, event: &str) {
     let b = &ed.board.blocks[block];
     let strip = b.strip.as_ref().expect("expanded");
     let (ox, oy) = b.strip_origin();
@@ -134,7 +139,12 @@ fn click_event(ed: &mut Editor, block: usize, event: &str) {
     );
 }
 
-fn voice<'a>(score: &'a Score, section: &str, staff: &str, v: usize) -> &'a [notare_model::Event] {
+pub(crate) fn voice<'a>(
+    score: &'a Score,
+    section: &str,
+    staff: &str,
+    v: usize,
+) -> &'a [notare_model::Event] {
     score.sections[section]
         .staves
         .get(staff)
@@ -142,7 +152,7 @@ fn voice<'a>(score: &'a Score, section: &str, staff: &str, v: usize) -> &'a [not
         .map_or(&[], Vec::as_slice)
 }
 
-fn notes(score: &Score, section: &str, staff: &str) -> Vec<String> {
+pub(crate) fn notes(score: &Score, section: &str, staff: &str) -> Vec<String> {
     voice(score, section, staff, 0)
         .iter()
         .filter(|e| !e.notes.is_empty())
@@ -152,7 +162,7 @@ fn notes(score: &Score, section: &str, staff: &str) -> Vec<String> {
 
 /// Types text into the open text box: each item is one keystroke burst
 /// (a syllable ending with a space or hyphen moves on).
-fn type_text(ed: &mut Editor, items: &[&str]) {
+pub(crate) fn type_text(ed: &mut Editor, items: &[&str]) {
     for item in items {
         let current = ed
             .text_entry
@@ -165,7 +175,7 @@ fn type_text(ed: &mut Editor, items: &[&str]) {
 
 /// Paints with the CPU renderer, keeps a PNG in target/gate for a look,
 /// and counts the dark pixels.
-fn ink(painter: &dyn Painter, w: u32, h: u32, name: &str) -> usize {
+pub(crate) fn ink(painter: &dyn Painter, w: u32, h: u32, name: &str) -> usize {
     let image = notare_vello::cpu::render_frame(&painter.frame(w, h, 1.0));
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/gate");
     if std::fs::create_dir_all(&dir).is_ok() {
@@ -179,7 +189,7 @@ fn ink(painter: &dyn Painter, w: u32, h: u32, name: &str) -> usize {
 }
 
 /// Saves, opens again and checks the round trip and validity.
-fn round_trip(ed: &mut Editor, name: &str) -> Score {
+pub(crate) fn round_trip(ed: &mut Editor, name: &str) -> Score {
     let dir = std::env::temp_dir().join(format!("notare-gate-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);
@@ -197,12 +207,13 @@ fn round_trip(ed: &mut Editor, name: &str) -> Score {
     opened.score
 }
 
-fn board_painter(ed: &Editor) -> BoardPainter {
+pub(crate) fn board_painter(ed: &Editor) -> BoardPainter {
     BoardPainter {
         board: ed.board.clone(),
         camera: ed.camera,
         marks: ed.marks(),
         revision: ed.revision(),
+        palette: crate::painter::Palette::new(ed.look()),
     }
 }
 
@@ -467,7 +478,9 @@ fn a_lead_sheet_end_to_end() {
     let _ = ed.update(Message::FitWidth);
     assert!(ink(&board_painter(&ed), 1200, 900, "lead-sheet-board") > 3000);
     let _ = ed.update(Message::Mode(Mode::Preview));
-    let preview = ed.preview_painter().expect("Preview laid out");
+    let preview = ed
+        .preview_painter(crate::painter::Palette::new(ed.look()))
+        .expect("Preview laid out");
     assert!(ink(&preview, 900, 900, "lead-sheet-preview") > 3000);
     // The viewer's layout plays through the arrangement: the verse twice.
     let timeline = notare_layout::layout(&score, &notare_layout::Options::default()).timeline;
@@ -574,7 +587,9 @@ fn a_four_part_choir_score_end_to_end() {
     assert!(ink(&board_painter(&ed), 1200, 900, "choir-board") > 3000);
     let _ = ed.update(Message::Mode(Mode::Preview));
     let _ = ed.update(Message::PreviewTarget(Some(view)));
-    let preview = ed.preview_painter().expect("Preview laid out");
+    let preview = ed
+        .preview_painter(crate::painter::Palette::new(ed.look()))
+        .expect("Preview laid out");
     assert!(ink(&preview, 900, 900, "choir-preview") > 2000);
 }
 

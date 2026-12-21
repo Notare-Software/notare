@@ -1,0 +1,9 @@
+<!-- Notare custom icon, Apache-2.0. Drawn on the Lucide 24 px grid. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="3" y="5" width="11" height="14" rx="2" />
+  <path d="M6 10h5" />
+  <path d="M6 14h5" />
+  <path d="M18 4v16" />
+  <path d="m15 7 3-3 3 3" />
+  <path d="m15 17 3 3 3-3" />
+</svg>

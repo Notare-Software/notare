@@ -16,13 +16,46 @@ pub struct Preferences {
     pub force_cpu_rendering: bool,
     /// The note input key map: `"sibelius"` or `"finale"`.
     pub keyboard: String,
+    /// Chrome: `"system"` (follow the system), `"light"` or `"dark"`.
+    pub theme: String,
+    /// The page: `"white"`, `"dark"` or `"sepia"`.
+    pub page: String,
+    /// Compact density for small screens.
+    pub compact: bool,
+    /// The ribbon shows tab names only.
+    pub ribbon_collapsed: bool,
+    /// The Arrangement panel is open.
+    pub arrangement_panel: bool,
+    /// The Inspector is open.
+    pub inspector_panel: bool,
+    /// The Keypad is showing.
+    pub keypad: bool,
+    /// The Arrangement panel's width.
+    pub arrangement_width: f32,
+    /// The Inspector's width.
+    pub inspector_width: f32,
+    /// Recently opened or saved files, newest first.
+    pub recent: Vec<PathBuf>,
 }
+
+/// How many recent files to remember.
+pub const RECENT: usize = 8;
 
 impl Default for Preferences {
     fn default() -> Self {
         Preferences {
             force_cpu_rendering: false,
             keyboard: "sibelius".into(),
+            theme: "system".into(),
+            page: "white".into(),
+            compact: false,
+            ribbon_collapsed: false,
+            arrangement_panel: true,
+            inspector_panel: true,
+            keypad: true,
+            arrangement_width: notare_theme::tokens::size::PANEL_ARRANGEMENT,
+            inspector_width: notare_theme::tokens::size::PANEL_INSPECTOR,
+            recent: Vec::new(),
         }
     }
 }
@@ -47,8 +80,18 @@ impl Preferences {
             .unwrap_or_default()
     }
 
-    /// Saves the preferences.
+    /// Puts a file at the top of the recent files.
+    pub fn add_recent(&mut self, file: &std::path::Path) {
+        self.recent.retain(|f| f != file);
+        self.recent.insert(0, file.to_owned());
+        self.recent.truncate(RECENT);
+    }
+
+    /// Saves the preferences. Tests never write them.
     pub fn save(&self) -> std::io::Result<()> {
+        if cfg!(test) {
+            return Ok(());
+        }
         let Some(path) = path() else {
             return Ok(());
         };

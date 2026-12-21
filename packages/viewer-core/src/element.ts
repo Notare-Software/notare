@@ -3,7 +3,7 @@ import type { DisplayList, Layout } from './display-list.js';
 import { loadFonts } from './fonts.js';
 import { paintDisplayList } from './paint.js';
 import { autoScrollTarget, type JumpTarget, Playback, type PlaybackEvents, type Position } from './playback.js';
-import { resolveTheme, type ThemeColors } from './theme.js';
+import { resolveTheme, type ThemeColors, withOverrides } from './theme.js';
 
 /** How long an explicit jump glides, in milliseconds. */
 const GLIDE_MS = 450;
@@ -23,6 +23,11 @@ const GLIDE_MS = 450;
  * - `zoom`: staff size multiplier.
  * - `staff-space`: pixels per staff space, overriding the automatic size and zoom.
  * - `theme`: `system` (default), `light`, `dark` or `sepia`.
+ *
+ * Theming: the host page can override the theme's colors with CSS custom
+ * properties on the element or an ancestor: `--notare-ink`, `--notare-page` and
+ * `--notare-accent` (the playback cursor). `tokens.css` in this package defines
+ * every Notare design token as a `--notare-*` property.
  *
  * Give the element a height (for example `height: 100vh`): its width and
  * height pick the orientation, the device class and the line width.
@@ -298,7 +303,7 @@ export class NotareViewerElement extends HTMLElement {
     await loadFonts();
     const ctx = this.#canvas.getContext('2d');
     if (!ctx) return;
-    const colors: ThemeColors = resolveTheme(this.getAttribute('theme'));
+    const colors: ThemeColors = withOverrides(resolveTheme(this.getAttribute('theme')), getComputedStyle(this));
     this.#themeStyle.textContent = `:host{background:${colors.paper}}`;
     this.#cursor.style.background = colors.cursor;
     const list = this.#list;

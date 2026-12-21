@@ -32,6 +32,26 @@ pub enum Layer {
         /// Fill colour.
         color: Color,
     },
+    /// A filled rectangle with rounded corners.
+    RoundRect {
+        /// Left, top, right, bottom.
+        rect: (f64, f64, f64, f64),
+        /// Corner radius.
+        radius: f64,
+        /// Fill colour.
+        color: Color,
+    },
+    /// A rounded rectangle outline, inside the rectangle.
+    RoundOutline {
+        /// Left, top, right, bottom.
+        rect: (f64, f64, f64, f64),
+        /// Corner radius.
+        radius: f64,
+        /// Line colour.
+        color: Color,
+        /// Line width.
+        width: f64,
+    },
     /// A rectangle outline.
     Outline {
         /// Left, top, right, bottom.
@@ -80,6 +100,12 @@ pub struct Frame {
     pub background: Color,
     /// Layers, painted in order.
     pub layers: Vec<Layer>,
+}
+
+/// A rounded rectangle as a path.
+fn round_path((l, t, r, b): (f64, f64, f64, f64), radius: f64) -> BezPath {
+    use vello::kurbo::Shape;
+    vello::kurbo::RoundedRect::new(l, t, r, b, radius).to_path(0.1)
 }
 
 /// A layer as primitives in one colour, with a transform.
@@ -143,6 +169,29 @@ impl Frame {
                     transform: Affine::IDENTITY,
                     color: *color,
                 }),
+                Layer::RoundRect {
+                    rect,
+                    radius,
+                    color,
+                } => out.push(Painted {
+                    prims: vec![Prim::Fill(round_path(*rect, *radius))],
+                    transform: Affine::IDENTITY,
+                    color: *color,
+                }),
+                Layer::RoundOutline {
+                    rect,
+                    radius,
+                    color,
+                    width,
+                } => {
+                    let i = width / 2.0;
+                    let r = (rect.0 + i, rect.1 + i, rect.2 - i, rect.3 - i);
+                    out.push(Painted {
+                        prims: vec![Prim::Stroke(round_path(r, (radius - i).max(0.0)), *width)],
+                        transform: Affine::IDENTITY,
+                        color: *color,
+                    });
+                }
                 Layer::Outline { rect, color, width } => {
                     // Inset by half the width so the outline stays inside the rect.
                     let i = width / 2.0;
