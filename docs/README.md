@@ -14,6 +14,8 @@
   gate was met.
 - [Phase 2.5](phase-2.5.md): the new look (tokens, ribbon, menus, panels,
   Keypad, Command palette, dark theme) and how its gate was met.
+- [Phase 2.6](phase-2.6.md): planned. The Sibelius experience: the keys and
+  behaviors Sibelius users expect that Notare still lacks.
 - [Design system](design.md): the logo, brand colors, app icons, and how the
   editor, viewers and website look.
 - [Development](development.md): building, testing, golden images, the CI
