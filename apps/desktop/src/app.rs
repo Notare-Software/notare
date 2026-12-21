@@ -615,15 +615,22 @@ impl Editor {
         let bar = &strip.map.bars[hit.bar?];
         let step = self.input.value().min(bar.end - bar.start);
         // Past the end of the section's last bar: the note goes after it.
-        let at = if hit.local.0 >= bar.right && hit.bar? + 1 == strip.map.bars.len() {
+        let voice = self.input.caret.as_ref().map_or(0, |c| c.loc.voice);
+        let mut at = if hit.local.0 >= bar.right && hit.bar? + 1 == strip.map.bars.len() {
             bar.end
         } else {
             board::snap(bar, hit.local.0, step)
         };
+        // Over a tuplet, notes go on its members' places (a triplet's thirds
+        // are not on the plain grid).
+        if let Some(member) =
+            self.tuplet_place(&block.section, &staff.staff, voice, bar, hit.local.0)
+        {
+            at = member;
+        }
         let x = board::x_of(&strip.map, at)?;
         let pitch = board::pitch_at(staff.clef, hit.local.1 - staff.top);
         let y = staff.top + board::y_of(staff.clef, pitch);
-        let voice = self.input.caret.as_ref().map_or(0, |c| c.loc.voice);
         let caret = Caret {
             loc: Loc {
                 section: block.section.clone(),
@@ -634,6 +641,36 @@ impl Editor {
             pitch: Some(pitch),
         };
         Some((hit.block, x, y, caret, pitch, staff.clef))
+    }
+
+    /// The tuplet member place nearest `x`, when `x` is over a tuplet in
+    /// this bar on the staff and voice.
+    fn tuplet_place(
+        &self,
+        section: &str,
+        staff: &str,
+        voice: usize,
+        bar: &notare_layout::BarBox,
+        x: f32,
+    ) -> Option<Fraction> {
+        let content = self.doc.score().sections.get(section)?.staves.get(staff)?;
+        let events = content.voices.get(voice)?;
+        content.tuplets.iter().find_map(|t| {
+            let a = events.iter().position(|e| e.id == t.from)?;
+            let b = events.iter().position(|e| e.id == t.to)?;
+            let members: Vec<Fraction> = events[a..=b]
+                .iter()
+                .filter(|e| e.grace.is_none())
+                .map(|e| e.at)
+                .collect();
+            let (start, end) = (events[a].at, events[b].at + events[b].dur);
+            if start < bar.start || end > bar.end || x < bar.x(start) || x >= bar.x(end) {
+                return None;
+            }
+            members
+                .into_iter()
+                .min_by(|p, q| (bar.x(*p) - x).abs().total_cmp(&(bar.x(*q) - x).abs()))
+        })
     }
 
     /// Handles a message.

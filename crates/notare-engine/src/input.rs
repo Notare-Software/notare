@@ -1998,4 +1998,36 @@ mod tests {
         doc.undo();
         assert_eq!(names(&doc, "s-voice", 0).len(), 8);
     }
+
+    #[test]
+    fn a_triplet_after_a_slur_fills_its_three_places() {
+        // As in a new score: four empty bars, the last bar kept full.
+        let mut doc = Document::new(templates::new_score(Template::LeadSheet, "T"));
+        let mut input = NoteInput {
+            mac_keypad: false,
+            ..NoteInput::default()
+        };
+        start(&doc, &mut input, "s-voice");
+        press(&mut input, &mut doc, &[pad(4)]);
+        press(&mut input, &mut doc, &letters("c"));
+        press(&mut input, &mut doc, &[k(Letter('s')), pad(3)]);
+        press(&mut input, &mut doc, &letters("d"));
+        press(&mut input, &mut doc, &[cmd(Digit(3))]);
+        press(&mut input, &mut doc, &letters("ef"));
+        let got: Vec<_> = section_of(&doc).staves["s-voice"].voices[0]
+            .iter()
+            .map(|e| (e.at, e.dur, e.notes.len()))
+            .collect();
+        assert_eq!(
+            got[..4],
+            [
+                (f(0, 1), f(1, 4), 1),
+                (f(1, 4), f(1, 12), 1),
+                (f(1, 3), f(1, 12), 1),
+                (f(5, 12), f(1, 12), 1),
+            ],
+            "{got:?}"
+        );
+        assert_eq!(input.caret.as_ref().unwrap().at, f(1, 2));
+    }
 }

@@ -997,3 +997,55 @@ fn last_bars_become_alternate_endings() {
     assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 4);
     assert!(notare_model::validate(ed.doc.score()).is_empty());
 }
+
+/// A triplet made with Ctrl+3 after a slur fills its three places, typed
+/// or clicked.
+#[test]
+fn a_triplet_after_a_slur() {
+    triplet_after_a_slur(false);
+    triplet_after_a_slur(true);
+}
+
+fn triplet_after_a_slur(mouse_entry: bool) {
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 4);
+    letters(&mut ed, "c");
+    plain(&mut ed, KeyCode::Letter('s'));
+    pad(&mut ed, 3);
+    letters(&mut ed, "d");
+    keys(&mut ed, KeyCode::Digit(3), false, true, false);
+    if mouse_entry {
+        // Two clicks at the caret, as mouse entry places notes.
+        for _ in 0..2 {
+            let b = block_of_section(&ed, &verse);
+            let blk = &ed.board.blocks[b];
+            let strip = blk.strip.as_ref().unwrap();
+            let (ox, oy) = blk.strip_origin();
+            let at = ed.input.caret.as_ref().unwrap().at;
+            let x = crate::board::x_of(&strip.map, at).unwrap() + 0.2;
+            let y = strip.map.staves[0].top + 1.0;
+            click_board(&mut ed, ox + x, oy + y, false);
+        }
+    } else {
+        letters(&mut ed, "e");
+        letters(&mut ed, "f");
+    }
+    let got: Vec<_> = voice(ed.doc.score(), &verse, "s-voice", 0)
+        .iter()
+        .map(|e| (e.at, e.dur, e.notes.len()))
+        .collect();
+    assert_eq!(
+        got[..4],
+        [
+            (Fraction::new(0, 1), Fraction::new(1, 4), 1),
+            (Fraction::new(1, 4), Fraction::new(1, 12), 1),
+            (Fraction::new(1, 3), Fraction::new(1, 12), 1),
+            (Fraction::new(5, 12), Fraction::new(1, 12), 1),
+        ],
+        "mouse: {mouse_entry} {got:?}"
+    );
+}
