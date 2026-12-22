@@ -7,10 +7,14 @@ letter popover for nearly every notation. Notare's engine already has most
 of what the map needs (overwrite and Insert entry, tuplets of any ratio,
 grace notes, voices, rests that fill gaps in voice 1, splitting at
 barlines), so most of this phase is the key map and a popover layer.
+Popovers are an app-wide feature: Sibelius and Finale users get them too, on
+the keys they already use.
 
 **Gate:** a Dorico user enters the Phase 2 lead sheet and choir score using
 only Dorico's default keys, and no key does something other than what
-Dorico does.
+Dorico does. In every key map, a time signature, key signature, clef, tempo
+and dynamic can each be typed into a popover opened from the ribbon, the
+Command palette or, where the key map has one, its key.
 
 The study behind this list is the Dorico UX and keyboard shortcuts
 reference, taken from Steinberg's Dorico Pro 6.2 help (the 6.2.40 release,
@@ -61,7 +65,7 @@ does with them:
 | Move the caret by the grid, or to the next note | Right, Left |
 | Caret to the next or previous bar | Ctrl+Right, Ctrl+Left |
 | Caret to the staff above or below; to the top or bottom staff | Up, Down; Ctrl+Up, Ctrl+Down |
-| Extend the caret to the staff above or below | Shift+Up, Shift+Down |
+| Extend the caret to the staff above or below | Shift+Up, Shift+Down do nothing during note input: a Dorico gap, in the [backlog](backlog.md) |
 | Choose a duration | 1 to 9 on the number row: 4 a 16th, 5 an 8th, 6 a quarter, 7 a half, each step halving or doubling (1 a 128th, 9 a double whole, values Phase 2.7 adds) |
 | Dotted notes; cycle up to four dots | `.` (or press the duration twice quickly); Alt+. |
 | Flat, sharp, natural for the next note | `-`, `=`, `0`, pressed before the letter |
@@ -104,16 +108,20 @@ Articulations, pressed before or after the note: `[` accent, `]` staccato,
 | Go to a bar | Ctrl+G |
 | Command palette (Dorico's jump bar) | J |
 
-### Popovers
+### Popovers (every key map)
 
 One small text field opens at the caret or selection, takes a short entry
-and closes on Return; Esc cancels. Return writes to every staff of the
-selected instruments and Alt+Return to the selected staves or voice only.
-Selecting an existing item and pressing Return reopens its popover. Space
+and closes on Return; Esc cancels. The field and what it understands are the
+same in every key map; only the key that opens it differs. Return writes to
+every staff of the selected instruments and Alt+Return to the selected staves
+or voice only.
+In the Dorico profile, selecting an existing item and pressing Return reopens
+its popover. Return has other jobs in Sibelius and Finale, so there a
+double-click on the item reopens it. Space
 and Shift+Space move a chord symbol, fingering or figured bass popover by
 beat or note, and Tab and Shift+Tab by bar.
 
-| Popover | Key | Entries to parse first |
+| Popover | Dorico key | Entries to parse first |
 | --- | --- | --- |
 | Dynamics | Shift+D | `p` to `fff`, `sfz`, `mp<f`, `<`, `>`, `cresc`, `dim` |
 | Key signature | Shift+K | `Eb`, `f#` (lower case is minor) |
@@ -136,20 +144,41 @@ Figured bass (Shift+G), cues (Shift+U) and MIDI trigger regions (Shift+0)
 wait until Notare has those notations. Lines that Dorico adds from its Lines
 panel stay in the Notations tab.
 
+In the Sibelius and Finale profiles, the keys that open a list or a text box
+today open the popover instead. Where there was a list, it stays under the
+field to pick from.
+
+| Popover | Sibelius | Finale |
+| --- | --- | --- |
+| Time signature | T | Alt+T |
+| Key signature | K | Alt+K |
+| Clef | Q | Alt+C |
+| Dynamics | Ctrl+E | Ctrl+E |
+| Playing techniques | Ctrl+T | Ctrl+T |
+| Lyrics | Ctrl+L | Ctrl+L |
+| Chord symbols | Ctrl+K | Ctrl+K |
+| Rehearsal mark | Ctrl+R | Ctrl+R |
+| Tempo and the others | To decide | To decide |
+
+For those still to decide, follow the key Sibelius or Finale uses itself
+where it is free; otherwise the popover has no key there. The ribbon button,
+the menu and the Command palette open the same popover in every key map.
+
 ## 3. Work, in priority order
 
 1. **The profile.** A Dorico profile beside Sibelius and Finale in the key
    map, Preferences and the Note Input tab's profile dropdown, with its own
    duration table and the keys in section 2.
 2. **The caret.** Space to advance, Up and Down between staves, Ctrl plus
-   arrows to bars and outer staves, Shift+Up and Down to extend the caret so
-   chords and rests go onto several staves at once.
+   arrows to bars and outer staves. A caret across several staves is in the
+   [backlog](backlog.md).
 3. **Latched input.** Accidentals before the letter (one note), dots and
    articulations latched across notes, rest mode on comma, forced octaves on
    letters, Q chord mode, K pitch before duration.
-4. **Popovers.** One popover component at the caret, shared later by the
-   other profiles, with parsers for dynamics, key, time, tempo, bars,
-   tuplets and note tools first, then the rest of section 2.
+4. **Popovers, in every profile.** One popover component at the caret, opened
+   by each profile's own keys, the ribbon, the menus and the palette, with
+   parsers for dynamics, key, time, tempo, clef, bars, tuplets and note tools
+   first, then the rest of section 2.
 5. **Editing keys.** The Alt, Shift+Alt and Ctrl+Alt arrow grammar, Alt+N
    and Alt+M, R, F, respelling and splitting.
 6. **Lock duration** (re-pitch over an existing rhythm, ending at the last
