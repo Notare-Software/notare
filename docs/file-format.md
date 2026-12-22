@@ -89,8 +89,10 @@ Version 1 cannot change. To change the format:
 2. Add a `Migration` from 1 to 2 in `crates/notare-model/src/migrate.rs` and
    raise `CURRENT_SCHEMA_VERSION`. Opening a v1 file then upgrades it in
    memory, and saving writes v2.
-3. Update the fixtures (CI migrates and round-trips every one), and when v2 is
-   final, record it with `node scripts/check-frozen-schemas.mjs --freeze v2`.
+3. Update the fixtures (CI migrates and round-trips every one). Leave
+   `fixtures/v1/` alone: those copies test that version 1 files still open.
+   When v2 is final, copy the new fixtures to `fixtures/v2/` and record the
+   schema with `node scripts/check-frozen-schemas.mjs --freeze v2`.
 
 Additions that older readers can safely ignore still need a new version, but
 can set `minReaderVersion` lower so older viewers open the file read-only.

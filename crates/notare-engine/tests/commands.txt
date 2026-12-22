@@ -1,0 +1,2559 @@
+SetInfo (Edit score info)
+  ~ /info/composer "J. Rivera" => "Someone Else"
+
+AddInstrument (Add instrument)
+  id: i-piano
+  + /instruments[i-piano]/id "i-piano"
+  + /instruments[i-piano]/index 2
+  + /instruments[i-piano]/name "Piano"
+  + /instruments[i-piano]/playback/program 0
+  + /instruments[i-piano]/shortName "Pno."
+  + /instruments[i-piano]/showChordSymbols false
+  + /instruments[i-piano]/staves[s-piano-2]/clef "bass"
+  + /instruments[i-piano]/staves[s-piano-2]/id "s-piano-2"
+  + /instruments[i-piano]/staves[s-piano-2]/index 1
+  + /instruments[i-piano]/staves[s-piano-2]/staffType "standard"
+  + /instruments[i-piano]/staves[s-piano]/clef "treble"
+  + /instruments[i-piano]/staves[s-piano]/id "s-piano"
+  + /instruments[i-piano]/staves[s-piano]/index 0
+  + /instruments[i-piano]/staves[s-piano]/staffType "standard"
+  + /instruments[i-piano]/type "keyboard.piano"
+
+RemoveInstrument (Remove instrument)
+  - /instruments[i-tpt]/id "i-tpt"
+  - /instruments[i-tpt]/index 1
+  - /instruments[i-tpt]/name "Trumpet in Bb"
+  - /instruments[i-tpt]/playback/program 56
+  - /instruments[i-tpt]/showChordSymbols false
+  - /instruments[i-tpt]/staves[s-tpt]/clef "treble"
+  - /instruments[i-tpt]/staves[s-tpt]/id "s-tpt"
+  - /instruments[i-tpt]/staves[s-tpt]/index 0
+  - /instruments[i-tpt]/staves[s-tpt]/staffType "standard"
+  - /instruments[i-tpt]/transposition/chromatic -2
+  - /instruments[i-tpt]/transposition/diatonic -1
+  - /instruments[i-tpt]/type "trumpet.bflat"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/at [0,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/dur [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/id "e101"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/index 0
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/step "F"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/at [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/dur [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/id "e102"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/index 1
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e101]/at [0,1]
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e101]/dur [1,1]
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e101]/id "e101"
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e101]/index 0
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/alter -1
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/octave 4
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/step "G"
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e102]/at [1,1]
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e102]/dur [1,1]
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e102]/id "e102"
+  - /sections/sec-final-chorus/staves/s-tpt/voices[0][e102]/index 1
+  - /sections/sec-verse/staves/s-tpt/voices[0][e101]/at [0,1]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e101]/dur [1,4]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e101]/id "e101"
+  - /sections/sec-verse/staves/s-tpt/voices[0][e101]/index 0
+  - /sections/sec-verse/staves/s-tpt/voices[0][e102]/at [1,4]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e102]/dur [1,1]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e102]/id "e102"
+  - /sections/sec-verse/staves/s-tpt/voices[0][e102]/index 1
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/at [5,4]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/dur [1,2]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/id "e103"
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/index 2
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/notes[0]/pitch/step "F"
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/at [7,4]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/dur [1,2]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/id "e104"
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/index 3
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/notes[0]/pitch/octave 5
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/notes[0]/pitch/step "C"
+  ~ /views[v-brass]/instruments ["i-tpt"] => []
+
+MoveInstrument (Move instrument)
+  ~ /instruments[i-tpt]/index 1 => 0
+  ~ /instruments[i-voice]/index 0 => 1
+
+RenameInstrument (Rename instrument)
+  ~ /instruments[i-tpt]/name "Trumpet in Bb" => "Cornet"
+  + /instruments[i-tpt]/shortName "Cor."
+
+AddSection (Add section)
+  section: sec-bridge
+  entry: 2
+  ~ /arrangement[a3]/index 2 => 3
+  ~ /arrangement[a4]/index 3 => 4
+  + /arrangement[a5]/id "a5"
+  + /arrangement[a5]/index 2
+  + /arrangement[a5]/sectionId "sec-bridge"
+  + /sections/sec-bridge/key/fifths -1
+  + /sections/sec-bridge/name "Bridge"
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/at [3,1]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/dur [1,1]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/id "e1"
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/index 0
+  + /sections/sec-bridge/time/beatType 4
+  + /sections/sec-bridge/time/beats 4
+
+RenameSection (Rename section)
+  ~ /sections/sec-verse/name "Verse" => "Opening"
+
+SetPickup (Pick-up)
+  + /sections/sec-chorus/pickup [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [2,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 5
+
+SetKey (Key signature)
+  ~ /sections/sec-chorus/key/fifths -1 => 2
+
+SetTime (Time signature)
+  ~ /sections/sec-chorus/time/beats 4 => 3
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [2,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 5
+
+SetTempo (Tempo)
+  + /sections/sec-chorus/tempo/beatUnit [1,4]
+  + /sections/sec-chorus/tempo/bpm 72
+  + /sections/sec-chorus/tempo/metronome true
+  + /sections/sec-chorus/tempo/text "Broadly"
+
+SetKeyChange (Key signature)
+  + /sections/sec-chorus/keyChanges[0]/at [1,1]
+  + /sections/sec-chorus/keyChanges[0]/key/fifths 3
+
+SetTimeChange (Time signature)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [2,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,2]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 5
+  + /sections/sec-chorus/timeChanges[0]/at [1,1]
+  + /sections/sec-chorus/timeChanges[0]/time/beatType 4
+  + /sections/sec-chorus/timeChanges[0]/time/beats 3
+
+TransposeSection (Transpose section)
+  ~ /sections/sec-chorus/chordSymbols[0]/root "F" => "G"
+  ~ /sections/sec-chorus/chordSymbols[1]/root "Bb" => "C"
+  ~ /sections/sec-chorus/chordSymbols[2]/root "C" => "D"
+  ~ /sections/sec-chorus/key/fifths -1 => 1
+  ~ /sections/sec-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/step "F" => "G"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "A" => "B"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/step "C" => "D"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/alter -1 => 0
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/octave 4 => 5
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/step "A" => "B"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/notes[0]/pitch/step "G" => "A"
+
+SetHiddenInstruments (Hide instruments)
+  + /sections/sec-chorus/hiddenInstruments ["i-tpt"]
+
+MoveEntry (Reorder sections)
+  entry: 1
+  ~ /arrangement[a1]/index 0 => 1
+  ~ /arrangement[a2]/index 1 => 0
+
+RemoveEntry (Delete section)
+  - /arrangement[a2]/id "a2"
+  - /arrangement[a2]/index 1
+  - /arrangement[a2]/sectionId "sec-chorus"
+  ~ /arrangement[a3]/index 2 => 1
+  ~ /arrangement[a4]/index 3 => 2
+  - /sections/sec-chorus/chordSymbols[0]/at [0,1]
+  - /sections/sec-chorus/chordSymbols[0]/quality "maj"
+  - /sections/sec-chorus/chordSymbols[0]/root "F"
+  - /sections/sec-chorus/chordSymbols[1]/at [1,1]
+  - /sections/sec-chorus/chordSymbols[1]/quality "maj"
+  - /sections/sec-chorus/chordSymbols[1]/root "Bb"
+  - /sections/sec-chorus/chordSymbols[2]/at [3,2]
+  - /sections/sec-chorus/chordSymbols[2]/quality "7"
+  - /sections/sec-chorus/chordSymbols[2]/root "C"
+  - /sections/sec-chorus/key/fifths -1
+  - /sections/sec-chorus/lines[l1]/from "e1"
+  - /sections/sec-chorus/lines[l1]/id "l1"
+  - /sections/sec-chorus/lines[l1]/index 0
+  - /sections/sec-chorus/lines[l1]/to "e2"
+  - /sections/sec-chorus/lines[l1]/type "hairpin.cresc"
+  - /sections/sec-chorus/lyrics[0]/event "e1"
+  - /sections/sec-chorus/lyrics[0]/syllabic "single"
+  - /sections/sec-chorus/lyrics[0]/text "Sing"
+  - /sections/sec-chorus/lyrics[1]/event "e2"
+  - /sections/sec-chorus/lyrics[1]/syllabic "single"
+  - /sections/sec-chorus/lyrics[1]/text "out"
+  - /sections/sec-chorus/lyrics[2]/event "e3"
+  - /sections/sec-chorus/lyrics[2]/syllabic "single"
+  - /sections/sec-chorus/lyrics[2]/text "the"
+  - /sections/sec-chorus/lyrics[3]/event "e4"
+  - /sections/sec-chorus/lyrics[3]/syllabic "single"
+  - /sections/sec-chorus/lyrics[3]/text "new"
+  - /sections/sec-chorus/lyrics[4]/event "e5"
+  - /sections/sec-chorus/lyrics[4]/syllabic "single"
+  - /sections/sec-chorus/lyrics[4]/text "day"
+  - /sections/sec-chorus/name "Chorus"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/at [0,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/dur [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/id "e101"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/index 0
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/step "F"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/at [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/dur [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/id "e102"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/index 1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/at [0,1]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/id "e1"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/index 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "A"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/at [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/id "e2"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/index 1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/octave 5
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/step "C"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/at [1,1]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/dur [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/id "e3"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/alter -1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/step "B"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/at [5,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/dur [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/id "e4"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/step "A"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/at [3,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/id "e5"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/notes[0]/pitch/step "G"
+  - /sections/sec-chorus/time/beatType 4
+  - /sections/sec-chorus/time/beats 4
+
+LinkedRepeat (Linked repeat)
+  section: sec-chorus
+  entry: 2
+  ~ /arrangement[a3]/index 2 => 3
+  ~ /arrangement[a4]/index 3 => 4
+  + /arrangement[a5]/id "a5"
+  + /arrangement[a5]/index 2
+  + /arrangement[a5]/sectionId "sec-chorus"
+
+Duplicate (Duplicate section)
+  section: sec-verse-2
+  entry: 1
+  ~ /arrangement[a2]/index 1 => 2
+  ~ /arrangement[a3]/index 2 => 3
+  ~ /arrangement[a4]/index 3 => 4
+  + /arrangement[a5]/id "a5"
+  + /arrangement[a5]/index 1
+  + /arrangement[a5]/sectionId "sec-verse-2"
+  + /sections/sec-verse-2/chordSymbols[0]/at [1,4]
+  + /sections/sec-verse-2/chordSymbols[0]/bass "A"
+  + /sections/sec-verse-2/chordSymbols[0]/quality "maj"
+  + /sections/sec-verse-2/chordSymbols[0]/root "F"
+  + /sections/sec-verse-2/chordSymbols[1]/at [5,4]
+  + /sections/sec-verse-2/chordSymbols[1]/quality "maj"
+  + /sections/sec-verse-2/chordSymbols[1]/root "Bb"
+  + /sections/sec-verse-2/chordSymbols[2]/at [7,4]
+  + /sections/sec-verse-2/chordSymbols[2]/quality "7"
+  + /sections/sec-verse-2/chordSymbols[2]/root "C"
+  + /sections/sec-verse-2/key/fifths -1
+  + /sections/sec-verse-2/lines[l1]/from "e5"
+  + /sections/sec-verse-2/lines[l1]/id "l1"
+  + /sections/sec-verse-2/lines[l1]/index 0
+  + /sections/sec-verse-2/lines[l1]/to "e7"
+  + /sections/sec-verse-2/lines[l1]/type "slur"
+  + /sections/sec-verse-2/lyrics[0]/event "e1"
+  + /sections/sec-verse-2/lyrics[0]/syllabic "begin"
+  + /sections/sec-verse-2/lyrics[0]/text "Morn"
+  + /sections/sec-verse-2/lyrics[1]/event "e2"
+  + /sections/sec-verse-2/lyrics[1]/syllabic "end"
+  + /sections/sec-verse-2/lyrics[1]/text "ing"
+  + /sections/sec-verse-2/lyrics[2]/event "e3"
+  + /sections/sec-verse-2/lyrics[2]/syllabic "single"
+  + /sections/sec-verse-2/lyrics[2]/text "light"
+  + /sections/sec-verse-2/lyrics[3]/event "e4"
+  + /sections/sec-verse-2/lyrics[3]/syllabic "single"
+  + /sections/sec-verse-2/lyrics[3]/text "is"
+  + /sections/sec-verse-2/lyrics[4]/event "e5"
+  + /sections/sec-verse-2/lyrics[4]/syllabic "begin"
+  + /sections/sec-verse-2/lyrics[4]/text "ris"
+  + /sections/sec-verse-2/lyrics[5]/event "e6"
+  + /sections/sec-verse-2/lyrics[5]/syllabic "end"
+  + /sections/sec-verse-2/lyrics[5]/text "ing"
+  + /sections/sec-verse-2/lyrics[6]/event "e7"
+  + /sections/sec-verse-2/lyrics[6]/syllabic "single"
+  + /sections/sec-verse-2/lyrics[6]/text "on"
+  + /sections/sec-verse-2/lyrics[7]/event "e8"
+  + /sections/sec-verse-2/lyrics[7]/syllabic "single"
+  + /sections/sec-verse-2/lyrics[7]/text "high"
+  + /sections/sec-verse-2/name "Verse 2"
+  + /sections/sec-verse-2/pickup [1,4]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e101]/at [0,1]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e101]/dur [1,4]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e101]/id "e101"
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e101]/index 0
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e102]/at [1,4]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e102]/dur [1,1]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e102]/id "e102"
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e102]/index 1
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/at [5,4]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/dur [1,2]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/id "e103"
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/index 2
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/notes[0]/pitch/step "F"
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/at [7,4]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/dur [1,2]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/id "e104"
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/index 3
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/notes[0]/pitch/octave 5
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/notes[0]/pitch/step "C"
+  + /sections/sec-verse-2/staves/s-voice/tuplets[tu1]/from "e5"
+  + /sections/sec-verse-2/staves/s-voice/tuplets[tu1]/id "tu1"
+  + /sections/sec-verse-2/staves/s-voice/tuplets[tu1]/index 0
+  + /sections/sec-verse-2/staves/s-voice/tuplets[tu1]/ratio [3,2]
+  + /sections/sec-verse-2/staves/s-voice/tuplets[tu1]/to "e7"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/at [0,1]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/dur [1,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/id "e1"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/index 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "C"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/at [1,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/dur [1,2]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/id "e2"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/index 1
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/notes[0]/pitch/step "F"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/at [3,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/dur [1,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/id "e3"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/index 2
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/notes[0]/pitch/step "G"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/at [1,1]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/dur [1,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/id "e4"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/index 3
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/notes[0]/pitch/step "A"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/at [5,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/dur [1,6]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/id "e5"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/index 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/notes[0]/pitch/step "G"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/at [17,12]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/dur [1,6]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/id "e6"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/index 5
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/notes[0]/pitch/step "A"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/at [19,12]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/dur [1,6]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/id "e7"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/index 6
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/notes[0]/pitch/alter -1
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/notes[0]/pitch/step "B"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/at [7,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/dur [1,2]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/id "e8"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/index 7
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/notes[0]/pitch/step "A"
+  + /sections/sec-verse-2/tempo/beatUnit [1,4]
+  + /sections/sec-verse-2/tempo/bpm 92
+  + /sections/sec-verse-2/tempo/text "Moderato"
+  + /sections/sec-verse-2/time/beatType 4
+  + /sections/sec-verse-2/time/beats 4
+
+MakeIndependent (Make independent)
+  section: sec-verse-2
+  entry: 2
+  - /arrangement[a3]/lyrics[0]/event "e1"
+  - /arrangement[a3]/lyrics[0]/syllabic "begin"
+  - /arrangement[a3]/lyrics[0]/text "Eve"
+  - /arrangement[a3]/lyrics[1]/event "e2"
+  - /arrangement[a3]/lyrics[1]/syllabic "end"
+  - /arrangement[a3]/lyrics[1]/text "ning"
+  - /arrangement[a3]/lyrics[2]/event "e3"
+  - /arrangement[a3]/lyrics[2]/syllabic "single"
+  - /arrangement[a3]/lyrics[2]/text "falls"
+  - /arrangement[a3]/lyrics[3]/event "e4"
+  - /arrangement[a3]/lyrics[3]/syllabic "single"
+  - /arrangement[a3]/lyrics[3]/text "on"
+  - /arrangement[a3]/lyrics[4]/event "e5"
+  - /arrangement[a3]/lyrics[4]/syllabic "begin"
+  - /arrangement[a3]/lyrics[4]/text "qui"
+  - /arrangement[a3]/lyrics[5]/event "e6"
+  - /arrangement[a3]/lyrics[5]/syllabic "end"
+  - /arrangement[a3]/lyrics[5]/text "et"
+  - /arrangement[a3]/lyrics[6]/event "e7"
+  - /arrangement[a3]/lyrics[6]/syllabic "single"
+  - /arrangement[a3]/lyrics[6]/text "green"
+  - /arrangement[a3]/lyrics[7]/event "e8"
+  - /arrangement[a3]/lyrics[7]/syllabic "single"
+  - /arrangement[a3]/lyrics[7]/text "fields"
+  ~ /arrangement[a3]/sectionId "sec-verse" => "sec-verse-2"
+  + /sections/sec-verse-2/chordSymbols[0]/at [1,4]
+  + /sections/sec-verse-2/chordSymbols[0]/bass "A"
+  + /sections/sec-verse-2/chordSymbols[0]/quality "maj"
+  + /sections/sec-verse-2/chordSymbols[0]/root "F"
+  + /sections/sec-verse-2/chordSymbols[1]/at [5,4]
+  + /sections/sec-verse-2/chordSymbols[1]/quality "maj"
+  + /sections/sec-verse-2/chordSymbols[1]/root "Bb"
+  + /sections/sec-verse-2/chordSymbols[2]/at [7,4]
+  + /sections/sec-verse-2/chordSymbols[2]/quality "7"
+  + /sections/sec-verse-2/chordSymbols[2]/root "C"
+  + /sections/sec-verse-2/key/fifths -1
+  + /sections/sec-verse-2/lines[l1]/from "e5"
+  + /sections/sec-verse-2/lines[l1]/id "l1"
+  + /sections/sec-verse-2/lines[l1]/index 0
+  + /sections/sec-verse-2/lines[l1]/to "e7"
+  + /sections/sec-verse-2/lines[l1]/type "slur"
+  + /sections/sec-verse-2/lyrics[0]/event "e1"
+  + /sections/sec-verse-2/lyrics[0]/syllabic "begin"
+  + /sections/sec-verse-2/lyrics[0]/text "Eve"
+  + /sections/sec-verse-2/lyrics[1]/event "e2"
+  + /sections/sec-verse-2/lyrics[1]/syllabic "end"
+  + /sections/sec-verse-2/lyrics[1]/text "ning"
+  + /sections/sec-verse-2/lyrics[2]/event "e3"
+  + /sections/sec-verse-2/lyrics[2]/syllabic "single"
+  + /sections/sec-verse-2/lyrics[2]/text "falls"
+  + /sections/sec-verse-2/lyrics[3]/event "e4"
+  + /sections/sec-verse-2/lyrics[3]/syllabic "single"
+  + /sections/sec-verse-2/lyrics[3]/text "on"
+  + /sections/sec-verse-2/lyrics[4]/event "e5"
+  + /sections/sec-verse-2/lyrics[4]/syllabic "begin"
+  + /sections/sec-verse-2/lyrics[4]/text "qui"
+  + /sections/sec-verse-2/lyrics[5]/event "e6"
+  + /sections/sec-verse-2/lyrics[5]/syllabic "end"
+  + /sections/sec-verse-2/lyrics[5]/text "et"
+  + /sections/sec-verse-2/lyrics[6]/event "e7"
+  + /sections/sec-verse-2/lyrics[6]/syllabic "single"
+  + /sections/sec-verse-2/lyrics[6]/text "green"
+  + /sections/sec-verse-2/lyrics[7]/event "e8"
+  + /sections/sec-verse-2/lyrics[7]/syllabic "single"
+  + /sections/sec-verse-2/lyrics[7]/text "fields"
+  + /sections/sec-verse-2/name "Verse 2"
+  + /sections/sec-verse-2/pickup [1,4]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e101]/at [0,1]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e101]/dur [1,4]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e101]/id "e101"
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e101]/index 0
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e102]/at [1,4]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e102]/dur [1,1]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e102]/id "e102"
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e102]/index 1
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/at [5,4]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/dur [1,2]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/id "e103"
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/index 2
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e103]/notes[0]/pitch/step "F"
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/at [7,4]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/dur [1,2]
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/id "e104"
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/index 3
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/notes[0]/pitch/octave 5
+  + /sections/sec-verse-2/staves/s-tpt/voices[0][e104]/notes[0]/pitch/step "C"
+  + /sections/sec-verse-2/staves/s-voice/tuplets[tu1]/from "e5"
+  + /sections/sec-verse-2/staves/s-voice/tuplets[tu1]/id "tu1"
+  + /sections/sec-verse-2/staves/s-voice/tuplets[tu1]/index 0
+  + /sections/sec-verse-2/staves/s-voice/tuplets[tu1]/ratio [3,2]
+  + /sections/sec-verse-2/staves/s-voice/tuplets[tu1]/to "e7"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/at [0,1]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/dur [1,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/id "e1"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/index 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "C"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/at [1,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/dur [1,2]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/id "e2"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/index 1
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e2]/notes[0]/pitch/step "F"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/at [3,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/dur [1,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/id "e3"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/index 2
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e3]/notes[0]/pitch/step "G"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/at [1,1]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/dur [1,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/id "e4"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/index 3
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e4]/notes[0]/pitch/step "A"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/at [5,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/dur [1,6]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/id "e5"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/index 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e5]/notes[0]/pitch/step "G"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/at [17,12]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/dur [1,6]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/id "e6"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/index 5
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e6]/notes[0]/pitch/step "A"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/at [19,12]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/dur [1,6]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/id "e7"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/index 6
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/notes[0]/pitch/alter -1
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e7]/notes[0]/pitch/step "B"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/at [7,4]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/dur [1,2]
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/id "e8"
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/index 7
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/notes[0]/pitch/alter 0
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/notes[0]/pitch/octave 4
+  + /sections/sec-verse-2/staves/s-voice/voices[0][e8]/notes[0]/pitch/step "A"
+  + /sections/sec-verse-2/tempo/beatUnit [1,4]
+  + /sections/sec-verse-2/tempo/bpm 92
+  + /sections/sec-verse-2/tempo/text "Moderato"
+  + /sections/sec-verse-2/time/beatType 4
+  + /sections/sec-verse-2/time/beats 4
+
+AddAlternateEnding (Add alternate ending)
+  section: sec-chorus-end1
+  entry: 2
+  ~ /arrangement[a3]/index 2 => 5
+  ~ /arrangement[a4]/index 3 => 6
+  + /arrangement[a5]/id "a5"
+  + /arrangement[a5]/index 2
+  + /arrangement[a5]/sectionId "sec-chorus-end1"
+  + /arrangement[a6]/id "a6"
+  + /arrangement[a6]/index 3
+  + /arrangement[a6]/sectionId "sec-chorus"
+  + /arrangement[a7]/id "a7"
+  + /arrangement[a7]/index 4
+  + /arrangement[a7]/sectionId "sec-chorus-end2"
+  + /sections/sec-chorus-end1/endingNumber 1
+  + /sections/sec-chorus-end1/endingOf "sec-chorus"
+  + /sections/sec-chorus-end1/key/fifths -1
+  + /sections/sec-chorus-end1/name "Ending 1"
+  + /sections/sec-chorus-end1/time/beatType 4
+  + /sections/sec-chorus-end1/time/beats 4
+  + /sections/sec-chorus-end2/endingNumber 2
+  + /sections/sec-chorus-end2/endingOf "sec-chorus"
+  + /sections/sec-chorus-end2/key/fifths -1
+  + /sections/sec-chorus-end2/name "Ending 2"
+  + /sections/sec-chorus-end2/time/beatType 4
+  + /sections/sec-chorus-end2/time/beats 4
+
+EndingsFromBars (Make alternate endings)
+  section: sec-chorus-end1
+  entry: 2
+  ~ /arrangement[a3]/index 2 => 5
+  ~ /arrangement[a4]/index 3 => 6
+  - /sections/sec-chorus/chordSymbols[1]/at [1,1]
+  - /sections/sec-chorus/chordSymbols[1]/quality "maj"
+  - /sections/sec-chorus/chordSymbols[1]/root "Bb"
+  - /sections/sec-chorus/chordSymbols[2]/at [3,2]
+  - /sections/sec-chorus/chordSymbols[2]/quality "7"
+  - /sections/sec-chorus/chordSymbols[2]/root "C"
+  - /sections/sec-chorus/lyrics[2]/event "e3"
+  - /sections/sec-chorus/lyrics[2]/syllabic "single"
+  - /sections/sec-chorus/lyrics[2]/text "the"
+  - /sections/sec-chorus/lyrics[3]/event "e4"
+  - /sections/sec-chorus/lyrics[3]/syllabic "single"
+  - /sections/sec-chorus/lyrics[3]/text "new"
+  - /sections/sec-chorus/lyrics[4]/event "e5"
+  - /sections/sec-chorus/lyrics[4]/syllabic "single"
+  - /sections/sec-chorus/lyrics[4]/text "day"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/at [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/dur [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/id "e102"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/index 1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/at [1,1]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/dur [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/id "e3"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/alter -1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/step "B"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/at [5,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/dur [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/id "e4"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/step "A"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/at [3,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/id "e5"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e5]/notes[0]/pitch/step "G"
+  + /arrangement[a5]/id "a5"
+  + /arrangement[a5]/index 2
+  + /arrangement[a5]/sectionId "sec-chorus-end1"
+  + /arrangement[a6]/id "a6"
+  + /arrangement[a6]/index 3
+  + /arrangement[a6]/sectionId "sec-chorus"
+  + /arrangement[a7]/id "a7"
+  + /arrangement[a7]/index 4
+  + /arrangement[a7]/sectionId "sec-chorus-end2"
+  + /sections/sec-chorus-end1/chordSymbols[0]/at [0,1]
+  + /sections/sec-chorus-end1/chordSymbols[0]/quality "maj"
+  + /sections/sec-chorus-end1/chordSymbols[0]/root "Bb"
+  + /sections/sec-chorus-end1/chordSymbols[1]/at [1,2]
+  + /sections/sec-chorus-end1/chordSymbols[1]/quality "7"
+  + /sections/sec-chorus-end1/chordSymbols[1]/root "C"
+  + /sections/sec-chorus-end1/endingNumber 1
+  + /sections/sec-chorus-end1/endingOf "sec-chorus"
+  + /sections/sec-chorus-end1/key/fifths -1
+  + /sections/sec-chorus-end1/lyrics[0]/event "e1"
+  + /sections/sec-chorus-end1/lyrics[0]/syllabic "single"
+  + /sections/sec-chorus-end1/lyrics[0]/text "the"
+  + /sections/sec-chorus-end1/lyrics[1]/event "e2"
+  + /sections/sec-chorus-end1/lyrics[1]/syllabic "single"
+  + /sections/sec-chorus-end1/lyrics[1]/text "new"
+  + /sections/sec-chorus-end1/lyrics[2]/event "e3"
+  + /sections/sec-chorus-end1/lyrics[2]/syllabic "single"
+  + /sections/sec-chorus-end1/lyrics[2]/text "day"
+  + /sections/sec-chorus-end1/name "Ending 1"
+  + /sections/sec-chorus-end1/staves/s-tpt/voices[0][e4]/at [0,1]
+  + /sections/sec-chorus-end1/staves/s-tpt/voices[0][e4]/dur [1,1]
+  + /sections/sec-chorus-end1/staves/s-tpt/voices[0][e4]/id "e4"
+  + /sections/sec-chorus-end1/staves/s-tpt/voices[0][e4]/index 0
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e1]/at [0,1]
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e1]/dur [1,4]
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e1]/id "e1"
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e1]/index 0
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e1]/notes[0]/pitch/alter -1
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e1]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "B"
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e2]/at [1,4]
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e2]/dur [1,4]
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e2]/id "e2"
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e2]/index 1
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e2]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e2]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e2]/notes[0]/pitch/step "A"
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e3]/at [1,2]
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e3]/dur [1,2]
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e3]/id "e3"
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e3]/index 2
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e3]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e3]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus-end1/staves/s-voice/voices[0][e3]/notes[0]/pitch/step "G"
+  + /sections/sec-chorus-end1/time/beatType 4
+  + /sections/sec-chorus-end1/time/beats 4
+  + /sections/sec-chorus-end2/chordSymbols[0]/at [0,1]
+  + /sections/sec-chorus-end2/chordSymbols[0]/quality "maj"
+  + /sections/sec-chorus-end2/chordSymbols[0]/root "Bb"
+  + /sections/sec-chorus-end2/chordSymbols[1]/at [1,2]
+  + /sections/sec-chorus-end2/chordSymbols[1]/quality "7"
+  + /sections/sec-chorus-end2/chordSymbols[1]/root "C"
+  + /sections/sec-chorus-end2/endingNumber 2
+  + /sections/sec-chorus-end2/endingOf "sec-chorus"
+  + /sections/sec-chorus-end2/key/fifths -1
+  + /sections/sec-chorus-end2/lyrics[0]/event "e1"
+  + /sections/sec-chorus-end2/lyrics[0]/syllabic "single"
+  + /sections/sec-chorus-end2/lyrics[0]/text "the"
+  + /sections/sec-chorus-end2/lyrics[1]/event "e2"
+  + /sections/sec-chorus-end2/lyrics[1]/syllabic "single"
+  + /sections/sec-chorus-end2/lyrics[1]/text "new"
+  + /sections/sec-chorus-end2/lyrics[2]/event "e3"
+  + /sections/sec-chorus-end2/lyrics[2]/syllabic "single"
+  + /sections/sec-chorus-end2/lyrics[2]/text "day"
+  + /sections/sec-chorus-end2/name "Ending 2"
+  + /sections/sec-chorus-end2/staves/s-tpt/voices[0][e4]/at [0,1]
+  + /sections/sec-chorus-end2/staves/s-tpt/voices[0][e4]/dur [1,1]
+  + /sections/sec-chorus-end2/staves/s-tpt/voices[0][e4]/id "e4"
+  + /sections/sec-chorus-end2/staves/s-tpt/voices[0][e4]/index 0
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e1]/at [0,1]
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e1]/dur [1,4]
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e1]/id "e1"
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e1]/index 0
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e1]/notes[0]/pitch/alter -1
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e1]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "B"
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e2]/at [1,4]
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e2]/dur [1,4]
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e2]/id "e2"
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e2]/index 1
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e2]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e2]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e2]/notes[0]/pitch/step "A"
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e3]/at [1,2]
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e3]/dur [1,2]
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e3]/id "e3"
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e3]/index 2
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e3]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e3]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus-end2/staves/s-voice/voices[0][e3]/notes[0]/pitch/step "G"
+  + /sections/sec-chorus-end2/time/beatType 4
+  + /sections/sec-chorus-end2/time/beats 4
+
+AddView (Add view)
+  id: v-all
+  + /views[v-all]/id "v-all"
+  + /views[v-all]/index 2
+  + /views[v-all]/instruments ["i-voice","i-tpt"]
+  + /views[v-all]/name "All"
+
+RenameView (Rename view)
+  ~ /views[v-brass]/name "Brass" => "Horns"
+
+SetViewInstruments (Edit view)
+  ~ /views[v-brass]/instruments ["i-tpt"] => ["i-voice","i-tpt"]
+
+RemoveView (Delete view)
+  - /views[v-brass]/id "v-brass"
+  - /views[v-brass]/index 0
+  - /views[v-brass]/instruments ["i-tpt"]
+  - /views[v-brass]/name "Brass"
+  ~ /views[v-vocals]/index 1 => 0
+
+PlaceEvent (Note)
+  event: sec-chorus e103
+  next: 5/4
+  ~ /sections/sec-chorus/lyrics[2]/event "e3" => "e4"
+  ~ /sections/sec-chorus/lyrics[2]/text "the" => "new"
+  ~ /sections/sec-chorus/lyrics[3]/event "e4" => "e5"
+  ~ /sections/sec-chorus/lyrics[3]/text "new" => "day"
+  - /sections/sec-chorus/lyrics[4]/event "e5"
+  - /sections/sec-chorus/lyrics[4]/syllabic "single"
+  - /sections/sec-chorus/lyrics[4]/text "day"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e2]/dur [1,2] => [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/at [1,1]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/dur [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/id "e3"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/alter -1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/step "B"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3 => 4
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 5
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [3,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 2
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/step "A"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/tie true
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/at [1,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/dur [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/id "e104"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/index 3
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/step "A"
+
+PlaceEvent (Note)
+  event: sec-chorus e103
+  next: 1/2
+  ~ /sections/sec-chorus/chordSymbols[1]/at [1,1] => [5,4]
+  ~ /sections/sec-chorus/chordSymbols[2]/at [3,2] => [7,4]
+  ~ /sections/sec-chorus/staves/s-tpt/voices[0][e102]/at [1,1] => [5,4]
+  ~ /sections/sec-chorus/staves/s-tpt/voices[0][e102]/dur [1,1] => [1,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e1]/dur [1,2] => [1,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e2]/at [1,2] => [3,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e2]/dur [1,2] => [1,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e2]/index 1 => 2
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/at [1,1] => [5,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2 => 4
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/at [5,4] => [3,2]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3 => 5
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/at [3,2] => [7,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/dur [1,2] => [1,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 6
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e106]/at [3,2]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e106]/dur [1,2]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e106]/id "e106"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e106]/index 2
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e107]/at [2,1]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e107]/dur [1,4]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e107]/id "e107"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e107]/index 3
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 1
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/step "A"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/at [2,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/dur [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/id "e104"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/index 7
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/step "G"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/at [1,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/dur [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/id "e105"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/index 3
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/notes[0]/pitch/octave 5
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/notes[0]/pitch/step "C"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e108]/at [9,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e108]/dur [3,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e108]/id "e108"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e108]/index 8
+  + /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/tie true
+  + /sections/sec-chorus/staves/s-voice/voices[0][e5]/notes[0]/tie true
+
+InsertEvent (Note)
+  event: sec-chorus e103
+  next: 3/4
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e2]/at [1,2] => [3,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e2]/dur [1,2] => [1,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e2]/index 1 => 2
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2 => 3
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3 => 4
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 5
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [1,2]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 1
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/step "G"
+
+PlaceTuplet (Tuplet)
+  event: sec-chorus e103
+  id: tu1
+  next: 1/1
+  ~ /sections/sec-chorus/lyrics[2]/event "e3" => "e4"
+  ~ /sections/sec-chorus/lyrics[2]/text "the" => "new"
+  ~ /sections/sec-chorus/lyrics[3]/event "e4" => "e5"
+  ~ /sections/sec-chorus/lyrics[3]/text "new" => "day"
+  - /sections/sec-chorus/lyrics[4]/event "e5"
+  - /sections/sec-chorus/lyrics[4]/syllabic "single"
+  - /sections/sec-chorus/lyrics[4]/text "day"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/at [1,1]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/dur [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/id "e3"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/alter -1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/step "B"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3 => 5
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 6
+  + /sections/sec-chorus/staves/s-voice/tuplets[tu1]/from "e103"
+  + /sections/sec-chorus/staves/s-voice/tuplets[tu1]/id "tu1"
+  + /sections/sec-chorus/staves/s-voice/tuplets[tu1]/index 0
+  + /sections/sec-chorus/staves/s-voice/tuplets[tu1]/ratio [3,2]
+  + /sections/sec-chorus/staves/s-voice/tuplets[tu1]/to "e105"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [1,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,12]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 2
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/at [13,12]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/dur [1,12]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/id "e104"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/index 3
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/at [7,6]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/dur [1,12]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/id "e105"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/index 4
+
+AddPitch (Add note to chord)
+  event: sec-chorus e1
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[1]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[1]/pitch/octave 5
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[1]/pitch/step "E"
+
+SetPitch (Change pitch)
+  event: sec-chorus e1
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "A" => "D"
+
+SetPitches (Change pitch)
+  event: sec-chorus e1
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "A" => "F"
+
+SetAccidental (Accidental)
+  event: sec-chorus e1
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/accidental "courtesy"
+
+RemovePitch (Delete note)
+  event: sec-chorus e1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "A"
+
+DeleteEvent (Delete)
+  ~ /sections/sec-verse/lyrics[1]/event "e2" => "e3"
+  ~ /sections/sec-verse/lyrics[1]/syllabic "end" => "single"
+  ~ /sections/sec-verse/lyrics[1]/text "ing" => "light"
+  ~ /sections/sec-verse/lyrics[2]/event "e3" => "e4"
+  ~ /sections/sec-verse/lyrics[2]/text "light" => "is"
+  ~ /sections/sec-verse/lyrics[3]/event "e4" => "e5"
+  ~ /sections/sec-verse/lyrics[3]/syllabic "single" => "begin"
+  ~ /sections/sec-verse/lyrics[3]/text "is" => "ris"
+  ~ /sections/sec-verse/lyrics[4]/event "e5" => "e6"
+  ~ /sections/sec-verse/lyrics[4]/syllabic "begin" => "end"
+  ~ /sections/sec-verse/lyrics[4]/text "ris" => "ing"
+  ~ /sections/sec-verse/lyrics[5]/event "e6" => "e7"
+  ~ /sections/sec-verse/lyrics[5]/syllabic "end" => "single"
+  ~ /sections/sec-verse/lyrics[5]/text "ing" => "on"
+  ~ /sections/sec-verse/lyrics[6]/event "e7" => "e8"
+  ~ /sections/sec-verse/lyrics[6]/text "on" => "high"
+  - /sections/sec-verse/lyrics[7]/event "e8"
+  - /sections/sec-verse/lyrics[7]/syllabic "single"
+  - /sections/sec-verse/lyrics[7]/text "high"
+  - /sections/sec-verse/staves/s-voice/voices[0][e2]/at [1,4]
+  - /sections/sec-verse/staves/s-voice/voices[0][e2]/dur [1,2]
+  - /sections/sec-verse/staves/s-voice/voices[0][e2]/id "e2"
+  - /sections/sec-verse/staves/s-voice/voices[0][e2]/index 1
+  - /sections/sec-verse/staves/s-voice/voices[0][e2]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-voice/voices[0][e2]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-voice/voices[0][e2]/notes[0]/pitch/step "F"
+  ~ /sections/sec-verse/staves/s-voice/voices[0][e3]/index 2 => 1
+  ~ /sections/sec-verse/staves/s-voice/voices[0][e4]/index 3 => 2
+  ~ /sections/sec-verse/staves/s-voice/voices[0][e5]/index 4 => 3
+  ~ /sections/sec-verse/staves/s-voice/voices[0][e6]/index 5 => 4
+  ~ /sections/sec-verse/staves/s-voice/voices[0][e7]/index 6 => 5
+  ~ /sections/sec-verse/staves/s-voice/voices[0][e8]/index 7 => 6
+
+SetDuration (Change duration)
+  event: sec-chorus e103
+  next: 1/4
+  ~ /sections/sec-chorus/lines[l1]/from "e1" => "e103"
+  ~ /sections/sec-chorus/lyrics[0]/event "e1" => "e2"
+  ~ /sections/sec-chorus/lyrics[0]/text "Sing" => "out"
+  ~ /sections/sec-chorus/lyrics[1]/event "e2" => "e3"
+  ~ /sections/sec-chorus/lyrics[1]/text "out" => "the"
+  ~ /sections/sec-chorus/lyrics[2]/event "e3" => "e4"
+  ~ /sections/sec-chorus/lyrics[2]/text "the" => "new"
+  ~ /sections/sec-chorus/lyrics[3]/event "e4" => "e5"
+  ~ /sections/sec-chorus/lyrics[3]/text "new" => "day"
+  ~ /sections/sec-chorus/lyrics[4]/event "e5" => "e103"
+  ~ /sections/sec-chorus/lyrics[4]/text "day" => "Sing"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/at [0,1]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/id "e1"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/index 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "A"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [0,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/step "A"
+
+ToggleTie (Tie)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/tie true
+
+ToggleArticulation (Articulation)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/articulations ["accent"]
+
+AddGrace (Grace note)
+  event: sec-chorus e103
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e2]/index 1 => 2
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2 => 3
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3 => 4
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 5
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [1,2]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,8]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/grace "acciaccatura"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 1
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/step "B"
+
+SetChordSymbol (Chord Symbol)
+  ~ /sections/sec-chorus/chordSymbols[1]/at [1,1] => [1,2]
+  ~ /sections/sec-chorus/chordSymbols[1]/quality "maj" => "min7"
+  ~ /sections/sec-chorus/chordSymbols[1]/root "Bb" => "G"
+  ~ /sections/sec-chorus/chordSymbols[2]/at [3,2] => [1,1]
+  ~ /sections/sec-chorus/chordSymbols[2]/quality "7" => "maj"
+  ~ /sections/sec-chorus/chordSymbols[2]/root "C" => "Bb"
+  + /sections/sec-chorus/chordSymbols[1]/bass "D"
+  + /sections/sec-chorus/chordSymbols[3]/at [3,2]
+  + /sections/sec-chorus/chordSymbols[3]/quality "7"
+  + /sections/sec-chorus/chordSymbols[3]/root "C"
+
+SetLyric (Lyric)
+  ~ /sections/sec-chorus/lyrics[0]/text "Sing" => "Shine"
+  + /sections/sec-chorus/lyrics[0]/extend true
+
+SetLyric (Lyric)
+  ~ /arrangement[a3]/lyrics[1]/syllabic "end" => "begin"
+  ~ /arrangement[a3]/lyrics[1]/text "ning" => "Eve"
+
+SetRehearsalMark (Rehearsal Mark)
+  id: rm1
+  + /sections/sec-chorus/rehearsalMarks[rm1]/at [1,1]
+  + /sections/sec-chorus/rehearsalMarks[rm1]/id "rm1"
+  + /sections/sec-chorus/rehearsalMarks[rm1]/index 0
+  + /sections/sec-chorus/rehearsalMarks[rm1]/text "B"
+
+AddText (Text)
+  id: t1
+  + /sections/sec-chorus/texts[t1]/event "e1"
+  + /sections/sec-chorus/texts[t1]/id "t1"
+  + /sections/sec-chorus/texts[t1]/index 0
+  + /sections/sec-chorus/texts[t1]/text "mf"
+  + /sections/sec-chorus/texts[t1]/type "expression"
+
+AddLine (Line)
+  id: l2
+  + /sections/sec-chorus/lines[l2]/from "e3"
+  + /sections/sec-chorus/lines[l2]/id "l2"
+  + /sections/sec-chorus/lines[l2]/index 1
+  + /sections/sec-chorus/lines[l2]/to "e5"
+  + /sections/sec-chorus/lines[l2]/type "slur"
+
+RemoveLine (Delete line)
+  - /sections/sec-chorus/lines[l1]/from "e1"
+  - /sections/sec-chorus/lines[l1]/id "l1"
+  - /sections/sec-chorus/lines[l1]/index 0
+  - /sections/sec-chorus/lines[l1]/to "e2"
+  - /sections/sec-chorus/lines[l1]/type "hairpin.cresc"
+
+SetLineEnd (Line)
+  id: l1
+  ~ /sections/sec-chorus/lines[l1]/to "e2" => "e4"
+
+SetClefChange (Clef)
+  + /sections/sec-chorus/staves/s-voice/clefChanges[0]/at [1,1]
+  + /sections/sec-chorus/staves/s-voice/clefChanges[0]/clef "bass"
+
+AddBar (Add bar)
+  event: sec-chorus e103
+  next: 3/1
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [2,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 5
+
+InsertBar (Add bar)
+  next: 1/1
+  ~ /sections/sec-chorus/chordSymbols[1]/at [1,1] => [2,1]
+  ~ /sections/sec-chorus/chordSymbols[2]/at [3,2] => [5,2]
+  ~ /sections/sec-chorus/staves/s-tpt/voices[0][e102]/at [1,1] => [2,1]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/at [1,1] => [2,1]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/at [5,4] => [9,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/at [3,2] => [5,2]
+
+DeleteBars (Delete bars)
+  next: 0/1
+  ~ /sections/sec-chorus/chordSymbols[0]/root "F" => "Bb"
+  ~ /sections/sec-chorus/chordSymbols[1]/at [1,1] => [1,2]
+  ~ /sections/sec-chorus/chordSymbols[1]/quality "maj" => "7"
+  ~ /sections/sec-chorus/chordSymbols[1]/root "Bb" => "C"
+  - /sections/sec-chorus/chordSymbols[2]/at [3,2]
+  - /sections/sec-chorus/chordSymbols[2]/quality "7"
+  - /sections/sec-chorus/chordSymbols[2]/root "C"
+  - /sections/sec-chorus/lines[l1]/from "e1"
+  - /sections/sec-chorus/lines[l1]/id "l1"
+  - /sections/sec-chorus/lines[l1]/index 0
+  - /sections/sec-chorus/lines[l1]/to "e2"
+  - /sections/sec-chorus/lines[l1]/type "hairpin.cresc"
+  ~ /sections/sec-chorus/lyrics[0]/event "e1" => "e3"
+  ~ /sections/sec-chorus/lyrics[0]/text "Sing" => "the"
+  ~ /sections/sec-chorus/lyrics[1]/event "e2" => "e4"
+  ~ /sections/sec-chorus/lyrics[1]/text "out" => "new"
+  ~ /sections/sec-chorus/lyrics[2]/event "e3" => "e5"
+  ~ /sections/sec-chorus/lyrics[2]/text "the" => "day"
+  - /sections/sec-chorus/lyrics[3]/event "e4"
+  - /sections/sec-chorus/lyrics[3]/syllabic "single"
+  - /sections/sec-chorus/lyrics[3]/text "new"
+  - /sections/sec-chorus/lyrics[4]/event "e5"
+  - /sections/sec-chorus/lyrics[4]/syllabic "single"
+  - /sections/sec-chorus/lyrics[4]/text "day"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/at [0,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/dur [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/id "e101"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/index 0
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e101]/notes[0]/pitch/step "F"
+  ~ /sections/sec-chorus/staves/s-tpt/voices[0][e102]/at [1,1] => [0,1]
+  ~ /sections/sec-chorus/staves/s-tpt/voices[0][e102]/index 1 => 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/at [0,1]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/id "e1"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/index 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "A"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/at [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/id "e2"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/index 1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/octave 5
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/step "C"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/at [1,1] => [0,1]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2 => 0
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/at [5,4] => [1,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3 => 1
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/at [3,2] => [1,2]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 2
+
+Flip (Flip)
+  + /sections/sec-chorus/lines[l1]/placement "above"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/stem "down"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e2]/stem "up"
+
+SetStem (Stem)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/stem "down"
+
+SetBeam (Beam)
+  + /sections/sec-verse/staves/s-voice/voices[0][e6]/beam "start"
+
+SwapVoices (Swap voices)
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/at [0,1]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/id "e1"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/index 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "A"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/at [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/id "e2"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/index 1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/octave 5
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/step "C"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2 => 0
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3 => 1
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 2
+  + /sections/sec-chorus/staves/s-voice/voices[1][e1]/at [0,1]
+  + /sections/sec-chorus/staves/s-voice/voices[1][e1]/dur [1,2]
+  + /sections/sec-chorus/staves/s-voice/voices[1][e1]/id "e1"
+  + /sections/sec-chorus/staves/s-voice/voices[1][e1]/index 0
+  + /sections/sec-chorus/staves/s-voice/voices[1][e1]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[1][e1]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[1][e1]/notes[0]/pitch/step "A"
+  + /sections/sec-chorus/staves/s-voice/voices[1][e2]/at [1,2]
+  + /sections/sec-chorus/staves/s-voice/voices[1][e2]/dur [1,2]
+  + /sections/sec-chorus/staves/s-voice/voices[1][e2]/id "e2"
+  + /sections/sec-chorus/staves/s-voice/voices[1][e2]/index 1
+  + /sections/sec-chorus/staves/s-voice/voices[1][e2]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[1][e2]/notes[0]/pitch/octave 5
+  + /sections/sec-chorus/staves/s-voice/voices[1][e2]/notes[0]/pitch/step "C"
+
+MoveToStaff (Move to staff)
+  event: sec-chorus e3
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/at [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/dur [1,1]
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/id "e102"
+  - /sections/sec-chorus/staves/s-tpt/voices[0][e102]/index 1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/at [1,1]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/dur [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/id "e3"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/alter -1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e3]/notes[0]/pitch/step "B"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/at [5,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/dur [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/id "e4"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/step "A"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 2
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e3]/at [1,1]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e3]/dur [1,4]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e3]/id "e3"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e3]/index 1
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e3]/notes[0]/pitch/alter -1
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e3]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e3]/notes[0]/pitch/step "B"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e4]/at [5,4]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e4]/dur [1,4]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e4]/id "e4"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e4]/index 2
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e4]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e4]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e4]/notes[0]/pitch/step "A"
+
+CopyPassage (Copy)
+  event: sec-chorus e102
+  next: 2/1
+  ~ /sections/sec-chorus/staves/s-tpt/voices[0][e102]/dur [1,1] => [1,6]
+  + /sections/sec-chorus/lines[l2]/from "e102"
+  + /sections/sec-chorus/lines[l2]/id "l2"
+  + /sections/sec-chorus/lines[l2]/index 1
+  + /sections/sec-chorus/lines[l2]/to "e104"
+  + /sections/sec-chorus/lines[l2]/type "slur"
+  + /sections/sec-chorus/lyrics[5]/event "e102"
+  + /sections/sec-chorus/lyrics[5]/syllabic "begin"
+  + /sections/sec-chorus/lyrics[5]/text "ris"
+  + /sections/sec-chorus/lyrics[6]/event "e103"
+  + /sections/sec-chorus/lyrics[6]/syllabic "end"
+  + /sections/sec-chorus/lyrics[6]/text "ing"
+  + /sections/sec-chorus/lyrics[7]/event "e104"
+  + /sections/sec-chorus/lyrics[7]/syllabic "single"
+  + /sections/sec-chorus/lyrics[7]/text "on"
+  + /sections/sec-chorus/lyrics[8]/event "e105"
+  + /sections/sec-chorus/lyrics[8]/syllabic "single"
+  + /sections/sec-chorus/lyrics[8]/text "high"
+  + /sections/sec-chorus/staves/s-tpt/tuplets[tu1]/from "e102"
+  + /sections/sec-chorus/staves/s-tpt/tuplets[tu1]/id "tu1"
+  + /sections/sec-chorus/staves/s-tpt/tuplets[tu1]/index 0
+  + /sections/sec-chorus/staves/s-tpt/tuplets[tu1]/ratio [3,2]
+  + /sections/sec-chorus/staves/s-tpt/tuplets[tu1]/to "e104"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e102]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e102]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e102]/notes[0]/pitch/step "G"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e103]/at [7,6]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e103]/dur [1,6]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e103]/index 2
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e103]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e103]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e103]/notes[0]/pitch/step "A"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e104]/at [4,3]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e104]/dur [1,6]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e104]/id "e104"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e104]/index 3
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e104]/notes[0]/pitch/alter -1
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e104]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e104]/notes[0]/pitch/step "B"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e105]/at [3,2]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e105]/dur [1,2]
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e105]/id "e105"
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e105]/index 4
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e105]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e105]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-tpt/voices[0][e105]/notes[0]/pitch/step "A"
+
+PastePassage (Paste)
+  event: sec-chorus e103
+  next: 1/1
+  ~ /sections/sec-chorus/lines[l1]/from "e1" => "e103"
+  ~ /sections/sec-chorus/lines[l1]/to "e2" => "e105"
+  ~ /sections/sec-chorus/lines[l1]/type "hairpin.cresc" => "slur"
+  ~ /sections/sec-chorus/lyrics[0]/event "e1" => "e103"
+  ~ /sections/sec-chorus/lyrics[0]/syllabic "single" => "begin"
+  ~ /sections/sec-chorus/lyrics[0]/text "Sing" => "ris"
+  ~ /sections/sec-chorus/lyrics[1]/event "e2" => "e104"
+  ~ /sections/sec-chorus/lyrics[1]/syllabic "single" => "end"
+  ~ /sections/sec-chorus/lyrics[1]/text "out" => "ing"
+  ~ /sections/sec-chorus/lyrics[2]/event "e3" => "e105"
+  ~ /sections/sec-chorus/lyrics[2]/text "the" => "on"
+  ~ /sections/sec-chorus/lyrics[3]/event "e4" => "e106"
+  ~ /sections/sec-chorus/lyrics[3]/text "new" => "high"
+  ~ /sections/sec-chorus/lyrics[4]/event "e5" => "e3"
+  ~ /sections/sec-chorus/lyrics[4]/text "day" => "the"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/at [0,1]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/id "e1"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/index 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/pitch/step "A"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/at [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/dur [1,2]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/id "e2"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/index 1
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/octave 5
+  - /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[0]/pitch/step "C"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2 => 4
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3 => 5
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 6
+  + /sections/sec-chorus/lyrics[5]/event "e4"
+  + /sections/sec-chorus/lyrics[5]/syllabic "single"
+  + /sections/sec-chorus/lyrics[5]/text "new"
+  + /sections/sec-chorus/lyrics[6]/event "e5"
+  + /sections/sec-chorus/lyrics[6]/syllabic "single"
+  + /sections/sec-chorus/lyrics[6]/text "day"
+  + /sections/sec-chorus/staves/s-voice/tuplets[tu1]/from "e103"
+  + /sections/sec-chorus/staves/s-voice/tuplets[tu1]/id "tu1"
+  + /sections/sec-chorus/staves/s-voice/tuplets[tu1]/index 0
+  + /sections/sec-chorus/staves/s-voice/tuplets[tu1]/ratio [3,2]
+  + /sections/sec-chorus/staves/s-voice/tuplets[tu1]/to "e105"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [0,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [1,6]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/notes[0]/pitch/step "G"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/at [1,6]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/dur [1,6]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/id "e104"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/index 1
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/step "A"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/at [1,3]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/dur [1,6]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/id "e105"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/index 2
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/notes[0]/pitch/alter -1
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e105]/notes[0]/pitch/step "B"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e106]/at [1,2]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e106]/dur [1,2]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e106]/id "e106"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e106]/index 3
+  + /sections/sec-chorus/staves/s-voice/voices[0][e106]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e106]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e106]/notes[0]/pitch/step "A"
+
+ClearPassage (Delete)
+  next: 5/4
+  - /sections/sec-verse/lines[l1]/from "e5"
+  - /sections/sec-verse/lines[l1]/id "l1"
+  - /sections/sec-verse/lines[l1]/index 0
+  - /sections/sec-verse/lines[l1]/to "e7"
+  - /sections/sec-verse/lines[l1]/type "slur"
+  - /sections/sec-verse/lyrics[4]/event "e5"
+  - /sections/sec-verse/lyrics[4]/syllabic "begin"
+  - /sections/sec-verse/lyrics[4]/text "ris"
+  - /sections/sec-verse/lyrics[5]/event "e6"
+  - /sections/sec-verse/lyrics[5]/syllabic "end"
+  - /sections/sec-verse/lyrics[5]/text "ing"
+  - /sections/sec-verse/lyrics[6]/event "e7"
+  - /sections/sec-verse/lyrics[6]/syllabic "single"
+  - /sections/sec-verse/lyrics[6]/text "on"
+  - /sections/sec-verse/lyrics[7]/event "e8"
+  - /sections/sec-verse/lyrics[7]/syllabic "single"
+  - /sections/sec-verse/lyrics[7]/text "high"
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/at [5,4]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/dur [1,2]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/id "e103"
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/index 2
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-tpt/voices[0][e103]/notes[0]/pitch/step "F"
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/at [7,4]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/dur [1,2]
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/id "e104"
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/index 3
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/notes[0]/pitch/octave 5
+  - /sections/sec-verse/staves/s-tpt/voices[0][e104]/notes[0]/pitch/step "C"
+  - /sections/sec-verse/staves/s-voice/tuplets[tu1]/from "e5"
+  - /sections/sec-verse/staves/s-voice/tuplets[tu1]/id "tu1"
+  - /sections/sec-verse/staves/s-voice/tuplets[tu1]/index 0
+  - /sections/sec-verse/staves/s-voice/tuplets[tu1]/ratio [3,2]
+  - /sections/sec-verse/staves/s-voice/tuplets[tu1]/to "e7"
+  - /sections/sec-verse/staves/s-voice/voices[0][e5]/at [5,4]
+  - /sections/sec-verse/staves/s-voice/voices[0][e5]/dur [1,6]
+  - /sections/sec-verse/staves/s-voice/voices[0][e5]/id "e5"
+  - /sections/sec-verse/staves/s-voice/voices[0][e5]/index 4
+  - /sections/sec-verse/staves/s-voice/voices[0][e5]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-voice/voices[0][e5]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-voice/voices[0][e5]/notes[0]/pitch/step "G"
+  - /sections/sec-verse/staves/s-voice/voices[0][e6]/at [17,12]
+  - /sections/sec-verse/staves/s-voice/voices[0][e6]/dur [1,6]
+  - /sections/sec-verse/staves/s-voice/voices[0][e6]/id "e6"
+  - /sections/sec-verse/staves/s-voice/voices[0][e6]/index 5
+  - /sections/sec-verse/staves/s-voice/voices[0][e6]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-voice/voices[0][e6]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-voice/voices[0][e6]/notes[0]/pitch/step "A"
+  - /sections/sec-verse/staves/s-voice/voices[0][e7]/at [19,12]
+  - /sections/sec-verse/staves/s-voice/voices[0][e7]/dur [1,6]
+  - /sections/sec-verse/staves/s-voice/voices[0][e7]/id "e7"
+  - /sections/sec-verse/staves/s-voice/voices[0][e7]/index 6
+  - /sections/sec-verse/staves/s-voice/voices[0][e7]/notes[0]/pitch/alter -1
+  - /sections/sec-verse/staves/s-voice/voices[0][e7]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-voice/voices[0][e7]/notes[0]/pitch/step "B"
+  - /sections/sec-verse/staves/s-voice/voices[0][e8]/at [7,4]
+  - /sections/sec-verse/staves/s-voice/voices[0][e8]/dur [1,2]
+  - /sections/sec-verse/staves/s-voice/voices[0][e8]/id "e8"
+  - /sections/sec-verse/staves/s-voice/voices[0][e8]/index 7
+  - /sections/sec-verse/staves/s-voice/voices[0][e8]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-voice/voices[0][e8]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-voice/voices[0][e8]/notes[0]/pitch/step "A"
+  + /sections/sec-verse/staves/s-tpt/voices[0][e106]/at [5,4]
+  + /sections/sec-verse/staves/s-tpt/voices[0][e106]/dur [1,1]
+  + /sections/sec-verse/staves/s-tpt/voices[0][e106]/id "e106"
+  + /sections/sec-verse/staves/s-tpt/voices[0][e106]/index 2
+  + /sections/sec-verse/staves/s-voice/voices[0][e105]/at [5,4]
+  + /sections/sec-verse/staves/s-voice/voices[0][e105]/dur [1,1]
+  + /sections/sec-verse/staves/s-voice/voices[0][e105]/id "e105"
+  + /sections/sec-verse/staves/s-voice/voices[0][e105]/index 4
+
+AddPitches (Add note to chord)
+  event: sec-chorus e1
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[1]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[1]/pitch/octave 5
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[1]/pitch/step "C"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[2]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[2]/pitch/octave 5
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[2]/pitch/step "E"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[1]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[1]/pitch/octave 5
+  + /sections/sec-chorus/staves/s-voice/voices[0][e2]/notes[1]/pitch/step "E"
+
+MoveInTime (Move notes)
+  ~ /sections/sec-chorus/lyrics[3]/event "e4" => "e5"
+  ~ /sections/sec-chorus/lyrics[3]/text "new" => "day"
+  - /sections/sec-chorus/lyrics[4]/event "e5"
+  - /sections/sec-chorus/lyrics[4]/syllabic "single"
+  - /sections/sec-chorus/lyrics[4]/text "day"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/at [1,1] => [9,8]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/at [5,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/dur [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/id "e4"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/step "A"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 3
+
+Lengthen (Change duration)
+  ~ /sections/sec-chorus/lyrics[3]/event "e4" => "e5"
+  ~ /sections/sec-chorus/lyrics[3]/text "new" => "day"
+  - /sections/sec-chorus/lyrics[4]/event "e5"
+  - /sections/sec-chorus/lyrics[4]/syllabic "single"
+  - /sections/sec-chorus/lyrics[4]/text "day"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/dur [1,4] => [3,8]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/at [5,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/dur [1,4]
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/id "e4"
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/alter 0
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/octave 4
+  - /sections/sec-chorus/staves/s-voice/voices[0][e4]/notes[0]/pitch/step "A"
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 3
+
+Split (Split notes)
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e1]/dur [1,2] => [1,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e2]/index 1 => 2
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/index 2 => 3
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/index 3 => 4
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/index 4 => 5
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/at [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/dur [1,4]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/id "e104"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/index 1
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/alter 0
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/octave 4
+  + /sections/sec-chorus/staves/s-voice/voices[0][e104]/notes[0]/pitch/step "A"
+
+SetSlash (Slashes)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/slash true
+
+SetTempoChange (Tempo)
+  + /sections/sec-chorus/tempoChanges[0]/at [1,1]
+  + /sections/sec-chorus/tempoChanges[0]/beatUnit [1,4]
+  + /sections/sec-chorus/tempoChanges[0]/bpm 60
+  + /sections/sec-chorus/tempoChanges[0]/metronome true
+  + /sections/sec-chorus/tempoChanges[0]/text "Slower"
+
+SetBarline (Barline)
+  + /sections/sec-chorus/barlines[0]/at [1,1]
+  + /sections/sec-chorus/barlines[0]/type "double"
+
+AddTextAt (Text)
+  id: t1
+  + /sections/sec-chorus/texts[t1]/at [1,1]
+  + /sections/sec-chorus/texts[t1]/id "t1"
+  + /sections/sec-chorus/texts[t1]/index 0
+  + /sections/sec-chorus/texts[t1]/staff "s-voice"
+  + /sections/sec-chorus/texts[t1]/text "div."
+  + /sections/sec-chorus/texts[t1]/type "technique"
+
+DeleteEnding (Delete alternate ending)
+  section: sec-a
+  entry: 0
+  - /arrangement[a2]/id "a2"
+  - /arrangement[a2]/index 1
+  - /arrangement[a2]/sectionId "sec-a-end1"
+  - /arrangement[a3]/id "a3"
+  - /arrangement[a3]/index 2
+  - /arrangement[a3]/sectionId "sec-a"
+  - /arrangement[a4]/id "a4"
+  - /arrangement[a4]/index 3
+  - /arrangement[a4]/sectionId "sec-a-end2"
+  - /sections/sec-a-end1/endingNumber 1
+  - /sections/sec-a-end1/endingOf "sec-a"
+  - /sections/sec-a-end1/key/fifths 1
+  - /sections/sec-a-end1/name "Ending 1"
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e1]/at [0,1]
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e1]/dur [1,4]
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e1]/id "e1"
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e1]/index 0
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e1]/notes[0]/pitch/alter 0
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e1]/notes[0]/pitch/octave 5
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e1]/notes[0]/pitch/step "C"
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e2]/at [1,4]
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e2]/dur [1,8]
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e2]/id "e2"
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e2]/index 1
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e2]/notes[0]/pitch/alter 0
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e2]/notes[0]/pitch/octave 4
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e2]/notes[0]/pitch/step "B"
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e3]/at [3,8]
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e3]/dur [1,4]
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e3]/id "e3"
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e3]/index 2
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e3]/notes[0]/pitch/alter 0
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e3]/notes[0]/pitch/octave 4
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e3]/notes[0]/pitch/step "A"
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e4]/at [5,8]
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e4]/dur [1,8]
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e4]/id "e4"
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e4]/index 3
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e4]/notes[0]/pitch/alter 0
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e4]/notes[0]/pitch/octave 5
+  - /sections/sec-a-end1/staves/s-vln/voices[0][e4]/notes[0]/pitch/step "D"
+  - /sections/sec-a-end1/time/beatType 8
+  - /sections/sec-a-end1/time/beats 6
+  - /sections/sec-a-end2/endingNumber 2
+  - /sections/sec-a-end2/endingOf "sec-a"
+  - /sections/sec-a-end2/key/fifths 1
+  - /sections/sec-a-end2/name "Ending 2"
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e1]/at [0,1]
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e1]/dur [3,8]
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e1]/id "e1"
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e1]/index 0
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e1]/notes[0]/pitch/alter 0
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e1]/notes[0]/pitch/octave 4
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e1]/notes[0]/pitch/step "A"
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e2]/at [3,8]
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e2]/dur [3,8]
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e2]/id "e2"
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e2]/index 1
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e2]/notes[0]/pitch/alter 0
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e2]/notes[0]/pitch/octave 4
+  - /sections/sec-a-end2/staves/s-vln/voices[0][e2]/notes[0]/pitch/step "G"
+  - /sections/sec-a-end2/time/beatType 8
+  - /sections/sec-a-end2/time/beats 6
+  + /sections/sec-a/staves/s-vln/voices[0][e10]/at [9,4]
+  + /sections/sec-a/staves/s-vln/voices[0][e10]/dur [1,8]
+  + /sections/sec-a/staves/s-vln/voices[0][e10]/id "e10"
+  + /sections/sec-a/staves/s-vln/voices[0][e10]/index 9
+  + /sections/sec-a/staves/s-vln/voices[0][e10]/notes[0]/pitch/alter 0
+  + /sections/sec-a/staves/s-vln/voices[0][e10]/notes[0]/pitch/octave 5
+  + /sections/sec-a/staves/s-vln/voices[0][e10]/notes[0]/pitch/step "D"
+  + /sections/sec-a/staves/s-vln/voices[0][e7]/at [13,8]
+  + /sections/sec-a/staves/s-vln/voices[0][e7]/dur [1,4]
+  + /sections/sec-a/staves/s-vln/voices[0][e7]/id "e7"
+  + /sections/sec-a/staves/s-vln/voices[0][e7]/index 6
+  + /sections/sec-a/staves/s-vln/voices[0][e7]/notes[0]/pitch/alter 0
+  + /sections/sec-a/staves/s-vln/voices[0][e7]/notes[0]/pitch/octave 5
+  + /sections/sec-a/staves/s-vln/voices[0][e7]/notes[0]/pitch/step "C"
+  + /sections/sec-a/staves/s-vln/voices[0][e8]/at [15,8]
+  + /sections/sec-a/staves/s-vln/voices[0][e8]/dur [1,8]
+  + /sections/sec-a/staves/s-vln/voices[0][e8]/id "e8"
+  + /sections/sec-a/staves/s-vln/voices[0][e8]/index 7
+  + /sections/sec-a/staves/s-vln/voices[0][e8]/notes[0]/pitch/alter 0
+  + /sections/sec-a/staves/s-vln/voices[0][e8]/notes[0]/pitch/octave 4
+  + /sections/sec-a/staves/s-vln/voices[0][e8]/notes[0]/pitch/step "B"
+  + /sections/sec-a/staves/s-vln/voices[0][e9]/at [2,1]
+  + /sections/sec-a/staves/s-vln/voices[0][e9]/dur [1,4]
+  + /sections/sec-a/staves/s-vln/voices[0][e9]/id "e9"
+  + /sections/sec-a/staves/s-vln/voices[0][e9]/index 8
+  + /sections/sec-a/staves/s-vln/voices[0][e9]/notes[0]/pitch/alter 0
+  + /sections/sec-a/staves/s-vln/voices[0][e9]/notes[0]/pitch/octave 4
+  + /sections/sec-a/staves/s-vln/voices[0][e9]/notes[0]/pitch/step "A"
+
+Duplicate (Duplicate section)
+  section: sec-a-2
+  entry: 4
+  + /arrangement[a5]/id "a5"
+  + /arrangement[a5]/index 4
+  + /arrangement[a5]/sectionId "sec-a-2"
+  + /arrangement[a6]/id "a6"
+  + /arrangement[a6]/index 5
+  + /arrangement[a6]/sectionId "sec-a-2-end1"
+  + /arrangement[a7]/id "a7"
+  + /arrangement[a7]/index 6
+  + /arrangement[a7]/sectionId "sec-a-2"
+  + /arrangement[a8]/id "a8"
+  + /arrangement[a8]/index 7
+  + /arrangement[a8]/sectionId "sec-a-2-end2"
+  + /sections/sec-a-2-end1/endingNumber 1
+  + /sections/sec-a-2-end1/endingOf "sec-a-2"
+  + /sections/sec-a-2-end1/key/fifths 1
+  + /sections/sec-a-2-end1/name "Ending 1"
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e1]/at [0,1]
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e1]/dur [1,4]
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e1]/id "e1"
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e1]/index 0
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e1]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e1]/notes[0]/pitch/octave 5
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e1]/notes[0]/pitch/step "C"
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e2]/at [1,4]
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e2]/dur [1,8]
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e2]/id "e2"
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e2]/index 1
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e2]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e2]/notes[0]/pitch/octave 4
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e2]/notes[0]/pitch/step "B"
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e3]/at [3,8]
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e3]/dur [1,4]
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e3]/id "e3"
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e3]/index 2
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e3]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e3]/notes[0]/pitch/octave 4
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e3]/notes[0]/pitch/step "A"
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e4]/at [5,8]
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e4]/dur [1,8]
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e4]/id "e4"
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e4]/index 3
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e4]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e4]/notes[0]/pitch/octave 5
+  + /sections/sec-a-2-end1/staves/s-vln/voices[0][e4]/notes[0]/pitch/step "D"
+  + /sections/sec-a-2-end1/time/beatType 8
+  + /sections/sec-a-2-end1/time/beats 6
+  + /sections/sec-a-2-end2/endingNumber 2
+  + /sections/sec-a-2-end2/endingOf "sec-a-2"
+  + /sections/sec-a-2-end2/key/fifths 1
+  + /sections/sec-a-2-end2/name "Ending 2"
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e1]/at [0,1]
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e1]/dur [3,8]
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e1]/id "e1"
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e1]/index 0
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e1]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e1]/notes[0]/pitch/octave 4
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e1]/notes[0]/pitch/step "A"
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e2]/at [3,8]
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e2]/dur [3,8]
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e2]/id "e2"
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e2]/index 1
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e2]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e2]/notes[0]/pitch/octave 4
+  + /sections/sec-a-2-end2/staves/s-vln/voices[0][e2]/notes[0]/pitch/step "G"
+  + /sections/sec-a-2-end2/time/beatType 8
+  + /sections/sec-a-2-end2/time/beats 6
+  + /sections/sec-a-2/key/fifths 1
+  + /sections/sec-a-2/lines[l1]/from "e3"
+  + /sections/sec-a-2/lines[l1]/id "l1"
+  + /sections/sec-a-2/lines[l1]/index 0
+  + /sections/sec-a-2/lines[l1]/to "e4"
+  + /sections/sec-a-2/lines[l1]/type "slur"
+  + /sections/sec-a-2/lines[l2]/from "e2"
+  + /sections/sec-a-2/lines[l2]/id "l2"
+  + /sections/sec-a-2/lines[l2]/index 1
+  + /sections/sec-a-2/lines[l2]/to "e2"
+  + /sections/sec-a-2/lines[l2]/type "trill"
+  + /sections/sec-a-2/lines[l3]/from "e5"
+  + /sections/sec-a-2/lines[l3]/id "l3"
+  + /sections/sec-a-2/lines[l3]/index 2
+  + /sections/sec-a-2/lines[l3]/to "e6"
+  + /sections/sec-a-2/lines[l3]/type "glissando"
+  + /sections/sec-a-2/name "A 2"
+  + /sections/sec-a-2/pickup [1,8]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e1]/at [0,1]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e1]/dur [1,8]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e1]/id "e1"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e1]/index 0
+  + /sections/sec-a-2/staves/s-vln/voices[0][e1]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2/staves/s-vln/voices[0][e1]/notes[0]/pitch/octave 5
+  + /sections/sec-a-2/staves/s-vln/voices[0][e1]/notes[0]/pitch/step "D"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e2]/at [1,8]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e2]/dur [3,8]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e2]/id "e2"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e2]/index 1
+  + /sections/sec-a-2/staves/s-vln/voices[0][e2]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2/staves/s-vln/voices[0][e2]/notes[0]/pitch/octave 5
+  + /sections/sec-a-2/staves/s-vln/voices[0][e2]/notes[0]/pitch/step "G"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e3]/at [1,2]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e3]/dur [1,8]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e3]/id "e3"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e3]/index 2
+  + /sections/sec-a-2/staves/s-vln/voices[0][e3]/notes[0]/pitch/alter 1
+  + /sections/sec-a-2/staves/s-vln/voices[0][e3]/notes[0]/pitch/octave 5
+  + /sections/sec-a-2/staves/s-vln/voices[0][e3]/notes[0]/pitch/step "F"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e4]/at [5,8]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e4]/dur [1,4]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e4]/id "e4"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e4]/index 3
+  + /sections/sec-a-2/staves/s-vln/voices[0][e4]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2/staves/s-vln/voices[0][e4]/notes[0]/pitch/octave 5
+  + /sections/sec-a-2/staves/s-vln/voices[0][e4]/notes[0]/pitch/step "E"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e5]/at [7,8]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e5]/dur [3,8]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e5]/id "e5"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e5]/index 4
+  + /sections/sec-a-2/staves/s-vln/voices[0][e5]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2/staves/s-vln/voices[0][e5]/notes[0]/pitch/octave 5
+  + /sections/sec-a-2/staves/s-vln/voices[0][e5]/notes[0]/pitch/step "D"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e6]/at [5,4]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e6]/dur [3,8]
+  + /sections/sec-a-2/staves/s-vln/voices[0][e6]/id "e6"
+  + /sections/sec-a-2/staves/s-vln/voices[0][e6]/index 5
+  + /sections/sec-a-2/staves/s-vln/voices[0][e6]/notes[0]/pitch/alter 0
+  + /sections/sec-a-2/staves/s-vln/voices[0][e6]/notes[0]/pitch/octave 4
+  + /sections/sec-a-2/staves/s-vln/voices[0][e6]/notes[0]/pitch/step "B"
+  + /sections/sec-a-2/tempo/beatUnit [3,8]
+  + /sections/sec-a-2/tempo/bpm 60
+  + /sections/sec-a-2/tempo/text "Lilting"
+  + /sections/sec-a-2/time/beatType 8
+  + /sections/sec-a-2/time/beats 6
+
+Duplicate (Duplicate section)
+  section: sec-a-end3
+  entry: 5
+  + /arrangement[a5]/id "a5"
+  + /arrangement[a5]/index 4
+  + /arrangement[a5]/sectionId "sec-a"
+  + /arrangement[a6]/id "a6"
+  + /arrangement[a6]/index 5
+  + /arrangement[a6]/sectionId "sec-a-end3"
+  + /sections/sec-a-end3/endingNumber 3
+  + /sections/sec-a-end3/endingOf "sec-a"
+  + /sections/sec-a-end3/key/fifths 1
+  + /sections/sec-a-end3/name "Ending 3"
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e1]/at [0,1]
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e1]/dur [1,4]
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e1]/id "e1"
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e1]/index 0
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e1]/notes[0]/pitch/alter 0
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e1]/notes[0]/pitch/octave 5
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e1]/notes[0]/pitch/step "C"
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e2]/at [1,4]
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e2]/dur [1,8]
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e2]/id "e2"
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e2]/index 1
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e2]/notes[0]/pitch/alter 0
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e2]/notes[0]/pitch/octave 4
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e2]/notes[0]/pitch/step "B"
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e3]/at [3,8]
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e3]/dur [1,4]
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e3]/id "e3"
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e3]/index 2
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e3]/notes[0]/pitch/alter 0
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e3]/notes[0]/pitch/octave 4
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e3]/notes[0]/pitch/step "A"
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e4]/at [5,8]
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e4]/dur [1,8]
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e4]/id "e4"
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e4]/index 3
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e4]/notes[0]/pitch/alter 0
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e4]/notes[0]/pitch/octave 5
+  + /sections/sec-a-end3/staves/s-vln/voices[0][e4]/notes[0]/pitch/step "D"
+  + /sections/sec-a-end3/time/beatType 8
+  + /sections/sec-a-end3/time/beats 6
+
+RemoveInstrument (Remove instrument)
+  ~ /brackets[0]/instruments ["i-voice","i-sax"] => ["i-voice"]
+  ~ /instruments[i-bass]/index 3 => 2
+  ~ /instruments[i-gtr]/index 2 => 1
+  - /instruments[i-sax]/id "i-sax"
+  - /instruments[i-sax]/index 1
+  - /instruments[i-sax]/name "Alto Saxophone"
+  - /instruments[i-sax]/playback/program 65
+  - /instruments[i-sax]/shortName "A. Sax"
+  - /instruments[i-sax]/showChordSymbols false
+  - /instruments[i-sax]/staves[s-sax]/clef "treble"
+  - /instruments[i-sax]/staves[s-sax]/id "s-sax"
+  - /instruments[i-sax]/staves[s-sax]/index 0
+  - /instruments[i-sax]/staves[s-sax]/staffType "standard"
+  - /instruments[i-sax]/transposition/chromatic -9
+  - /instruments[i-sax]/transposition/diatonic -5
+  - /instruments[i-sax]/type "saxophone.alto"
+  - /sections/sec-bridge/lines[l1]/from "x9"
+  - /sections/sec-bridge/lines[l1]/id "l1"
+  - /sections/sec-bridge/lines[l1]/index 0
+  - /sections/sec-bridge/lines[l1]/niente true
+  - /sections/sec-bridge/lines[l1]/to "x11"
+  - /sections/sec-bridge/lines[l1]/type "hairpin.dim"
+  ~ /sections/sec-bridge/lines[l2]/index 1 => 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x10]/at [5,2]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x10]/dur [1,2]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x10]/id "x10"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x10]/index 9
+  - /sections/sec-bridge/staves/s-sax/voices[0][x11]/at [3,1]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x11]/dur [1,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x11]/id "x11"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x11]/index 10
+  - /sections/sec-bridge/staves/s-sax/voices[0][x11]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x11]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x11]/notes[0]/pitch/step "D"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x12]/at [13,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x12]/dur [1,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x12]/id "x12"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x12]/index 11
+  - /sections/sec-bridge/staves/s-sax/voices[0][x12]/notes[0]/accidental "courtesy"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x12]/notes[0]/pitch/alter 1
+  - /sections/sec-bridge/staves/s-sax/voices[0][x12]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x12]/notes[0]/pitch/step "C"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x13]/at [7,2]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x13]/dur [1,2]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x13]/id "x13"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x13]/index 12
+  - /sections/sec-bridge/staves/s-sax/voices[0][x13]/notes[0]/pitch/alter -1
+  - /sections/sec-bridge/staves/s-sax/voices[0][x13]/notes[0]/pitch/octave 4
+  - /sections/sec-bridge/staves/s-sax/voices[0][x13]/notes[0]/pitch/step "B"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x1]/at [0,1]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x1]/dur [1,1]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x1]/id "x1"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x1]/index 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/at [1,1]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/dur [1,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/grace "acciaccatura"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/id "x2"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/index 1
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/notes[0]/pitch/alter -1
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/notes[0]/pitch/octave 4
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/notes[0]/pitch/step "B"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/at [1,1]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/beam "start"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/dur [1,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/id "x3"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/index 2
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/notes[0]/pitch/step "C"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/at [9,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/dur [1,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/id "x4"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/index 3
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/notes[0]/pitch/step "D"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/at [5,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/beam "start"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/dur [1,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/id "x5"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/index 4
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/notes[0]/pitch/alter -1
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/notes[0]/pitch/step "E"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/at [11,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/dur [1,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/id "x6"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/index 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/notes[0]/pitch/step "F"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/at [3,2]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/dur [1,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/id "x7"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/index 6
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/notes[0]/pitch/step "G"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/at [7,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/dur [1,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/id "x8"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/index 7
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/notes[0]/pitch/step "F"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x9]/articulations ["fermata"]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x9]/at [2,1]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x9]/dur [1,2]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x9]/id "x9"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x9]/index 8
+  - /sections/sec-bridge/staves/s-sax/voices[0][x9]/notes[0]/pitch/alter -1
+  - /sections/sec-bridge/staves/s-sax/voices[0][x9]/notes[0]/pitch/octave 4
+  - /sections/sec-bridge/staves/s-sax/voices[0][x9]/notes[0]/pitch/step "B"
+  - /sections/sec-bridge/texts[t2]/event "x3"
+  - /sections/sec-bridge/texts[t2]/id "t2"
+  - /sections/sec-bridge/texts[t2]/index 1
+  - /sections/sec-bridge/texts[t2]/text "f"
+  - /sections/sec-bridge/texts[t2]/type "expression"
+  ~ /sections/sec-bridge/texts[t3]/index 2 => 1
+  - /sections/sec-intro/lines[l1]/from "x1"
+  - /sections/sec-intro/lines[l1]/id "l1"
+  - /sections/sec-intro/lines[l1]/index 0
+  - /sections/sec-intro/lines[l1]/to "x6"
+  - /sections/sec-intro/lines[l1]/type "hairpin.cresc"
+  - /sections/sec-intro/staves/s-sax/voices[0][x10]/at [21,16]
+  - /sections/sec-intro/staves/s-sax/voices[0][x10]/dur [1,16]
+  - /sections/sec-intro/staves/s-sax/voices[0][x10]/id "x10"
+  - /sections/sec-intro/staves/s-sax/voices[0][x10]/index 9
+  - /sections/sec-intro/staves/s-sax/voices[0][x10]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x10]/notes[0]/pitch/octave 5
+  - /sections/sec-intro/staves/s-sax/voices[0][x10]/notes[0]/pitch/step "D"
+  - /sections/sec-intro/staves/s-sax/voices[0][x11]/at [11,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x11]/dur [1,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x11]/id "x11"
+  - /sections/sec-intro/staves/s-sax/voices[0][x11]/index 10
+  - /sections/sec-intro/staves/s-sax/voices[0][x11]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x11]/notes[0]/pitch/octave 4
+  - /sections/sec-intro/staves/s-sax/voices[0][x11]/notes[0]/pitch/step "B"
+  - /sections/sec-intro/staves/s-sax/voices[0][x12]/articulations ["tenuto"]
+  - /sections/sec-intro/staves/s-sax/voices[0][x12]/at [3,2]
+  - /sections/sec-intro/staves/s-sax/voices[0][x12]/dur [1,4]
+  - /sections/sec-intro/staves/s-sax/voices[0][x12]/id "x12"
+  - /sections/sec-intro/staves/s-sax/voices[0][x12]/index 11
+  - /sections/sec-intro/staves/s-sax/voices[0][x12]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x12]/notes[0]/pitch/octave 4
+  - /sections/sec-intro/staves/s-sax/voices[0][x12]/notes[0]/pitch/step "A"
+  - /sections/sec-intro/staves/s-sax/voices[0][x1]/articulations ["accent"]
+  - /sections/sec-intro/staves/s-sax/voices[0][x1]/at [0,1]
+  - /sections/sec-intro/staves/s-sax/voices[0][x1]/dur [1,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x1]/id "x1"
+  - /sections/sec-intro/staves/s-sax/voices[0][x1]/index 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x1]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x1]/notes[0]/pitch/octave 5
+  - /sections/sec-intro/staves/s-sax/voices[0][x1]/notes[0]/pitch/step "D"
+  - /sections/sec-intro/staves/s-sax/voices[0][x2]/at [1,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x2]/dur [1,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x2]/id "x2"
+  - /sections/sec-intro/staves/s-sax/voices[0][x2]/index 1
+  - /sections/sec-intro/staves/s-sax/voices[0][x2]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x2]/notes[0]/pitch/octave 4
+  - /sections/sec-intro/staves/s-sax/voices[0][x2]/notes[0]/pitch/step "B"
+  - /sections/sec-intro/staves/s-sax/voices[0][x3]/articulations ["staccato"]
+  - /sections/sec-intro/staves/s-sax/voices[0][x3]/at [1,4]
+  - /sections/sec-intro/staves/s-sax/voices[0][x3]/dur [1,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x3]/id "x3"
+  - /sections/sec-intro/staves/s-sax/voices[0][x3]/index 2
+  - /sections/sec-intro/staves/s-sax/voices[0][x3]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x3]/notes[0]/pitch/octave 4
+  - /sections/sec-intro/staves/s-sax/voices[0][x3]/notes[0]/pitch/step "G"
+  - /sections/sec-intro/staves/s-sax/voices[0][x4]/articulations ["staccato"]
+  - /sections/sec-intro/staves/s-sax/voices[0][x4]/at [3,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x4]/dur [1,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x4]/id "x4"
+  - /sections/sec-intro/staves/s-sax/voices[0][x4]/index 3
+  - /sections/sec-intro/staves/s-sax/voices[0][x4]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x4]/notes[0]/pitch/octave 4
+  - /sections/sec-intro/staves/s-sax/voices[0][x4]/notes[0]/pitch/step "A"
+  - /sections/sec-intro/staves/s-sax/voices[0][x5]/at [1,2]
+  - /sections/sec-intro/staves/s-sax/voices[0][x5]/dur [1,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x5]/id "x5"
+  - /sections/sec-intro/staves/s-sax/voices[0][x5]/index 4
+  - /sections/sec-intro/staves/s-sax/voices[0][x5]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x5]/notes[0]/pitch/octave 4
+  - /sections/sec-intro/staves/s-sax/voices[0][x5]/notes[0]/pitch/step "B"
+  - /sections/sec-intro/staves/s-sax/voices[0][x6]/at [5,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x6]/dur [1,8]
+  - /sections/sec-intro/staves/s-sax/voices[0][x6]/id "x6"
+  - /sections/sec-intro/staves/s-sax/voices[0][x6]/index 5
+  - /sections/sec-intro/staves/s-sax/voices[0][x6]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x6]/notes[0]/pitch/octave 5
+  - /sections/sec-intro/staves/s-sax/voices[0][x6]/notes[0]/pitch/step "C"
+  - /sections/sec-intro/staves/s-sax/voices[0][x7]/at [3,4]
+  - /sections/sec-intro/staves/s-sax/voices[0][x7]/dur [1,4]
+  - /sections/sec-intro/staves/s-sax/voices[0][x7]/id "x7"
+  - /sections/sec-intro/staves/s-sax/voices[0][x7]/index 6
+  - /sections/sec-intro/staves/s-sax/voices[0][x7]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x7]/notes[0]/pitch/octave 5
+  - /sections/sec-intro/staves/s-sax/voices[0][x7]/notes[0]/pitch/step "D"
+  - /sections/sec-intro/staves/s-sax/voices[0][x7]/notes[0]/tie true
+  - /sections/sec-intro/staves/s-sax/voices[0][x8]/at [1,1]
+  - /sections/sec-intro/staves/s-sax/voices[0][x8]/dur [1,4]
+  - /sections/sec-intro/staves/s-sax/voices[0][x8]/id "x8"
+  - /sections/sec-intro/staves/s-sax/voices[0][x8]/index 7
+  - /sections/sec-intro/staves/s-sax/voices[0][x8]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x8]/notes[0]/pitch/octave 5
+  - /sections/sec-intro/staves/s-sax/voices[0][x8]/notes[0]/pitch/step "D"
+  - /sections/sec-intro/staves/s-sax/voices[0][x9]/at [5,4]
+  - /sections/sec-intro/staves/s-sax/voices[0][x9]/dur [1,16]
+  - /sections/sec-intro/staves/s-sax/voices[0][x9]/id "x9"
+  - /sections/sec-intro/staves/s-sax/voices[0][x9]/index 8
+  - /sections/sec-intro/staves/s-sax/voices[0][x9]/notes[0]/pitch/alter 0
+  - /sections/sec-intro/staves/s-sax/voices[0][x9]/notes[0]/pitch/octave 5
+  - /sections/sec-intro/staves/s-sax/voices[0][x9]/notes[0]/pitch/step "E"
+  - /sections/sec-intro/texts[t1]/event "x1"
+  - /sections/sec-intro/texts[t1]/id "t1"
+  - /sections/sec-intro/texts[t1]/index 0
+  - /sections/sec-intro/texts[t1]/text "mf"
+  - /sections/sec-intro/texts[t1]/type "expression"
+  - /sections/sec-intro/texts[t2]/event "x1"
+  - /sections/sec-intro/texts[t2]/id "t2"
+  - /sections/sec-intro/texts[t2]/index 1
+  - /sections/sec-intro/texts[t2]/text "straight mute"
+  - /sections/sec-intro/texts[t2]/type "technique"
+  - /sections/sec-verse/lines[l2]/from "x15"
+  - /sections/sec-verse/lines[l2]/id "l2"
+  - /sections/sec-verse/lines[l2]/index 1
+  - /sections/sec-verse/lines[l2]/to "x18"
+  - /sections/sec-verse/lines[l2]/type "ottava.8va"
+  - /sections/sec-verse/lines[l3]/from "x10"
+  - /sections/sec-verse/lines[l3]/id "l3"
+  - /sections/sec-verse/lines[l3]/index 2
+  - /sections/sec-verse/lines[l3]/to "x18"
+  - /sections/sec-verse/lines[l3]/type "slur"
+  - /sections/sec-verse/staves/s-sax/voices[0][x10]/at [13,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x10]/dur [1,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x10]/id "x10"
+  - /sections/sec-verse/staves/s-sax/voices[0][x10]/index 9
+  - /sections/sec-verse/staves/s-sax/voices[0][x10]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x10]/notes[0]/pitch/octave 3
+  - /sections/sec-verse/staves/s-sax/voices[0][x10]/notes[0]/pitch/step "B"
+  - /sections/sec-verse/staves/s-sax/voices[0][x11]/at [53,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x11]/dur [1,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x11]/id "x11"
+  - /sections/sec-verse/staves/s-sax/voices[0][x11]/index 10
+  - /sections/sec-verse/staves/s-sax/voices[0][x11]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x11]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-sax/voices[0][x11]/notes[0]/pitch/step "D"
+  - /sections/sec-verse/staves/s-sax/voices[0][x12]/at [27,8]
+  - /sections/sec-verse/staves/s-sax/voices[0][x12]/dur [1,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x12]/id "x12"
+  - /sections/sec-verse/staves/s-sax/voices[0][x12]/index 11
+  - /sections/sec-verse/staves/s-sax/voices[0][x12]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x12]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-sax/voices[0][x12]/notes[0]/pitch/step "G"
+  - /sections/sec-verse/staves/s-sax/voices[0][x13]/at [55,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x13]/dur [1,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x13]/id "x13"
+  - /sections/sec-verse/staves/s-sax/voices[0][x13]/index 12
+  - /sections/sec-verse/staves/s-sax/voices[0][x13]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x13]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-sax/voices[0][x13]/notes[0]/pitch/step "B"
+  - /sections/sec-verse/staves/s-sax/voices[0][x14]/at [7,2]
+  - /sections/sec-verse/staves/s-sax/voices[0][x14]/dur [1,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x14]/id "x14"
+  - /sections/sec-verse/staves/s-sax/voices[0][x14]/index 13
+  - /sections/sec-verse/staves/s-sax/voices[0][x14]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x14]/notes[0]/pitch/octave 5
+  - /sections/sec-verse/staves/s-sax/voices[0][x14]/notes[0]/pitch/step "D"
+  - /sections/sec-verse/staves/s-sax/voices[0][x15]/at [57,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x15]/dur [1,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x15]/id "x15"
+  - /sections/sec-verse/staves/s-sax/voices[0][x15]/index 14
+  - /sections/sec-verse/staves/s-sax/voices[0][x15]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x15]/notes[0]/pitch/octave 5
+  - /sections/sec-verse/staves/s-sax/voices[0][x15]/notes[0]/pitch/step "G"
+  - /sections/sec-verse/staves/s-sax/voices[0][x16]/at [29,8]
+  - /sections/sec-verse/staves/s-sax/voices[0][x16]/dur [1,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x16]/id "x16"
+  - /sections/sec-verse/staves/s-sax/voices[0][x16]/index 15
+  - /sections/sec-verse/staves/s-sax/voices[0][x16]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x16]/notes[0]/pitch/octave 5
+  - /sections/sec-verse/staves/s-sax/voices[0][x16]/notes[0]/pitch/step "B"
+  - /sections/sec-verse/staves/s-sax/voices[0][x17]/at [59,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x17]/dur [1,16]
+  - /sections/sec-verse/staves/s-sax/voices[0][x17]/id "x17"
+  - /sections/sec-verse/staves/s-sax/voices[0][x17]/index 16
+  - /sections/sec-verse/staves/s-sax/voices[0][x17]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x17]/notes[0]/pitch/octave 6
+  - /sections/sec-verse/staves/s-sax/voices[0][x17]/notes[0]/pitch/step "D"
+  - /sections/sec-verse/staves/s-sax/voices[0][x18]/articulations ["marcato"]
+  - /sections/sec-verse/staves/s-sax/voices[0][x18]/at [15,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x18]/dur [1,2]
+  - /sections/sec-verse/staves/s-sax/voices[0][x18]/id "x18"
+  - /sections/sec-verse/staves/s-sax/voices[0][x18]/index 17
+  - /sections/sec-verse/staves/s-sax/voices[0][x18]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x18]/notes[0]/pitch/octave 6
+  - /sections/sec-verse/staves/s-sax/voices[0][x18]/notes[0]/pitch/step "G"
+  - /sections/sec-verse/staves/s-sax/voices[0][x19]/at [17,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x19]/dur [1,1]
+  - /sections/sec-verse/staves/s-sax/voices[0][x19]/id "x19"
+  - /sections/sec-verse/staves/s-sax/voices[0][x19]/index 18
+  - /sections/sec-verse/staves/s-sax/voices[0][x1]/at [0,1]
+  - /sections/sec-verse/staves/s-sax/voices[0][x1]/dur [1,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x1]/id "x1"
+  - /sections/sec-verse/staves/s-sax/voices[0][x1]/index 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x2]/at [1,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x2]/dur [1,1]
+  - /sections/sec-verse/staves/s-sax/voices[0][x2]/id "x2"
+  - /sections/sec-verse/staves/s-sax/voices[0][x2]/index 1
+  - /sections/sec-verse/staves/s-sax/voices[0][x3]/at [5,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x3]/dur [1,2]
+  - /sections/sec-verse/staves/s-sax/voices[0][x3]/id "x3"
+  - /sections/sec-verse/staves/s-sax/voices[0][x3]/index 2
+  - /sections/sec-verse/staves/s-sax/voices[0][x4]/articulations ["staccato"]
+  - /sections/sec-verse/staves/s-sax/voices[0][x4]/at [7,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x4]/beam "none"
+  - /sections/sec-verse/staves/s-sax/voices[0][x4]/dur [1,8]
+  - /sections/sec-verse/staves/s-sax/voices[0][x4]/id "x4"
+  - /sections/sec-verse/staves/s-sax/voices[0][x4]/index 3
+  - /sections/sec-verse/staves/s-sax/voices[0][x4]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x4]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-sax/voices[0][x4]/notes[0]/pitch/step "B"
+  - /sections/sec-verse/staves/s-sax/voices[0][x5]/articulations ["staccato"]
+  - /sections/sec-verse/staves/s-sax/voices[0][x5]/at [15,8]
+  - /sections/sec-verse/staves/s-sax/voices[0][x5]/dur [1,8]
+  - /sections/sec-verse/staves/s-sax/voices[0][x5]/id "x5"
+  - /sections/sec-verse/staves/s-sax/voices[0][x5]/index 4
+  - /sections/sec-verse/staves/s-sax/voices[0][x5]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x5]/notes[0]/pitch/octave 5
+  - /sections/sec-verse/staves/s-sax/voices[0][x5]/notes[0]/pitch/step "C"
+  - /sections/sec-verse/staves/s-sax/voices[0][x6]/articulations ["accent"]
+  - /sections/sec-verse/staves/s-sax/voices[0][x6]/at [2,1]
+  - /sections/sec-verse/staves/s-sax/voices[0][x6]/dur [1,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x6]/id "x6"
+  - /sections/sec-verse/staves/s-sax/voices[0][x6]/index 5
+  - /sections/sec-verse/staves/s-sax/voices[0][x6]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x6]/notes[0]/pitch/octave 5
+  - /sections/sec-verse/staves/s-sax/voices[0][x6]/notes[0]/pitch/step "D"
+  - /sections/sec-verse/staves/s-sax/voices[0][x7]/at [9,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x7]/dur [1,2]
+  - /sections/sec-verse/staves/s-sax/voices[0][x7]/id "x7"
+  - /sections/sec-verse/staves/s-sax/voices[0][x7]/index 6
+  - /sections/sec-verse/staves/s-sax/voices[0][x7]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x7]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-sax/voices[0][x7]/notes[0]/pitch/step "B"
+  - /sections/sec-verse/staves/s-sax/voices[0][x8]/at [11,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x8]/dur [1,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x8]/id "x8"
+  - /sections/sec-verse/staves/s-sax/voices[0][x8]/index 7
+  - /sections/sec-verse/staves/s-sax/voices[0][x8]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x8]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-sax/voices[0][x8]/notes[0]/pitch/step "A"
+  - /sections/sec-verse/staves/s-sax/voices[0][x9]/at [3,1]
+  - /sections/sec-verse/staves/s-sax/voices[0][x9]/dur [1,4]
+  - /sections/sec-verse/staves/s-sax/voices[0][x9]/id "x9"
+  - /sections/sec-verse/staves/s-sax/voices[0][x9]/index 8
+  - /sections/sec-verse/staves/s-sax/voices[0][x9]/notes[0]/pitch/alter 0
+  - /sections/sec-verse/staves/s-sax/voices[0][x9]/notes[0]/pitch/octave 4
+  - /sections/sec-verse/staves/s-sax/voices[0][x9]/notes[0]/pitch/step "G"
+  - /sections/sec-verse/texts[t2]/event "x7"
+  - /sections/sec-verse/texts[t2]/id "t2"
+  - /sections/sec-verse/texts[t2]/index 1
+  - /sections/sec-verse/texts[t2]/text "open"
+  - /sections/sec-verse/texts[t2]/type "plain"
+  ~ /views[v-horns]/instruments ["i-sax"] => []
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/at [4,1]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/dur [1,2]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/id "e1"
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/index 16
+  + /sections/sec-intro/staves/s-voice/voices[0][e1]/at [7,4]
+  + /sections/sec-intro/staves/s-voice/voices[0][e1]/dur [1,4]
+  + /sections/sec-intro/staves/s-voice/voices[0][e1]/id "e1"
+  + /sections/sec-intro/staves/s-voice/voices[0][e1]/index 2
+
+RemoveText (Delete text)
+  - /sections/sec-verse/texts[t1]/event "v1"
+  - /sections/sec-verse/texts[t1]/id "t1"
+  - /sections/sec-verse/texts[t1]/index 0
+  - /sections/sec-verse/texts[t1]/text "p"
+  - /sections/sec-verse/texts[t1]/type "expression"
+  ~ /sections/sec-verse/texts[t2]/index 1 => 0
+
+SetText (Text)
+  id: t1
+  ~ /sections/sec-verse/texts[t1]/text "p" => "warmly"
+
+DeleteBars (Delete bars)
+  next: 1/1
+  - /sections/sec-bridge/barlines[0]/at [2,1]
+  - /sections/sec-bridge/barlines[0]/type "dashed"
+  ~ /sections/sec-bridge/chordSymbols[2]/quality "maj" => "min7"
+  ~ /sections/sec-bridge/chordSymbols[2]/root "Bb" => "C"
+  ~ /sections/sec-bridge/chordSymbols[3]/quality "maj" => "min7"
+  ~ /sections/sec-bridge/chordSymbols[3]/root "Eb" => "G"
+  ~ /sections/sec-bridge/chordSymbols[4]/quality "min7" => "maj"
+  ~ /sections/sec-bridge/chordSymbols[4]/root "C" => "Eb"
+  ~ /sections/sec-bridge/chordSymbols[5]/quality "min7" => "7"
+  ~ /sections/sec-bridge/chordSymbols[5]/root "G" => "F"
+  - /sections/sec-bridge/chordSymbols[6]/at [3,1]
+  - /sections/sec-bridge/chordSymbols[6]/quality "maj"
+  - /sections/sec-bridge/chordSymbols[6]/root "Eb"
+  - /sections/sec-bridge/chordSymbols[7]/at [7,2]
+  - /sections/sec-bridge/chordSymbols[7]/quality "7"
+  - /sections/sec-bridge/chordSymbols[7]/root "F"
+  - /sections/sec-bridge/keyChanges[0]/at [1,1]
+  - /sections/sec-bridge/keyChanges[0]/key/fifths -2
+  - /sections/sec-bridge/lyrics[10]/event "v11"
+  - /sections/sec-bridge/lyrics[10]/syllabic "begin"
+  - /sections/sec-bridge/lyrics[10]/text "on"
+  - /sections/sec-bridge/lyrics[11]/event "v12"
+  - /sections/sec-bridge/lyrics[11]/extend true
+  - /sections/sec-bridge/lyrics[11]/syllabic "end"
+  - /sections/sec-bridge/lyrics[11]/text "ly"
+  - /sections/sec-bridge/lyrics[12]/event "v16"
+  - /sections/sec-bridge/lyrics[12]/syllabic "single"
+  - /sections/sec-bridge/lyrics[12]/text "stay"
+  ~ /sections/sec-bridge/lyrics[5]/event "v6" => "v10"
+  ~ /sections/sec-bridge/lyrics[5]/text "come" => "and"
+  ~ /sections/sec-bridge/lyrics[6]/event "v7" => "v11"
+  ~ /sections/sec-bridge/lyrics[6]/syllabic "single" => "begin"
+  ~ /sections/sec-bridge/lyrics[6]/text "in" => "on"
+  ~ /sections/sec-bridge/lyrics[7]/event "v8" => "v12"
+  ~ /sections/sec-bridge/lyrics[7]/syllabic "single" => "end"
+  ~ /sections/sec-bridge/lyrics[7]/text "to" => "ly"
+  ~ /sections/sec-bridge/lyrics[8]/event "v9" => "v16"
+  ~ /sections/sec-bridge/lyrics[8]/text "rest" => "stay"
+  - /sections/sec-bridge/lyrics[9]/event "v10"
+  - /sections/sec-bridge/lyrics[9]/syllabic "single"
+  - /sections/sec-bridge/lyrics[9]/text "and"
+  ~ /sections/sec-bridge/staves/s-bass/clefChanges[0]/at [2,1] => [1,1]
+  ~ /sections/sec-bridge/staves/s-bass/clefChanges[1]/at [5,2] => [3,2]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b10]/at [3,1] => [2,1]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b10]/index 9 => 5
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b11]/at [13,4] => [9,4]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b11]/index 10 => 6
+  - /sections/sec-bridge/staves/s-bass/voices[0][b3]/at [1,1]
+  - /sections/sec-bridge/staves/s-bass/voices[0][b3]/dur [1,4]
+  - /sections/sec-bridge/staves/s-bass/voices[0][b3]/id "b3"
+  - /sections/sec-bridge/staves/s-bass/voices[0][b3]/index 2
+  - /sections/sec-bridge/staves/s-bass/voices[0][b3]/notes[0]/pitch/alter -1
+  - /sections/sec-bridge/staves/s-bass/voices[0][b3]/notes[0]/pitch/octave 2
+  - /sections/sec-bridge/staves/s-bass/voices[0][b3]/notes[0]/pitch/step "B"
+  - /sections/sec-bridge/staves/s-bass/voices[0][b4]/at [5,4]
+  - /sections/sec-bridge/staves/s-bass/voices[0][b4]/dur [1,4]
+  - /sections/sec-bridge/staves/s-bass/voices[0][b4]/id "b4"
+  - /sections/sec-bridge/staves/s-bass/voices[0][b4]/index 3
+  - /sections/sec-bridge/staves/s-bass/voices[0][b4]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-bass/voices[0][b4]/notes[0]/pitch/octave 2
+  - /sections/sec-bridge/staves/s-bass/voices[0][b4]/notes[0]/pitch/step "F"
+  - /sections/sec-bridge/staves/s-bass/voices[0][b5]/at [3,2]
+  - /sections/sec-bridge/staves/s-bass/voices[0][b5]/dur [1,4]
+  - /sections/sec-bridge/staves/s-bass/voices[0][b5]/id "b5"
+  - /sections/sec-bridge/staves/s-bass/voices[0][b5]/index 4
+  - /sections/sec-bridge/staves/s-bass/voices[0][b5]/notes[0]/pitch/alter -1
+  - /sections/sec-bridge/staves/s-bass/voices[0][b5]/notes[0]/pitch/octave 3
+  - /sections/sec-bridge/staves/s-bass/voices[0][b5]/notes[0]/pitch/step "E"
+  - /sections/sec-bridge/staves/s-bass/voices[0][b6]/at [7,4]
+  - /sections/sec-bridge/staves/s-bass/voices[0][b6]/dur [1,4]
+  - /sections/sec-bridge/staves/s-bass/voices[0][b6]/id "b6"
+  - /sections/sec-bridge/staves/s-bass/voices[0][b6]/index 5
+  - /sections/sec-bridge/staves/s-bass/voices[0][b6]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-bass/voices[0][b6]/notes[0]/pitch/octave 3
+  - /sections/sec-bridge/staves/s-bass/voices[0][b6]/notes[0]/pitch/step "F"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b7]/at [2,1] => [1,1]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b7]/index 6 => 2
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b8]/at [5,2] => [3,2]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b8]/index 7 => 3
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b9]/at [11,4] => [7,4]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b9]/index 8 => 4
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g10]/at [5,2] => [3,2]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g10]/index 9 => 5
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g11]/at [11,4] => [7,4]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g11]/index 10 => 6
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g12]/at [3,1] => [2,1]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g12]/index 11 => 7
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g13]/at [13,4] => [9,4]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g13]/index 12 => 8
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g5]/at [1,1]
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g5]/dur [1,4]
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g5]/id "g5"
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g5]/index 4
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g5]/slash true
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g6]/at [5,4]
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g6]/dur [1,4]
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g6]/id "g6"
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g6]/index 5
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g6]/slash true
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g7]/at [3,2]
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g7]/dur [1,4]
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g7]/id "g7"
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g7]/index 6
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g7]/slash true
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g8]/at [7,4]
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g8]/dur [1,4]
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g8]/id "g8"
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g8]/index 7
+  - /sections/sec-bridge/staves/s-gtr/voices[0][g8]/slash true
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g9]/at [2,1] => [1,1]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g9]/index 8 => 4
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x10]/at [5,2] => [3,2]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x10]/index 9 => 2
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x11]/at [3,1] => [2,1]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x11]/index 10 => 3
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x12]/at [13,4] => [9,4]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x12]/index 11 => 4
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x13]/at [7,2] => [5,2]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x13]/index 12 => 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/at [1,1]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/dur [1,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/grace "acciaccatura"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/id "x2"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/index 1
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/notes[0]/pitch/alter -1
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/notes[0]/pitch/octave 4
+  - /sections/sec-bridge/staves/s-sax/voices[0][x2]/notes[0]/pitch/step "B"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/at [1,1]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/beam "start"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/dur [1,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/id "x3"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/index 2
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x3]/notes[0]/pitch/step "C"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/at [9,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/dur [1,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/id "x4"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/index 3
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x4]/notes[0]/pitch/step "D"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/at [5,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/beam "start"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/dur [1,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/id "x5"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/index 4
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/notes[0]/pitch/alter -1
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x5]/notes[0]/pitch/step "E"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/at [11,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/dur [1,8]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/id "x6"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/index 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x6]/notes[0]/pitch/step "F"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/at [3,2]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/dur [1,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/id "x7"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/index 6
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x7]/notes[0]/pitch/step "G"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/at [7,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/dur [1,4]
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/id "x8"
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/index 7
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/notes[0]/pitch/octave 5
+  - /sections/sec-bridge/staves/s-sax/voices[0][x8]/notes[0]/pitch/step "F"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x9]/at [2,1] => [1,1]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x9]/index 8 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v10]/at [2,1] => [1,1]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v10]/index 9 => 5
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v11]/at [5,2] => [3,2]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v11]/index 10 => 6
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v12]/at [3,1] => [2,1]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v12]/index 11 => 7
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v13]/at [25,8] => [17,8]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v13]/index 12 => 8
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v14]/at [13,4] => [9,4]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v14]/index 13 => 9
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v15]/at [27,8] => [19,8]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v15]/index 14 => 10
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v16]/at [7,2] => [5,2]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v16]/index 15 => 11
+  - /sections/sec-bridge/staves/s-voice/voices[0][v6]/at [1,1]
+  - /sections/sec-bridge/staves/s-voice/voices[0][v6]/dur [1,4]
+  - /sections/sec-bridge/staves/s-voice/voices[0][v6]/id "v6"
+  - /sections/sec-bridge/staves/s-voice/voices[0][v6]/index 5
+  - /sections/sec-bridge/staves/s-voice/voices[0][v6]/notes[0]/pitch/alter -1
+  - /sections/sec-bridge/staves/s-voice/voices[0][v6]/notes[0]/pitch/octave 4
+  - /sections/sec-bridge/staves/s-voice/voices[0][v6]/notes[0]/pitch/step "B"
+  - /sections/sec-bridge/staves/s-voice/voices[0][v7]/at [5,4]
+  - /sections/sec-bridge/staves/s-voice/voices[0][v7]/dur [1,4]
+  - /sections/sec-bridge/staves/s-voice/voices[0][v7]/id "v7"
+  - /sections/sec-bridge/staves/s-voice/voices[0][v7]/index 6
+  - /sections/sec-bridge/staves/s-voice/voices[0][v7]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-voice/voices[0][v7]/notes[0]/pitch/octave 4
+  - /sections/sec-bridge/staves/s-voice/voices[0][v7]/notes[0]/pitch/step "F"
+  - /sections/sec-bridge/staves/s-voice/voices[0][v8]/at [3,2]
+  - /sections/sec-bridge/staves/s-voice/voices[0][v8]/dur [1,4]
+  - /sections/sec-bridge/staves/s-voice/voices[0][v8]/id "v8"
+  - /sections/sec-bridge/staves/s-voice/voices[0][v8]/index 7
+  - /sections/sec-bridge/staves/s-voice/voices[0][v8]/notes[0]/pitch/alter 0
+  - /sections/sec-bridge/staves/s-voice/voices[0][v8]/notes[0]/pitch/octave 4
+  - /sections/sec-bridge/staves/s-voice/voices[0][v8]/notes[0]/pitch/step "D"
+  - /sections/sec-bridge/staves/s-voice/voices[0][v9]/articulations ["caesura"]
+  - /sections/sec-bridge/staves/s-voice/voices[0][v9]/at [7,4]
+  - /sections/sec-bridge/staves/s-voice/voices[0][v9]/dur [1,4]
+  - /sections/sec-bridge/staves/s-voice/voices[0][v9]/id "v9"
+  - /sections/sec-bridge/staves/s-voice/voices[0][v9]/index 8
+  - /sections/sec-bridge/staves/s-voice/voices[0][v9]/notes[0]/pitch/alter -1
+  - /sections/sec-bridge/staves/s-voice/voices[0][v9]/notes[0]/pitch/octave 4
+  - /sections/sec-bridge/staves/s-voice/voices[0][v9]/notes[0]/pitch/step "E"
+  ~ /sections/sec-bridge/tempoChanges[0]/at [5,2] => [3,2]
+  - /sections/sec-bridge/texts[t2]/event "x3"
+  - /sections/sec-bridge/texts[t2]/id "t2"
+  - /sections/sec-bridge/texts[t2]/index 1
+  - /sections/sec-bridge/texts[t2]/text "f"
+  - /sections/sec-bridge/texts[t2]/type "expression"
+  ~ /sections/sec-bridge/texts[t3]/at [5,2] => [3,2]
+  ~ /sections/sec-bridge/texts[t3]/index 2 => 1
+  ~ /sections/sec-bridge/timeChanges[0]/at [2,1] => [1,1]
+  ~ /sections/sec-bridge/timeChanges[1]/at [5,2] => [3,2]
+  + /sections/sec-bridge/lyrics[7]/extend true
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/at [3,1]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/dur [1,2]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/id "e1"
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/index 12
+
+InsertBar (Add bar)
+  next: 1/1
+  ~ /sections/sec-bridge/barlines[0]/at [2,1] => [3,1]
+  ~ /sections/sec-bridge/chordSymbols[2]/at [1,1] => [2,1]
+  ~ /sections/sec-bridge/chordSymbols[3]/at [3,2] => [5,2]
+  ~ /sections/sec-bridge/chordSymbols[4]/at [2,1] => [3,1]
+  ~ /sections/sec-bridge/chordSymbols[5]/at [5,2] => [7,2]
+  ~ /sections/sec-bridge/chordSymbols[6]/at [3,1] => [4,1]
+  ~ /sections/sec-bridge/chordSymbols[7]/at [7,2] => [9,2]
+  ~ /sections/sec-bridge/keyChanges[0]/at [1,1] => [2,1]
+  ~ /sections/sec-bridge/staves/s-bass/clefChanges[0]/at [2,1] => [3,1]
+  ~ /sections/sec-bridge/staves/s-bass/clefChanges[1]/at [5,2] => [7,2]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b10]/at [3,1] => [4,1]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b11]/at [13,4] => [17,4]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b3]/at [1,1] => [2,1]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b4]/at [5,4] => [9,4]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b5]/at [3,2] => [5,2]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b6]/at [7,4] => [11,4]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b7]/at [2,1] => [3,1]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b8]/at [5,2] => [7,2]
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b9]/at [11,4] => [15,4]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g10]/at [5,2] => [7,2]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g11]/at [11,4] => [15,4]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g12]/at [3,1] => [4,1]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g13]/at [13,4] => [17,4]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g5]/at [1,1] => [2,1]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g6]/at [5,4] => [9,4]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g7]/at [3,2] => [5,2]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g8]/at [7,4] => [11,4]
+  ~ /sections/sec-bridge/staves/s-gtr/voices[0][g9]/at [2,1] => [3,1]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x10]/at [5,2] => [7,2]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x11]/at [3,1] => [4,1]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x12]/at [13,4] => [17,4]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x13]/at [7,2] => [9,2]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x2]/at [1,1] => [2,1]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x3]/at [1,1] => [2,1]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x4]/at [9,8] => [17,8]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x5]/at [5,4] => [9,4]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x6]/at [11,8] => [19,8]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x7]/at [3,2] => [5,2]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x8]/at [7,4] => [11,4]
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x9]/at [2,1] => [3,1]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v10]/at [2,1] => [3,1]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v11]/at [5,2] => [7,2]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v12]/at [3,1] => [4,1]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v13]/at [25,8] => [33,8]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v14]/at [13,4] => [17,4]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v15]/at [27,8] => [35,8]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v16]/at [7,2] => [9,2]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v6]/at [1,1] => [2,1]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v7]/at [5,4] => [9,4]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v8]/at [3,2] => [5,2]
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v9]/at [7,4] => [11,4]
+  ~ /sections/sec-bridge/tempoChanges[0]/at [5,2] => [7,2]
+  ~ /sections/sec-bridge/texts[t3]/at [5,2] => [7,2]
+  ~ /sections/sec-bridge/timeChanges[0]/at [2,1] => [3,1]
+  ~ /sections/sec-bridge/timeChanges[1]/at [5,2] => [7,2]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/at [5,1]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/dur [1,2]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/id "e1"
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/index 16
+
+TransposeSection (Transpose section)
+  ~ /sections/sec-bridge/chordSymbols[0]/root "A" => "B#"
+  ~ /sections/sec-bridge/chordSymbols[1]/root "D" => "E#"
+  ~ /sections/sec-bridge/chordSymbols[2]/root "Bb" => "C#"
+  ~ /sections/sec-bridge/chordSymbols[3]/root "Eb" => "F#"
+  ~ /sections/sec-bridge/chordSymbols[4]/root "C" => "D#"
+  ~ /sections/sec-bridge/chordSymbols[5]/root "G" => "A#"
+  ~ /sections/sec-bridge/chordSymbols[6]/root "Eb" => "F#"
+  ~ /sections/sec-bridge/chordSymbols[7]/root "F" => "G#"
+  ~ /sections/sec-bridge/key/fifths 1 => -2
+  ~ /sections/sec-bridge/keyChanges[0]/key/fifths -2 => 7
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b10]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b10]/notes[0]/pitch/step "E" => "F"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b11]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b11]/notes[0]/pitch/step "F" => "G"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b1]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b1]/notes[0]/pitch/step "A" => "B"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b2]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b2]/notes[0]/pitch/step "D" => "E"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b3]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b3]/notes[0]/pitch/octave 2 => 3
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b3]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b4]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b4]/notes[0]/pitch/step "F" => "G"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b5]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b5]/notes[0]/pitch/step "E" => "F"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b6]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b6]/notes[0]/pitch/step "F" => "G"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b7]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b7]/notes[0]/pitch/octave 3 => 4
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b7]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b8]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b8]/notes[0]/pitch/step "G" => "A"
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b9]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-bass/voices[0][b9]/notes[0]/pitch/step "F" => "G"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x11]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x11]/notes[0]/pitch/step "D" => "E"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x12]/notes[0]/pitch/alter 1 => 2
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x12]/notes[0]/pitch/step "C" => "D"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x13]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x13]/notes[0]/pitch/octave 4 => 5
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x13]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x2]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x2]/notes[0]/pitch/octave 4 => 5
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x2]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x3]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x3]/notes[0]/pitch/step "C" => "D"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x4]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x4]/notes[0]/pitch/step "D" => "E"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x5]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x5]/notes[0]/pitch/step "E" => "F"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x6]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x6]/notes[0]/pitch/step "F" => "G"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x7]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x7]/notes[0]/pitch/step "G" => "A"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x8]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x8]/notes[0]/pitch/step "F" => "G"
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x9]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x9]/notes[0]/pitch/octave 4 => 5
+  ~ /sections/sec-bridge/staves/s-sax/voices[0][x9]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v10]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v10]/notes[0]/pitch/step "C" => "D"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v11]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v11]/notes[0]/pitch/octave 4 => 5
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v11]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v12]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v12]/notes[0]/pitch/step "D" => "E"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v13]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v13]/notes[0]/pitch/step "C" => "D"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v14]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v14]/notes[0]/pitch/octave 4 => 5
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v14]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v15]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v15]/notes[0]/pitch/step "A" => "B"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v16]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v16]/notes[0]/pitch/octave 4 => 5
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v16]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v1]/notes[0]/pitch/alter 0 => 2
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v1]/notes[0]/pitch/step "E" => "F"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v2]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v2]/notes[0]/pitch/step "C" => "D"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v3]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v3]/notes[0]/pitch/step "A" => "B"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v4]/notes[0]/pitch/alter 0 => 2
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v4]/notes[0]/pitch/octave 4 => 5
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v4]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v5]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v5]/notes[0]/pitch/step "G" => "A"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v6]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v6]/notes[0]/pitch/octave 4 => 5
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v6]/notes[0]/pitch/step "B" => "C"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v7]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v7]/notes[0]/pitch/step "F" => "G"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v8]/notes[0]/pitch/alter 0 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v8]/notes[0]/pitch/step "D" => "E"
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v9]/notes[0]/pitch/alter -1 => 1
+  ~ /sections/sec-bridge/staves/s-voice/voices[0][v9]/notes[0]/pitch/step "E" => "F"
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/at [4,1]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/dur [1,2]
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/id "e1"
+  + /sections/sec-bridge/staves/s-voice/voices[0][e1]/index 16
+
