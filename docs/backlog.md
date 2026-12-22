@@ -2,8 +2,8 @@
 
 Ideas held for later. Nothing here is planned for a phase yet; each item is
 evaluated before it moves into one. **For** names the program whose users expect
-the feature: a Finale or Sibelius item belongs to that key map, and All means
-everyone.
+the feature: a Dorico, Finale or Sibelius item belongs to that key map, and All
+means everyone.
 
 | For | Item | From | Why it waits | What it needs |
 | --- | --- | --- | --- | --- |
@@ -18,6 +18,7 @@ everyone.
 | Finale | Programmable transpositions (6 to 9 on a selection) | [Phase 2.7](phase-2.7.md) | Not needed to enter music; the arrows and the Inspector already transpose | Four stored transpositions in Preferences, Finale's defaults for them, and the Finale keys |
 | Finale | Paste several times (Ctrl+Alt+V) | [Phase 2.7](phase-2.7.md) | Not needed to enter music; Ctrl+V can be repeated | A prompt for the number of copies; the Finale key |
 | Finale | Paste through a filter (Ctrl+Shift+V) | [Phase 2.7](phase-2.7.md) | The clipboard pastes everything it holds | A dialog that picks what to paste (notes, articulations, lyrics, lines, text); the Finale key |
+| Dorico | Caret across several staves (Shift+Up and Shift+Down during note input): notes typed once go onto every staff it covers. This is a known gap for Dorico users | [Phase 2.8](phase-2.8.md) plan | Mostly duplicates entry: the line can be typed once and pasted onto the other staves, and a popover can write a marking to every selected staff | Note input that writes to several staves as one undo step, with ties, tuplets and transposing instruments kept in step; the Dorico keys |
 | All (low priority) | CPU rendering: shadows of the Keypad, menus and dialogs build up into dark smudges as the window redraws | Phase 2.7 testing | Cosmetic, and only on machines that draw without a GPU or with Force CPU rendering; the music and every control still work | The bug is in the UI toolkit: iced_tiny_skia 0.14.1 (`Engine::draw_quad`) draws a whole shadow without clipping it to the part being redrawn. Either a fix in iced, or a thin border instead of a shadow when Notare draws with the CPU |
 
 Until the Keypad layouts exist, F9, F11 and F12 are unbound in the Sibelius
@@ -26,3 +27,5 @@ Ctrl+Shift+H and Alt+B are unbound in the Sibelius profile until hide and
 show, and irregular bars, exist.
 The keys of the Finale items are unbound in both Finale key sets until those
 features exist.
+Shift+Up and Shift+Down will do nothing during note input in the Dorico
+profile until the caret can cover several staves.
