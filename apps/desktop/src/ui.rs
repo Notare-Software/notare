@@ -12,7 +12,10 @@ use iced::{Alignment, Element, Length};
 use notare_engine::edit::{EntryMode, InfoField};
 use notare_engine::input::Popover;
 
-use crate::app::{DragTarget, Editor, Message, Mode, Panel};
+use crate::app::{
+    DragTarget, Editor, Message, Mode, Panel, PopoverMessage, PreviewMessage, ScoreMessage,
+    SectionMessage, WindowMessage,
+};
 use crate::board::BlockKind;
 use crate::commands::Cmd;
 use crate::icons::Icon;
@@ -68,9 +71,10 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
     {
         layers = layers.push(overlay);
     }
-    let root = mouse_area(layers).on_move(Message::Pointer);
+    let root = mouse_area(layers).on_move(|v| Message::Window(WindowMessage::Pointer(v)));
     if editor.shell.drag.is_some() {
-        root.on_release(Message::DragEnd).into()
+        root.on_release(Message::Window(WindowMessage::DragEnd))
+            .into()
     } else {
         root.into()
     }
@@ -94,8 +98,8 @@ fn edge(editor: &Editor, target: DragTarget) -> Element<'_, Message> {
         .padding([0, 2])
         .height(Length::Fill),
     )
-    .on_press(Message::DragStart(target))
-    .on_release(Message::DragEnd)
+    .on_press(Message::Window(WindowMessage::DragStart(target)))
+    .on_release(Message::Window(WindowMessage::DragEnd))
     .interaction(iced::mouse::Interaction::ResizingHorizontally)
     .into()
 }
@@ -195,7 +199,7 @@ fn left_panel(editor: &Editor) -> Element<'_, Message> {
             (Panel::Score, "Score", 3),
         ],
         editor.panel,
-        Message::Panel,
+        |v| Message::Window(WindowMessage::Panel(v)),
     );
     let body = match editor.panel {
         Panel::Arrangement => arrangement(editor),
@@ -269,7 +273,7 @@ fn arrangement(editor: &Editor) -> Element<'_, Message> {
                 look,
                 if on { Btn::RowActive } else { Btn::Row },
             ))
-            .on_press(Message::SelectEntry(i)),
+            .on_press(Message::Section(SectionMessage::SelectEntry(i))),
         );
     }
     let mut actions = row![].spacing(2);
@@ -286,9 +290,14 @@ fn arrangement(editor: &Editor) -> Element<'_, Message> {
     }
     let add = row![
         widgets::field(look, "New section name", &editor.forms.new_section)
-            .on_input(Message::NewSectionName)
-            .on_submit(Message::AddSection),
-        widgets::icon_action(look, Icon::Plus, "Add", Some(Message::AddSection)),
+            .on_input(|v| Message::Section(SectionMessage::NewName(v)))
+            .on_submit(Message::Section(SectionMessage::Add)),
+        widgets::icon_action(
+            look,
+            Icon::Plus,
+            "Add",
+            Some(Message::Section(SectionMessage::Add))
+        ),
     ]
     .spacing(6)
     .align_y(Alignment::Center);
@@ -311,7 +320,9 @@ fn views(editor: &Editor) -> Element<'_, Message> {
             boxes = boxes.push(
                 checkbox(view.instruments.contains(&inst.id))
                     .label(inst.name.clone())
-                    .on_toggle(move |_| Message::ToggleViewInstrument(vid.clone(), iid.clone()))
+                    .on_toggle(move |_| {
+                        Message::Score(ScoreMessage::ToggleViewInstrument(vid.clone(), iid.clone()))
+                    })
                     .text_size(text_size::BODY)
                     .style(style::check(look)),
             );
@@ -320,13 +331,13 @@ fn views(editor: &Editor) -> Element<'_, Message> {
             container(
                 column![
                     widgets::field(look, "View name", &view.name)
-                        .on_input(move |s| Message::RenameView(id.clone(), s)),
+                        .on_input(move |s| Message::Score(ScoreMessage::RenameView(id.clone(), s))),
                     boxes,
                     widgets::icon_action(
                         look,
                         Icon::Trash2,
                         "Delete view",
-                        Some(Message::RemoveView(view.id.clone()))
+                        Some(Message::Score(ScoreMessage::RemoveView(view.id.clone())))
                     ),
                 ]
                 .spacing(8),
@@ -338,9 +349,14 @@ fn views(editor: &Editor) -> Element<'_, Message> {
     col.push(
         row![
             widgets::field(look, "New view name", &editor.forms.new_view)
-                .on_input(Message::NewViewName)
-                .on_submit(Message::AddView),
-            widgets::icon_action(look, Icon::Plus, "Add", Some(Message::AddView)),
+                .on_input(|v| Message::Score(ScoreMessage::NewViewName(v)))
+                .on_submit(Message::Score(ScoreMessage::AddView)),
+            widgets::icon_action(
+                look,
+                Icon::Plus,
+                "Add",
+                Some(Message::Score(ScoreMessage::AddView))
+            ),
         ]
         .spacing(6)
         .align_y(Alignment::Center),
@@ -355,7 +371,7 @@ fn score_panel(editor: &Editor) -> Element<'_, Message> {
         column![
             caption(look, label),
             widgets::field(look, label, value.as_deref().unwrap_or(""))
-                .on_input(move |s| Message::Info(f, s)),
+                .on_input(move |s| Message::Score(ScoreMessage::Info(f, s))),
         ]
         .spacing(4)
     };
@@ -381,7 +397,9 @@ fn score_panel(editor: &Editor) -> Element<'_, Message> {
                 ))
                 .padding(4)
                 .style(style::button(look, Btn::Ghost))
-                .on_press(Message::RemoveInstrument(inst.id.clone())),
+                .on_press(Message::Score(ScoreMessage::RemoveInstrument(
+                    inst.id.clone()
+                ))),
             ]
             .align_y(Alignment::Center),
         );
@@ -391,7 +409,7 @@ fn score_panel(editor: &Editor) -> Element<'_, Message> {
             look,
             notare_engine::templates::INSTRUMENTS.to_vec(),
             None::<&'static str>,
-            |n| Message::AddInstrument(n.to_owned()),
+            |n| Message::Score(ScoreMessage::AddInstrument(n.to_owned())),
         )
         .placeholder("Add instrument…")
         .width(Length::Fill),
@@ -449,7 +467,7 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
         instruments = instruments.push(
             checkbox(!section.hidden_instruments.contains(&inst.id))
                 .label(inst.name.clone())
-                .on_toggle(move |_| Message::ToggleHidden(id.clone()))
+                .on_toggle(move |_| Message::Section(SectionMessage::ToggleHidden(id.clone())))
                 .text_size(text_size::BODY)
                 .style(style::check(look)),
         );
@@ -459,22 +477,24 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
         group(vec![
             label("Name").into(),
             widgets::field(look, "Section name", &editor.forms.name)
-                .on_input(Message::SectionName)
-                .on_submit(Message::SubmitSectionName)
+                .on_input(|v| Message::Section(SectionMessage::Name(v)))
+                .on_submit(Message::Section(SectionMessage::SubmitName))
                 .into(),
         ]),
         row![
             column![
                 label("Key"),
-                widgets::dropdown(look, keys, key_now, |c| Message::SectionKey(c.value))
-                    .width(Length::Fill)
+                widgets::dropdown(look, keys, key_now, |c| Message::Section(
+                    SectionMessage::Key(c.value)
+                ))
+                .width(Length::Fill)
             ]
             .spacing(6)
             .width(Length::FillPortion(3)),
             column![
                 label("Time"),
-                widgets::dropdown(look, times, time_now, |c| Message::SectionTime(
-                    c.value.0, c.value.1
+                widgets::dropdown(look, times, time_now, |c| Message::Section(
+                    SectionMessage::Time(c.value.0, c.value.1)
                 ))
                 .width(Length::Fill)
             ]
@@ -487,15 +507,19 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
             label("Tempo"),
             row![
                 widgets::field(look, "bpm", &editor.forms.bpm)
-                    .on_input(Message::TempoBpm)
-                    .on_submit(Message::SubmitTempo)
+                    .on_input(|v| Message::Section(SectionMessage::TempoBpm(v)))
+                    .on_submit(Message::Section(SectionMessage::SubmitTempo))
                     .width(64),
                 widgets::field(look, "Text (Moderato)", &editor.forms.tempo_text)
-                    .on_input(Message::TempoText)
-                    .on_submit(Message::SubmitTempo),
+                    .on_input(|v| Message::Section(SectionMessage::TempoText(v)))
+                    .on_submit(Message::Section(SectionMessage::SubmitTempo)),
             ]
             .spacing(6),
-            widgets::action(look, "Set tempo", Some(Message::SubmitTempo)),
+            widgets::action(
+                look,
+                "Set tempo",
+                Some(Message::Section(SectionMessage::SubmitTempo))
+            ),
         ]
         .spacing(6),
         column![
@@ -537,8 +561,8 @@ fn preview_panel(editor: &Editor) -> Element<'_, Message> {
         .spacing(4),
         column![
             caption(look, "Show"),
-            widgets::dropdown(look, targets, target_now, |c| Message::PreviewTarget(
-                c.value
+            widgets::dropdown(look, targets, target_now, |c| Message::Preview(
+                PreviewMessage::Target(c.value)
             ))
             .width(Length::Fill)
         ]
@@ -567,13 +591,13 @@ fn preview_panel(editor: &Editor) -> Element<'_, Message> {
                     look,
                     Icon::ArrowDown,
                     "Down",
-                    Some(Message::PreviewTranspose(-1))
+                    Some(Message::Preview(PreviewMessage::Transpose(-1)))
                 ),
                 widgets::icon_action(
                     look,
                     Icon::ArrowUp,
                     "Up",
-                    Some(Message::PreviewTranspose(1))
+                    Some(Message::Preview(PreviewMessage::Transpose(1)))
                 ),
             ]
             .spacing(6),
@@ -605,19 +629,19 @@ fn popover(editor: &Editor) -> Option<Element<'_, Message>> {
             button(widgets::icon(Icon::X, 14.0, look.chrome.text_secondary))
                 .padding(2)
                 .style(style::button(look, Btn::Ghost))
-                .on_press(Message::TextCancel),
+                .on_press(Message::Popover(PopoverMessage::Cancel)),
         ]
         .align_y(Alignment::Center),
         row![
             widgets::field(look, "", &entry.value)
                 .id(TEXT_ENTRY)
-                .on_input(Message::TextInput)
-                .on_submit(Message::TextSubmit)
+                .on_input(|v| Message::Popover(PopoverMessage::Input(v)))
+                .on_submit(Message::Popover(PopoverMessage::Submit))
                 .size(14),
             button(body("Done").font(style::UI_SEMIBOLD))
                 .padding([5, 12])
                 .style(style::button(look, Btn::Primary))
-                .on_press(Message::TextSubmit),
+                .on_press(Message::Popover(PopoverMessage::Submit)),
         ]
         .spacing(6)
         .align_y(Alignment::Center),
@@ -643,7 +667,7 @@ fn popover(editor: &Editor) -> Option<Element<'_, Message>> {
                         look,
                         if on { Btn::RowActive } else { Btn::Row },
                     ))
-                    .on_press(Message::PopoverPick(i)),
+                    .on_press(Message::Popover(PopoverMessage::Pick(i))),
             );
         }
         card = card.push(
@@ -899,7 +923,7 @@ fn pickup_buttons(look: Look, section: &notare_model::Section) -> Element<'stati
         ),
         now.is_none(),
         "No pick-up".into(),
-        Some(Message::SectionPickup(0, 1)),
+        Some(Message::Section(SectionMessage::Pickup(0, 1))),
     )]
     .spacing(2)
     .align_y(Alignment::Center);
@@ -918,9 +942,9 @@ fn pickup_buttons(look: Look, section: &notare_model::Section) -> Element<'stati
         let on = parts.is_some_and(|(d, _)| d == den);
         // A new value keeps the dot when the dotted value still fits.
         let msg = if dotted && fits(den, true) {
-            Message::SectionPickup(3, den * 2)
+            Message::Section(SectionMessage::Pickup(3, den * 2))
         } else {
-            Message::SectionPickup(1, den)
+            Message::Section(SectionMessage::Pickup(1, den))
         };
         out = out.push(pick(
             note_value(den, false, size, tint(on, true)),
@@ -931,9 +955,9 @@ fn pickup_buttons(look: Look, section: &notare_model::Section) -> Element<'stati
     }
     let dot_msg = parts.and_then(|(den, d)| {
         if d {
-            Some(Message::SectionPickup(1, den))
+            Some(Message::Section(SectionMessage::Pickup(1, den)))
         } else if fits(den, true) {
-            Some(Message::SectionPickup(3, den * 2))
+            Some(Message::Section(SectionMessage::Pickup(3, den * 2)))
         } else {
             None
         }

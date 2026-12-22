@@ -10,7 +10,10 @@ use notare_engine::templates::{Template, new_score};
 use notare_model::{Fraction, Score};
 use notare_vello::backend::{Backend, Decision};
 
-use crate::app::{Editor, EntryAction, Message, Mode};
+use crate::app::{
+    Editor, EntryAction, InputMessage, Message, Mode, OverlayMessage, PopoverMessage,
+    PreviewMessage, ScoreMessage, SectionMessage, ZoomMessage,
+};
 use crate::board::BlockKind;
 use crate::commands::Cmd;
 use crate::keymaps::Keypad;
@@ -63,8 +66,8 @@ pub(crate) fn shift(ed: &mut Editor, letter: char) {
 /// Types an entry into the open popover and presses Return.
 pub(crate) fn enter_text(ed: &mut Editor, text: &str) {
     assert!(ed.text_entry.is_some(), "{}", ed.status);
-    let _ = ed.update(Message::TextInput(text.into()));
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Input(text.into())));
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     let error = ed.text_entry.as_ref().and_then(|t| t.error.clone());
     assert_eq!(error, None, "{text}");
 }
@@ -225,7 +228,9 @@ pub(crate) fn type_text(ed: &mut Editor, items: &[&str]) {
             .as_ref()
             .map(|t| t.value.clone())
             .expect("text box open");
-        let _ = ed.update(Message::TextInput(format!("{current}{item}")));
+        let _ = ed.update(Message::Popover(PopoverMessage::Input(format!(
+            "{current}{item}"
+        ))));
     }
 }
 
@@ -301,10 +306,10 @@ fn lead_sheet(profile: Profile) {
     let dorico = profile == Profile::Dorico;
     let mut ed = editor(Template::LeadSheet);
     ed.input.profile = profile;
-    let _ = ed.update(Message::Info(
+    let _ = ed.update(Message::Score(ScoreMessage::Info(
         notare_engine::edit::InfoField::Title,
         "Harbor Song".into(),
-    ));
+    )));
     let verse = ed.selected_section().unwrap().to_owned();
     let staff = "s-voice";
 
@@ -320,11 +325,13 @@ fn lead_sheet(profile: Profile) {
         let tempo = s.tempo.as_ref().unwrap();
         assert_eq!((tempo.text.as_deref(), tempo.bpm), (Some("Moderato"), 92.0));
     } else {
-        let _ = ed.update(Message::SectionKey(-1));
-        let _ = ed.update(Message::TempoText("Moderato".into()));
-        let _ = ed.update(Message::TempoBpm("92".into()));
-        let _ = ed.update(Message::SubmitTempo);
-        let _ = ed.update(Message::SectionPickup(1, 4));
+        let _ = ed.update(Message::Section(SectionMessage::Key(-1)));
+        let _ = ed.update(Message::Section(SectionMessage::TempoText(
+            "Moderato".into(),
+        )));
+        let _ = ed.update(Message::Section(SectionMessage::TempoBpm("92".into())));
+        let _ = ed.update(Message::Section(SectionMessage::SubmitTempo));
+        let _ = ed.update(Message::Section(SectionMessage::Pickup(1, 4)));
     }
 
     // Pick-up: one quarter C at the section's start.
@@ -407,7 +414,7 @@ fn lead_sheet(profile: Profile) {
             " ", "F ", " ", " ", " ", "Bb ", "C7 ", "Gm7 ", " ", " ", " ", "F/A",
         ],
     );
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     assert!(ed.text_entry.is_none());
     let chords = &ed.doc.score().sections[&verse].chord_symbols;
     assert_eq!(chords.len(), 5, "{chords:?}");
@@ -423,7 +430,7 @@ fn lead_sheet(profile: Profile) {
             "ter ",
         ],
     );
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     let s = &ed.doc.score().sections[&verse];
     assert_eq!(s.lyrics.len(), 11, "{:?}", s.lyrics);
     let har = s.lyrics.iter().find(|l| l.event == ids[1]).unwrap();
@@ -434,7 +441,7 @@ fn lead_sheet(profile: Profile) {
     click_event(&mut ed, block, &ids[1]);
     text_key(&mut ed, 'r');
     assert_eq!(ed.text_entry.as_ref().unwrap().value, "A");
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     assert_eq!(ed.doc.score().sections[&verse].rehearsal_marks.len(), 1);
 
     // A grace note before bar 2's D, and a tie on the last two notes' pitch.
@@ -450,8 +457,8 @@ fn lead_sheet(profile: Profile) {
     assert_eq!(graces, 1);
 
     // Mouse entry: a chorus, with notes placed by clicking on the staff.
-    let _ = ed.update(Message::NewSectionName("Chorus".into()));
-    let _ = ed.update(Message::AddSection);
+    let _ = ed.update(Message::Section(SectionMessage::NewName("Chorus".into())));
+    let _ = ed.update(Message::Section(SectionMessage::Add));
     let chorus = ed.selected_section().unwrap().to_owned();
     assert_ne!(chorus, verse);
     let cb = block_of_section(&ed, &chorus);
@@ -507,8 +514,10 @@ fn lead_sheet(profile: Profile) {
     // Arrangement: Verse, 1st ending, the Verse again (a linked repeat with
     // its own lyrics), 2nd ending, Chorus. Adding endings repeats the
     // section they end. Endings come two at a time.
-    let _ = ed.update(Message::SelectEntry(0));
-    let _ = ed.update(Message::Entry(EntryAction::AddEnding));
+    let _ = ed.update(Message::Section(SectionMessage::SelectEntry(0)));
+    let _ = ed.update(Message::Section(SectionMessage::Entry(
+        EntryAction::AddEnding,
+    )));
     let arrangement: Vec<_> = ed
         .doc
         .score()
@@ -572,7 +581,7 @@ fn lead_sheet(profile: Profile) {
     assert!(ed.status.contains("linked repeat"), "{}", ed.status);
     text_key(&mut ed, 'l');
     type_text(&mut ed, &["When ", "even-", "ing ", "falls "]);
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     let own = ed.doc.score().arrangement[repeat_entry]
         .lyrics
         .as_ref()
@@ -581,15 +590,15 @@ fn lead_sheet(profile: Profile) {
 
     // Undo and redo the last syllable.
     let before = ed.doc.score().clone();
-    let _ = ed.update(Message::Undo);
+    let _ = ed.update(Message::Input(InputMessage::Undo));
     assert_ne!(ed.doc.score(), &before);
-    let _ = ed.update(Message::Redo);
+    let _ = ed.update(Message::Input(InputMessage::Redo));
     assert_eq!(ed.doc.score(), &before);
 
     // Saved, opened again, valid, and painted with the CPU renderer.
     let score = round_trip(&mut ed, &format!("harbor-song-{profile:?}.notare"));
     assert_eq!(score.info.title.as_deref(), Some("Harbor Song"));
-    let _ = ed.update(Message::FitWidth);
+    let _ = ed.update(Message::Zoom(ZoomMessage::FitWidth));
     assert!(
         ink(
             &board_painter(&ed),
@@ -630,10 +639,10 @@ fn choir_with_finale(profile: Profile) {
     let mut ed = editor(Template::ChoirSatb);
     // Set directly: the Profile message also saves preferences to disk.
     ed.input.profile = profile;
-    let _ = ed.update(Message::Info(
+    let _ = ed.update(Message::Score(ScoreMessage::Info(
         notare_engine::edit::InfoField::Title,
         "Evening Hymn".into(),
-    ));
+    )));
     let verse = ed.selected_section().unwrap().to_owned();
     let staves: Vec<String> = ed
         .doc
@@ -681,7 +690,7 @@ fn choir_with_finale(profile: Profile) {
         click_event(&mut ed, b, &ids[0]);
         cmd(&mut ed, 'l');
         type_text(&mut ed, &["Now ", "the ", "day"]);
-        let _ = ed.update(Message::TextSubmit);
+        let _ = ed.update(Message::Popover(PopoverMessage::Submit));
         let with = ed.doc.score().sections[&verse]
             .lyrics
             .iter()
@@ -705,16 +714,18 @@ fn choir_with_finale(profile: Profile) {
         .unwrap();
     assert_eq!(e.articulations, [notare_model::Articulation::Accent]);
     keys(&mut ed, KeyCode::Letter('k'), false, false, true);
-    let _ = ed.update(Message::PopoverPick(8));
+    let _ = ed.update(Message::Popover(PopoverMessage::Pick(8)));
     assert_eq!(ed.doc.score().sections[&verse].key_changes.len(), 1);
 
     // A second section and a linked repeat, so the arrangement reads
     // Verse, Verse (2), Amen.
-    let _ = ed.update(Message::SelectEntry(0));
-    let _ = ed.update(Message::Entry(EntryAction::LinkedRepeat));
-    let _ = ed.update(Message::SelectEntry(1));
-    let _ = ed.update(Message::NewSectionName("Amen".into()));
-    let _ = ed.update(Message::AddSection);
+    let _ = ed.update(Message::Section(SectionMessage::SelectEntry(0)));
+    let _ = ed.update(Message::Section(SectionMessage::Entry(
+        EntryAction::LinkedRepeat,
+    )));
+    let _ = ed.update(Message::Section(SectionMessage::SelectEntry(1)));
+    let _ = ed.update(Message::Section(SectionMessage::NewName("Amen".into())));
+    let _ = ed.update(Message::Section(SectionMessage::Add));
     let amen = ed.selected_section().unwrap().to_owned();
     for (i, pitch) in ["f", "c", "a", "f"].iter().enumerate() {
         let b = block_of_section(&ed, &amen);
@@ -727,18 +738,24 @@ fn choir_with_finale(profile: Profile) {
     assert_eq!(ed.doc.score().arrangement.len(), 3);
 
     // A view for the women's voices.
-    let _ = ed.update(Message::NewViewName("Women".into()));
-    let _ = ed.update(Message::AddView);
+    let _ = ed.update(Message::Score(ScoreMessage::NewViewName("Women".into())));
+    let _ = ed.update(Message::Score(ScoreMessage::AddView));
     let view = ed.doc.score().views[0].id.clone();
     let tenor = ed.doc.score().instruments[2].id.clone();
     let bass = ed.doc.score().instruments[3].id.clone();
-    let _ = ed.update(Message::ToggleViewInstrument(view.clone(), tenor));
-    let _ = ed.update(Message::ToggleViewInstrument(view.clone(), bass));
+    let _ = ed.update(Message::Score(ScoreMessage::ToggleViewInstrument(
+        view.clone(),
+        tenor,
+    )));
+    let _ = ed.update(Message::Score(ScoreMessage::ToggleViewInstrument(
+        view.clone(),
+        bass,
+    )));
     assert_eq!(ed.doc.score().views[0].instruments.len(), 2);
 
     let score = round_trip(&mut ed, &format!("evening-hymn-{profile:?}.notare.json"));
     assert_eq!(score.instruments.len(), 4);
-    let _ = ed.update(Message::FitWidth);
+    let _ = ed.update(Message::Zoom(ZoomMessage::FitWidth));
     assert!(
         ink(
             &board_painter(&ed),
@@ -748,7 +765,7 @@ fn choir_with_finale(profile: Profile) {
         ) > 3000
     );
     let _ = ed.update(Message::Mode(Mode::Preview));
-    let _ = ed.update(Message::PreviewTarget(Some(view)));
+    let _ = ed.update(Message::Preview(PreviewMessage::Target(Some(view))));
     let preview = ed
         .preview_painter(crate::painter::Palette::new(ed.look()))
         .expect("Preview laid out");
@@ -852,7 +869,7 @@ fn a_four_part_choir_score_with_sibelius_keys() {
         click_event(&mut ed, b, &ids[0]);
         cmd(&mut ed, 'l');
         type_text(&mut ed, &["Now ", "the ", "day"]);
-        let _ = ed.update(Message::TextSubmit);
+        let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     }
     assert_eq!(ed.doc.score().sections[&verse].lyrics.len(), 6);
     // A Rehearsal Mark, a key change from the K popover's list and an
@@ -865,7 +882,7 @@ fn a_four_part_choir_score_with_sibelius_keys() {
         ed.text_entry.as_ref().map(|t| t.popover),
         Some(Popover::Key)
     );
-    let _ = ed.update(Message::PopoverPick(8));
+    let _ = ed.update(Message::Popover(PopoverMessage::Pick(8)));
     assert_eq!(ed.doc.score().sections[&verse].key_changes.len(), 1);
     plain(&mut ed, KeyCode::F(10));
     pad(&mut ed, 6);
@@ -880,7 +897,7 @@ fn a_four_part_choir_score_with_sibelius_keys() {
     );
     let score = round_trip(&mut ed, "evening-hymn-sibelius.notare.json");
     assert_eq!(score.instruments.len(), 4);
-    let _ = ed.update(Message::FitWidth);
+    let _ = ed.update(Message::Zoom(ZoomMessage::FitWidth));
     assert!(ink(&board_painter(&ed), 1200, 900, "choir-sibelius-board") > 3000);
 }
 
@@ -914,8 +931,8 @@ fn sibelius_window_keys() {
     let list = ed.shell.list.clone().expect("undo history");
     assert_eq!(list.items.len(), 3);
     // Choosing the second undoes back to it.
-    let _ = ed.update(Message::ListMove(1));
-    let _ = ed.update(Message::ListSubmit);
+    let _ = ed.update(Message::Overlay(OverlayMessage::ListMove(1)));
+    let _ = ed.update(Message::Overlay(OverlayMessage::ListSubmit));
     let verse = ed.selected_section().unwrap().to_owned();
     assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 1);
     // Ctrl+Y still redoes.
@@ -924,8 +941,8 @@ fn sibelius_window_keys() {
     // Ctrl+F finds a section by name; Ctrl+G finds the next.
     cmd(&mut ed, 'f');
     assert!(ed.shell.find.is_some());
-    let _ = ed.update(Message::FindQuery("verse".into()));
-    let _ = ed.update(Message::FindSubmit);
+    let _ = ed.update(Message::Overlay(OverlayMessage::FindQuery("verse".into())));
+    let _ = ed.update(Message::Overlay(OverlayMessage::FindSubmit));
     assert!(ed.status.contains("Section"), "{}", ed.status);
     plain(&mut ed, KeyCode::Escape);
     assert!(ed.shell.find.is_none());
@@ -977,8 +994,8 @@ fn finale_window_keys() {
     assert!(ed.input.active, "the caret stays");
     // Alt+9 asks for a ratio and starts the tuplet on the note just typed.
     keys(&mut ed, KeyCode::Digit(9), false, false, true);
-    let _ = ed.update(Message::TextInput("nonsense".into()));
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Input("nonsense".into())));
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     assert!(ed.text_entry.is_some(), "it asks again");
     enter_text(&mut ed, "5:4");
     let tuplets = &ed.doc.score().sections[&verse].staves["s-voice"].tuplets;
@@ -1015,7 +1032,7 @@ fn finale_window_keys() {
 fn every_duration_is_drawn() {
     let mut ed = editor(Template::LeadSheet);
     ed.input.profile = Profile::FinaleLaptop;
-    let _ = ed.update(Message::SectionTime(4, 2));
+    let _ = ed.update(Message::Section(SectionMessage::Time(4, 2)));
     let verse = ed.selected_section().unwrap().to_owned();
     for n in (0..=8).rev() {
         plain(&mut ed, KeyCode::Digit(n));
@@ -1041,7 +1058,7 @@ fn every_duration_is_drawn() {
     for flag in [0xE246, 0xE248] {
         assert!(drawn(flag) || drawn(flag + 1), "{flag:X} is not drawn");
     }
-    let _ = ed.update(Message::FitWidth);
+    let _ = ed.update(Message::Zoom(ZoomMessage::FitWidth));
     assert!(ink(&board_painter(&ed), 1600, 700, "durations") > 1000);
 }
 
@@ -1059,9 +1076,9 @@ fn fast_typing_in_the_lyrics_box_keeps_syllables_apart() {
     // Keys typed before the box is drawn again arrive on top of the
     // syllable that already moved on.
     for value in ["l", "la", "la-", "la-l", "la-la", "la-la ", "la-la t"] {
-        let _ = ed.update(Message::TextInput(value.into()));
+        let _ = ed.update(Message::Popover(PopoverMessage::Input(value.into())));
     }
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     let lyrics: Vec<_> = ed.doc.score().sections[&verse]
         .lyrics
         .iter()
@@ -1093,8 +1110,8 @@ fn sections_bars_and_the_clipboard() {
     letters(&mut ed, "c d");
     plain(&mut ed, KeyCode::Escape);
     plain(&mut ed, KeyCode::Escape);
-    let _ = ed.update(Message::NewSectionName("Chorus".into()));
-    let _ = ed.update(Message::AddSection);
+    let _ = ed.update(Message::Section(SectionMessage::NewName("Chorus".into())));
+    let _ = ed.update(Message::Section(SectionMessage::Add));
     let chorus = ed.selected_section().unwrap().to_owned();
     assert_ne!(chorus, verse);
     assert_eq!(section_bars(&ed.doc.score().sections[&chorus]).len(), 4);
@@ -1105,7 +1122,7 @@ fn sections_bars_and_the_clipboard() {
 
     // Selecting the verse again: N starts in the verse.
     let b = block_of_section(&ed, &verse);
-    let _ = ed.update(Message::SelectBlock(b));
+    let _ = ed.update(Message::Section(SectionMessage::SelectBlock(b)));
     plain(&mut ed, KeyCode::Escape);
     plain(&mut ed, KeyCode::Letter('n'));
     assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, verse);
@@ -1113,8 +1130,8 @@ fn sections_bars_and_the_clipboard() {
 
     // An eighth-note pick-up in the chorus moves the caret to its start.
     let b = block_of_section(&ed, &chorus);
-    let _ = ed.update(Message::SelectBlock(b));
-    let _ = ed.update(Message::SectionPickup(1, 8));
+    let _ = ed.update(Message::Section(SectionMessage::SelectBlock(b)));
+    let _ = ed.update(Message::Section(SectionMessage::Pickup(1, 8)));
     let s = &ed.doc.score().sections[&chorus];
     assert_eq!(s.pickup, Some(Fraction::new(1, 8)));
     let bars = section_bars(s);
@@ -1191,12 +1208,12 @@ fn last_bars_become_alternate_endings() {
         modifiers: Modifiers::empty(),
     }));
     assert_eq!(ed.input.range, Some(range));
-    let _ = ed.update(Message::Dismiss);
+    let _ = ed.update(Message::Overlay(OverlayMessage::Dismiss));
     assert!(ed.can(crate::commands::Cmd::MakeEndings));
     keys(&mut ed, KeyCode::Letter('e'), false, false, true);
     assert!(ed.shell.find.as_ref().is_some_and(|f| f.endings));
-    let _ = ed.update(Message::FindQuery("2".into()));
-    let _ = ed.update(Message::FindSubmit);
+    let _ = ed.update(Message::Overlay(OverlayMessage::FindQuery("2".into())));
+    let _ = ed.update(Message::Overlay(OverlayMessage::FindSubmit));
     let score = ed.doc.score();
     let endings: Vec<_> = score
         .sections
@@ -1251,14 +1268,14 @@ fn last_bars_become_alternate_endings() {
         .map(|(id, _)| id.clone())
         .unwrap();
     let b = block_of_section(&ed, &ending);
-    let _ = ed.update(Message::SelectBlock(b));
+    let _ = ed.update(Message::Section(SectionMessage::SelectBlock(b)));
     let _ = ed.run(crate::commands::Cmd::DeleteSection);
     assert!(
         ed.shell.list.is_some(),
         "asks what to do with the other ending"
     );
     assert_eq!(endings_of(&ed), 2);
-    let _ = ed.update(Message::ListPick(0));
+    let _ = ed.update(Message::Overlay(OverlayMessage::ListPick(0)));
     assert_eq!(endings_of(&ed), 0);
     assert_eq!(ed.doc.score().arrangement.len(), 1);
     assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 4);
@@ -1350,13 +1367,13 @@ fn the_caret_follows_undo_redo_and_the_selected_section() {
     // A new chorus, then the verse again: the caret goes with the section,
     // even in note input.
     plain(&mut ed, KeyCode::Escape);
-    let _ = ed.update(Message::NewSectionName("Chorus".into()));
-    let _ = ed.update(Message::AddSection);
+    let _ = ed.update(Message::Section(SectionMessage::NewName("Chorus".into())));
+    let _ = ed.update(Message::Section(SectionMessage::Add));
     let chorus = ed.selected_section().unwrap().to_owned();
     plain(&mut ed, KeyCode::Letter('n'));
     assert!(ed.input.active);
     let b = block_of_section(&ed, &verse);
-    let _ = ed.update(Message::SelectBlock(b));
+    let _ = ed.update(Message::Section(SectionMessage::SelectBlock(b)));
     let caret = ed.input.caret.clone().unwrap();
     assert_eq!(
         (caret.loc.section.as_str(), caret.at),
@@ -1364,7 +1381,7 @@ fn the_caret_follows_undo_redo_and_the_selected_section() {
     );
     assert!(ed.input.active);
     let b = block_of_section(&ed, &chorus);
-    let _ = ed.update(Message::SelectBlock(b));
+    let _ = ed.update(Message::Section(SectionMessage::SelectBlock(b)));
     assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, chorus);
 }
 
@@ -1374,7 +1391,7 @@ fn the_caret_follows_undo_redo_and_the_selected_section() {
 fn a_triplet_after_a_pickup_and_a_slur() {
     let mut ed = editor(Template::LeadSheet);
     let verse = ed.selected_section().unwrap().to_owned();
-    let _ = ed.update(Message::SectionPickup(1, 8));
+    let _ = ed.update(Message::Section(SectionMessage::Pickup(1, 8)));
     plain(&mut ed, KeyCode::Letter('n'));
     pad(&mut ed, 3);
     letters(&mut ed, "c");
@@ -1432,9 +1449,9 @@ fn buttons_do_not_depend_on_the_keypad_layout() {
         for layout in PadLayout::ALL {
             for mac in [false, true] {
                 let mut ed = editor(Template::LeadSheet);
-                let _ = ed.update(Message::Profile(profile));
+                let _ = ed.update(Message::Input(InputMessage::Profile(profile)));
                 ed.input.mac_keypad = mac;
-                let _ = ed.update(Message::ToggleInput);
+                let _ = ed.update(Message::Input(InputMessage::Toggle));
                 ed.input.layout = layout;
                 let _ = ed.update(Message::Run(Cmd::Duration(2)));
                 assert_eq!(ed.input.duration, Fraction::new(1, 4));
@@ -1468,8 +1485,8 @@ fn buttons_do_not_depend_on_the_keypad_layout() {
 fn a_read_only_file_refuses_every_editing_key() {
     for profile in Profile::ALL {
         let mut ed = editor(Template::LeadSheet);
-        let _ = ed.update(Message::Profile(profile));
-        let _ = ed.update(Message::ToggleInput);
+        let _ = ed.update(Message::Input(InputMessage::Profile(profile)));
+        let _ = ed.update(Message::Input(InputMessage::Toggle));
         for c in ['c', 'd'] {
             let _ = ed.update(Message::Key(KeyPress::plain(KeyCode::Letter(c))));
         }

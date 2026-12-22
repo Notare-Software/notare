@@ -32,21 +32,65 @@ pub enum EntryAction {
     Down,
 }
 
-/// Every message the editor handles.
+/// Every message the editor handles, grouped by what it is about. Each group
+/// is handled in one file of [`crate::app`].
 #[derive(Debug, Clone)]
 pub enum Message {
     /// Mouse input on the canvas.
     Surface(SurfaceEvent),
-    /// The window's scale factor.
-    ScaleFactor(f32),
     /// A key the canvas did not take.
     Key(KeyPress),
+    /// Edit or Preview.
+    Mode(Mode),
+    /// The smoke test's screenshot.
+    Smoke(iced::window::Screenshot),
+    /// A command from the ribbon, a menu, the Keypad or the palette.
+    Run(Cmd),
+    /// Files.
+    File(FileMessage),
+    /// Note input, its key map, and undo.
+    Input(InputMessage),
+    /// The arrangement and the selected section.
+    Section(SectionMessage),
+    /// Score info, instruments and views.
+    Score(ScoreMessage),
+    /// What Preview shows.
+    Preview(PreviewMessage),
+    /// The open popover.
+    Popover(PopoverMessage),
+    /// What floats over the window: the palette, lists, the Find bar and
+    /// toasts.
+    Overlay(OverlayMessage),
+    /// Zoom.
+    Zoom(ZoomMessage),
+    /// The window: its panels, its size and the system it runs on.
+    Window(WindowMessage),
+}
+
+/// Files.
+#[derive(Debug, Clone)]
+pub enum FileMessage {
+    /// New score.
+    New(Template),
+    /// Open a file.
+    Open,
+    /// Open a recent file.
+    OpenRecent(PathBuf),
+    /// Save.
+    Save,
+    /// Save under a new name.
+    SaveAs,
+}
+
+/// Note input, its key map, and undo.
+#[derive(Debug, Clone)]
+pub enum InputMessage {
     /// Undo.
     Undo,
     /// Redo.
     Redo,
     /// Start or stop note input.
-    ToggleInput,
+    Toggle,
     /// Voice 1 to 4.
     Voice(usize),
     /// Insert (true) or Overwrite.
@@ -55,34 +99,31 @@ pub enum Message {
     InstrumentPitch(bool),
     /// The key map.
     Profile(Profile),
-    /// Edit or Preview.
-    Mode(Mode),
-    /// The left panel's tab.
-    Panel(Panel),
-    /// Preview target.
-    PreviewTarget(Option<String>),
-    /// Preview transpose by a half step.
-    PreviewTranspose(i32),
-    /// Preview device.
-    PreviewDevice(usize),
-    /// Preview orientation.
-    PreviewLandscape(bool),
+    /// The Keypad's layout.
+    KeypadLayout(notare_engine::input::PadLayout),
+}
+
+/// The arrangement and the selected section.
+#[derive(Debug, Clone)]
+pub enum SectionMessage {
     /// Select an arrangement entry (and scroll to it).
     SelectEntry(usize),
+    /// Select a block on the board (a section header).
+    SelectBlock(usize),
     /// Act on the selected entry.
     Entry(EntryAction),
     /// The new section name field.
-    NewSectionName(String),
+    NewName(String),
     /// Add a section after the selected entry.
-    AddSection,
+    Add,
     /// The section name field.
-    SectionName(String),
+    Name(String),
     /// Apply the section name field.
-    SubmitSectionName,
+    SubmitName,
     /// Section key, in fifths.
-    SectionKey(i8),
+    Key(i8),
     /// Section time signature.
-    SectionTime(u32, u32),
+    Time(u32, u32),
     /// The tempo fields.
     TempoBpm(String),
     /// The tempo text field.
@@ -90,13 +131,18 @@ pub enum Message {
     /// Apply the tempo fields.
     SubmitTempo,
     /// Section pick-up as a fraction of a whole note (0 for none).
-    SectionPickup(i64, i64),
+    Pickup(i64, i64),
     /// Transpose the selected section.
-    TransposeSection(i32),
+    Transpose(i32),
     /// Show or hide an instrument in the selected section.
     ToggleHidden(String),
     /// Collapse or expand the selected section.
     ToggleCollapsed,
+}
+
+/// Score info, instruments and views.
+#[derive(Debug, Clone)]
+pub enum ScoreMessage {
     /// Score info.
     Info(InfoField, String),
     /// Add an instrument by name.
@@ -113,43 +159,38 @@ pub enum Message {
     ToggleViewInstrument(String, String),
     /// Delete a view.
     RemoveView(String),
+}
+
+/// What Preview shows.
+#[derive(Debug, Clone)]
+pub enum PreviewMessage {
+    /// Preview target.
+    Target(Option<String>),
+    /// Preview transpose by a half step.
+    Transpose(i32),
+    /// Preview device.
+    Device(usize),
+    /// Preview orientation.
+    Landscape(bool),
+}
+
+/// The open popover.
+#[derive(Debug, Clone)]
+pub enum PopoverMessage {
     /// The open popover's field changed.
-    TextInput(String),
+    Input(String),
     /// Return in the popover.
-    TextSubmit,
+    Submit,
     /// Close the popover.
-    TextCancel,
+    Cancel,
     /// A row of the popover's list.
-    PopoverPick(usize),
-    /// Esc in a text field that floats over the window, which keeps the key
-    /// to itself.
-    FieldEscape,
-    /// The modifier keys held.
-    Modifiers(iced::keyboard::Modifiers),
-    /// New score.
-    New(Template),
-    /// Open a file.
-    Open,
-    /// Save.
-    Save,
-    /// Save under a new name.
-    SaveAs,
-    /// Zoom by a factor.
-    Zoom(f32),
-    /// Fit the board's width.
-    FitWidth,
-    /// Force CPU rendering, next start.
-    ForceCpu(bool),
-    /// Show or hide About.
-    About(bool),
-    /// The smoke test's screenshot.
-    Smoke(iced::window::Screenshot),
-    /// A command from the ribbon, a menu, the Keypad or the palette.
-    Run(Cmd),
-    /// The ribbon's tab.
-    RibbonTab(Tab),
-    /// Select a block on the board (a section header).
-    SelectBlock(usize),
+    Pick(usize),
+}
+
+/// What floats over the window: the palette, lists, the Find bar and
+/// toasts.
+#[derive(Debug, Clone)]
+pub enum OverlayMessage {
     /// The Command palette's search field.
     PaletteQuery(String),
     /// Move the palette's highlight.
@@ -158,10 +199,6 @@ pub enum Message {
     PaletteSubmit,
     /// Run a palette row.
     PalettePick(Cmd),
-    /// Close the palette, a dialog, the Start page or a context menu.
-    Dismiss,
-    /// The Keypad's layout.
-    KeypadLayout(notare_engine::input::PadLayout),
     /// Move the list overlay's highlight.
     ListMove(i32),
     /// Pick a row of the list overlay.
@@ -172,24 +209,53 @@ pub enum Message {
     FindQuery(String),
     /// Enter in the Find bar.
     FindSubmit,
-    /// Fit the selected section.
-    FitSection,
-    /// Start dragging the Keypad or a panel edge.
-    DragStart(DragTarget),
-    /// The pointer moved, window coordinates.
-    Pointer(Point),
-    /// The mouse button went up.
-    DragEnd,
+    /// Show or hide About.
+    About(bool),
+    /// Close the palette, a dialog, the Start page or a context menu.
+    Dismiss,
+    /// Esc in a text field that floats over the window, which keeps the key
+    /// to itself.
+    FieldEscape,
     /// Time passes (toasts expire).
     Tick(Instant),
     /// Close a toast.
     CloseToast(u64),
     /// Undo from a toast.
     ToastUndo(u64),
+}
+
+/// Zoom.
+#[derive(Debug, Clone)]
+pub enum ZoomMessage {
+    /// Zoom by a factor.
+    By(f32),
+    /// Fit the board's width.
+    FitWidth,
+    /// Fit the selected section.
+    FitSection,
+}
+
+/// The window: its panels, its size and the system it runs on.
+#[derive(Debug, Clone)]
+pub enum WindowMessage {
+    /// The left panel's tab.
+    Panel(Panel),
+    /// The ribbon's tab.
+    RibbonTab(Tab),
+    /// Start dragging the Keypad or a panel edge.
+    DragStart(DragTarget),
+    /// The pointer moved, window coordinates.
+    Pointer(Point),
+    /// The mouse button went up.
+    DragEnd,
+    /// The window's scale factor.
+    ScaleFactor(f32),
+    /// The modifier keys held.
+    Modifiers(iced::keyboard::Modifiers),
     /// The system's light or dark setting.
     SystemDark(bool),
-    /// Open a recent file.
-    OpenRecent(PathBuf),
+    /// Force CPU rendering, next start.
+    ForceCpu(bool),
 }
 
 /// What [`Message::DragStart`] picks up.

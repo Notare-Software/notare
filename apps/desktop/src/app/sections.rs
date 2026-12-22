@@ -4,12 +4,132 @@
 use iced::Task;
 use notare_engine::edit::{Command, Loc};
 use notare_engine::input::Caret;
-use notare_model::Fraction;
+use notare_model::{Fraction, Tempo, TimeSignature};
 
-use super::{Editor, EntryAction, Message};
+use super::{Editor, EntryAction, Message, SectionMessage};
 use crate::shell::{FindBar, ListKind, ListOverlay};
 
 impl Editor {
+    /// Handles a message about the arrangement or the selected section.
+    pub(super) fn section_message(&mut self, message: SectionMessage) -> Task<Message> {
+        match message {
+            SectionMessage::SelectEntry(i) => {
+                if let Some(b) = self.board.block_of_entry(i) {
+                    self.select_block(Some(b));
+                    self.scroll_to_block(b);
+                }
+            }
+            SectionMessage::SelectBlock(b) => {
+                self.select_block(Some(b));
+                self.scroll_to_block(b);
+            }
+            SectionMessage::Entry(action) => self.entry_action(action),
+            SectionMessage::NewName(s) => self.forms.new_section = s,
+            SectionMessage::Add => {
+                let name = if self.forms.new_section.trim().is_empty() {
+                    format!("Section {}", self.doc.score().sections.len() + 1)
+                } else {
+                    self.forms.new_section.trim().to_owned()
+                };
+                let after = self.block().and_then(|b| b.entry);
+                let after = after.or_else(|| self.doc.score().arrangement.len().checked_sub(1));
+                if let Some(out) = self.apply(Command::AddSection { name, after }) {
+                    self.forms.new_section.clear();
+                    self.refresh_board();
+                    if let Some(b) = out.entry.and_then(|e| self.board.block_of_entry(e)) {
+                        self.select_block(Some(b));
+                        self.scroll_to_block(b);
+                        self.caret_to_section_start();
+                    }
+                }
+            }
+            SectionMessage::Name(s) => self.forms.name = s,
+            SectionMessage::SubmitName => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    let name = self.forms.name.clone();
+                    self.apply(Command::RenameSection { section, name });
+                }
+            }
+            SectionMessage::Key(fifths) => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    self.apply(Command::SetKey { section, fifths });
+                }
+            }
+            SectionMessage::Time(beats, beat_type) => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    self.apply(Command::SetTime {
+                        section,
+                        time: TimeSignature { beats, beat_type },
+                    });
+                }
+            }
+            SectionMessage::TempoBpm(s) => self.forms.bpm = s,
+            SectionMessage::TempoText(s) => self.forms.tempo_text = s,
+            SectionMessage::SubmitTempo => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    let text =
+                        Some(self.forms.tempo_text.trim().to_owned()).filter(|t| !t.is_empty());
+                    let bpm: Option<f64> = self.forms.bpm.trim().parse().ok();
+                    let tempo = match (bpm, &text) {
+                        (None, None) => None,
+                        _ => Some(Tempo {
+                            text,
+                            beat_unit: Fraction::new(1, 4),
+                            bpm: bpm.unwrap_or(100.0),
+                            metronome: Some(bpm.is_some()),
+                            feel: None,
+                            offset: None,
+                            extra: Default::default(),
+                        }),
+                    };
+                    self.apply(Command::SetTempo { section, tempo });
+                }
+            }
+            SectionMessage::Pickup(num, den) => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    let pickup = (num > 0).then(|| Fraction::new(num, den));
+                    if self.apply(Command::SetPickup { section, pickup }).is_some() {
+                        self.refresh_board();
+                        self.caret_to_section_start();
+                    }
+                }
+            }
+            SectionMessage::Transpose(semitones) => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    self.apply(Command::TransposeSection {
+                        section,
+                        semitones,
+                        flip: false,
+                    });
+                }
+            }
+            SectionMessage::ToggleHidden(inst) => {
+                if let Some(section) = self.selected_section().map(str::to_owned) {
+                    let mut hidden = self.doc.score().sections[&section]
+                        .hidden_instruments
+                        .clone();
+                    if let Some(i) = hidden.iter().position(|h| *h == inst) {
+                        hidden.remove(i);
+                    } else {
+                        hidden.push(inst);
+                    }
+                    self.apply(Command::SetHiddenInstruments {
+                        section,
+                        instruments: hidden,
+                    });
+                }
+            }
+            SectionMessage::ToggleCollapsed => {
+                if let Some(section) = self.selected_section().map(str::to_owned)
+                    && !self.board_options.collapsed.remove(&section)
+                {
+                    self.board_options.collapsed.insert(section);
+                }
+            }
+        }
+        Task::none()
+    }
+
     pub(super) fn select_block(&mut self, block: Option<usize>) {
         let before = self.selected_section().map(str::to_owned);
         self.selected_block = block.filter(|b| *b < self.board.blocks.len());

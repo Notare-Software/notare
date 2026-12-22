@@ -1,12 +1,38 @@
 //! Opening and saving.
 
 use iced::Task;
+use notare_engine::templates;
 
-use super::{Editor, Message};
+use super::{Editor, FileMessage, Message};
 use crate::files;
 use crate::shell::Shell;
 
 impl Editor {
+    /// Handles a message about files.
+    pub(super) fn file_message(&mut self, message: FileMessage) -> Task<Message> {
+        match message {
+            FileMessage::New(template) => {
+                let score = templates::new_score(template, "Untitled");
+                let shell = std::mem::take(&mut self.shell);
+                *self = Editor::new(score, None, self.renderer.clone(), self.prefs.clone());
+                self.shell = Shell {
+                    start: false,
+                    ..shell
+                };
+                self.status = format!("New {} score", template.name());
+            }
+            FileMessage::Open => {
+                if let Some(path) = files::pick_open() {
+                    self.open(&path);
+                }
+            }
+            FileMessage::OpenRecent(path) => self.open(&path),
+            FileMessage::Save => return self.save(false),
+            FileMessage::SaveAs => return self.save(true),
+        }
+        Task::none()
+    }
+
     /// Opens a file in this window.
     pub fn open(&mut self, path: &std::path::Path) {
         match files::open(path) {

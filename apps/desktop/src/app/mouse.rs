@@ -392,7 +392,7 @@ impl Editor {
 
     /// Alt+click: copies the selection to where the pointer is.
     pub(super) fn alt_click(&mut self, at: Point) {
-        if self.mode != Mode::Edit || self.read_only {
+        if !self.editing() {
             return;
         }
         let (bx, by) = self.camera.to_board(at.x, at.y);

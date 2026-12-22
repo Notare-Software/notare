@@ -8,7 +8,10 @@ use notare_engine::input::{Popover, Profile};
 use notare_engine::templates::Template;
 use notare_model::{Pitch, Step};
 
-use crate::app::{Editor, Message, Mode};
+use crate::app::{
+    Editor, InputMessage, Message, Mode, PopoverMessage, PreviewMessage, ScoreMessage,
+    SectionMessage, WindowMessage,
+};
 use crate::board::{self, BlockKind};
 use crate::commands::Cmd;
 use crate::gate::{
@@ -23,14 +26,14 @@ use crate::surface::Painter;
 /// Clicks a ribbon button: shows its tab, checks it is enabled, runs it.
 fn ribbon(ed: &mut Editor, cmd: Cmd) {
     let tab = ribbon::tab_of(cmd).unwrap_or_else(|| panic!("{cmd:?} is on the ribbon"));
-    let _ = ed.update(Message::RibbonTab(tab));
+    let _ = ed.update(Message::Window(WindowMessage::RibbonTab(tab)));
     assert!(ed.can(cmd), "{cmd:?} is enabled ({})", ed.status);
     let _ = ed.update(Message::Run(cmd));
 }
 
 /// Chooses from a ribbon dropdown: checks it is on the tab, sends its message.
 fn pick(ed: &mut Editor, tab: Tab, picker: Picker, message: Message) {
-    let _ = ed.update(Message::RibbonTab(tab));
+    let _ = ed.update(Message::Window(WindowMessage::RibbonTab(tab)));
     assert!(
         ribbon::groups(tab)
             .iter()
@@ -155,10 +158,10 @@ fn a_lead_sheet_with_the_ribbon() {
     let mut ed = editor(Template::LeadSheet);
     // The title in the Score panel (Home › Score info opens it).
     ribbon(&mut ed, Cmd::ScoreInfo);
-    let _ = ed.update(Message::Info(
+    let _ = ed.update(Message::Score(ScoreMessage::Info(
         notare_engine::edit::InfoField::Title,
         "Harbor Song".into(),
-    ));
+    )));
     let verse = ed.selected_section().unwrap().to_owned();
     let staff = "s-voice";
 
@@ -167,14 +170,16 @@ fn a_lead_sheet_with_the_ribbon() {
         &mut ed,
         Tab::Notations,
         Picker::Key,
-        Message::SectionKey(-1),
+        Message::Section(SectionMessage::Key(-1)),
     );
     assert_eq!(ed.doc.score().sections[&verse].key.fifths, -1);
     ribbon(&mut ed, Cmd::Tempo);
-    let _ = ed.update(Message::TempoText("Moderato".into()));
-    let _ = ed.update(Message::TempoBpm("92".into()));
-    let _ = ed.update(Message::SubmitTempo);
-    let _ = ed.update(Message::SectionPickup(1, 4));
+    let _ = ed.update(Message::Section(SectionMessage::TempoText(
+        "Moderato".into(),
+    )));
+    let _ = ed.update(Message::Section(SectionMessage::TempoBpm("92".into())));
+    let _ = ed.update(Message::Section(SectionMessage::SubmitTempo));
+    let _ = ed.update(Message::Section(SectionMessage::Pickup(1, 4)));
 
     // Pick-up: a quarter C, then F G A C, D C (halves), B flat A G, F E
     // (eighths), and a whole F.
@@ -242,7 +247,7 @@ fn a_lead_sheet_with_the_ribbon() {
             " ", "F ", " ", " ", " ", "Bb ", "C7 ", "Gm7 ", " ", " ", " ", "F/A",
         ],
     );
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     assert_eq!(ed.doc.score().sections[&verse].chord_symbols.len(), 5);
 
     // Lyrics from Text › Lyrics.
@@ -256,14 +261,14 @@ fn a_lead_sheet_with_the_ribbon() {
             "ter ",
         ],
     );
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     assert_eq!(ed.doc.score().sections[&verse].lyrics.len(), 11);
 
     // A Rehearsal Mark at bar 1.
     click_event(&mut ed, block, &ids[1]);
     ribbon(&mut ed, Cmd::RehearsalMark);
     assert_eq!(ed.text_entry.as_ref().unwrap().value, "A");
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     assert_eq!(ed.doc.score().sections[&verse].rehearsal_marks.len(), 1);
 
     // A grace note before bar 2's D, and an accent on the last note.
@@ -285,7 +290,7 @@ fn a_lead_sheet_with_the_ribbon() {
     assert!(!last.articulations.is_empty(), "{last:?}");
 
     // A chorus from Sections › New section, named in the Arrangement panel.
-    let _ = ed.update(Message::NewSectionName("Chorus".into()));
+    let _ = ed.update(Message::Section(SectionMessage::NewName("Chorus".into())));
     ribbon(&mut ed, Cmd::NewSection);
     let chorus = ed.selected_section().unwrap().to_owned();
     assert_ne!(chorus, verse);
@@ -311,7 +316,7 @@ fn a_lead_sheet_with_the_ribbon() {
 
     // Two endings on the verse from Sections › Alternate ending: endings
     // come two at a time.
-    let _ = ed.update(Message::SelectEntry(0));
+    let _ = ed.update(Message::Section(SectionMessage::SelectEntry(0)));
     ribbon(&mut ed, Cmd::AlternateEnding);
     let arrangement: Vec<_> = ed
         .doc
@@ -361,7 +366,7 @@ fn a_lead_sheet_with_the_ribbon() {
     click_event(&mut ed, rb, &ids[0]);
     ribbon(&mut ed, Cmd::Lyrics);
     type_text(&mut ed, &["When ", "even-", "ing ", "falls "]);
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     let own = ed.doc.score().arrangement[repeat_entry]
         .lyrics
         .as_ref()
@@ -388,14 +393,14 @@ fn a_four_part_choir_score_with_the_ribbon() {
         &mut ed,
         Tab::NoteInput,
         Picker::Profile,
-        Message::Profile(Profile::FinaleSimple),
+        Message::Input(InputMessage::Profile(Profile::FinaleSimple)),
     );
     assert_eq!(ed.input.profile, Profile::FinaleSimple);
     ribbon(&mut ed, Cmd::ScoreInfo);
-    let _ = ed.update(Message::Info(
+    let _ = ed.update(Message::Score(ScoreMessage::Info(
         notare_engine::edit::InfoField::Title,
         "Evening Hymn".into(),
-    ));
+    )));
     let verse = ed.selected_section().unwrap().to_owned();
     let staves: Vec<String> = ed
         .doc
@@ -454,7 +459,7 @@ fn a_four_part_choir_score_with_the_ribbon() {
         click_event(&mut ed, b, &ids[0]);
         ribbon(&mut ed, Cmd::Lyrics);
         type_text(&mut ed, &["Now ", "the ", "day"]);
-        let _ = ed.update(Message::TextSubmit);
+        let _ = ed.update(Message::Popover(PopoverMessage::Submit));
         let with = ed.doc.score().sections[&verse]
             .lyrics
             .iter()
@@ -464,10 +469,10 @@ fn a_four_part_choir_score_with_the_ribbon() {
     }
 
     // Verse, Verse (linked repeat), Amen.
-    let _ = ed.update(Message::SelectEntry(0));
+    let _ = ed.update(Message::Section(SectionMessage::SelectEntry(0)));
     ribbon(&mut ed, Cmd::LinkedRepeat);
-    let _ = ed.update(Message::SelectEntry(1));
-    let _ = ed.update(Message::NewSectionName("Amen".into()));
+    let _ = ed.update(Message::Section(SectionMessage::SelectEntry(1)));
+    let _ = ed.update(Message::Section(SectionMessage::NewName("Amen".into())));
     ribbon(&mut ed, Cmd::NewSection);
     let amen = ed.selected_section().unwrap().to_owned();
     for (i, p) in [pitch(F, 5), pitch(C, 5), pitch(A, 3), pitch(F, 3)]
@@ -483,13 +488,19 @@ fn a_four_part_choir_score_with_the_ribbon() {
     assert_eq!(ed.doc.score().arrangement.len(), 3);
 
     // A view for the women's voices, made in the Score panel.
-    let _ = ed.update(Message::NewViewName("Women".into()));
-    let _ = ed.update(Message::AddView);
+    let _ = ed.update(Message::Score(ScoreMessage::NewViewName("Women".into())));
+    let _ = ed.update(Message::Score(ScoreMessage::AddView));
     let view = ed.doc.score().views[0].id.clone();
     let tenor = ed.doc.score().instruments[2].id.clone();
     let bass = ed.doc.score().instruments[3].id.clone();
-    let _ = ed.update(Message::ToggleViewInstrument(view.clone(), tenor));
-    let _ = ed.update(Message::ToggleViewInstrument(view.clone(), bass));
+    let _ = ed.update(Message::Score(ScoreMessage::ToggleViewInstrument(
+        view.clone(),
+        tenor,
+    )));
+    let _ = ed.update(Message::Score(ScoreMessage::ToggleViewInstrument(
+        view.clone(),
+        bass,
+    )));
 
     let score = round_trip(&mut ed, "evening-hymn-ribbon.notare.json");
     assert_eq!(score.instruments.len(), 4);
@@ -500,7 +511,7 @@ fn a_four_part_choir_score_with_the_ribbon() {
         &mut ed,
         Tab::View,
         Picker::Target,
-        Message::PreviewTarget(Some(view)),
+        Message::Preview(PreviewMessage::Target(Some(view))),
     );
     assert_eq!(ed.mode, Mode::Preview);
     let preview = ed

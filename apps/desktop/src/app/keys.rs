@@ -1,14 +1,78 @@
 //! Keys and note input actions, and what they do to the window.
 
 use iced::Task;
+use notare_engine::edit::EntryMode;
 use notare_engine::input::{Action, Effect, KeyCode, KeyPress, KeyUse, PadKey, Popover, Profile};
 
-use super::{Editor, Message, Mode};
+use super::{Editor, InputMessage, Message, Mode, OverlayMessage};
 use crate::commands::Cmd;
 use crate::keymaps;
 use crate::shell::{ListKind, ListOverlay};
 
 impl Editor {
+    /// Handles a message about note input, its key map or undo.
+    pub(super) fn input_message(&mut self, message: InputMessage) -> Task<Message> {
+        match message {
+            InputMessage::Undo => {
+                let before = self.doc.score().clone();
+                if let Some(label) = self.doc.undo() {
+                    self.input.forget_graces();
+                    self.status = format!("Undid {label}");
+                    self.follow_edit(&before, false);
+                    self.fix_selection();
+                }
+            }
+            InputMessage::Redo => {
+                let before = self.doc.score().clone();
+                if let Some(label) = self.doc.redo() {
+                    self.status = format!("Redid {label}");
+                    self.follow_edit(&before, true);
+                    self.fix_selection();
+                }
+            }
+            InputMessage::Toggle => {
+                if let Some(key) = self.input.profile.input_key() {
+                    return self.key(key);
+                }
+                // The key map has no key for it (Finale's N is the natural sign):
+                // start at the caret, or the selected section's start.
+                if self.input.active {
+                    self.input.stop();
+                } else if let Some(caret) =
+                    self.input.caret.clone().or_else(|| self.default_caret())
+                {
+                    self.input.start(caret);
+                }
+            }
+            InputMessage::Voice(v) => {
+                if let Some(c) = &mut self.input.caret {
+                    c.loc.voice = v;
+                }
+            }
+            InputMessage::InsertMode(on) => {
+                self.input.mode = if on {
+                    EntryMode::Insert
+                } else {
+                    EntryMode::Overwrite
+                };
+            }
+            InputMessage::InstrumentPitch(on) => {
+                self.input.instrument_pitch = on;
+                self.board_options.instrument_pitch = on;
+                self.preview_cache = None;
+            }
+            InputMessage::Profile(p) => {
+                self.input.profile = p;
+                self.input.articulation_key = None;
+                self.prefs.keyboard = p.id().into();
+                self.status = keymaps::of(p).chosen.into();
+                self.save_prefs();
+            }
+            InputMessage::KeypadLayout(layout) => self.input.layout = layout,
+        }
+        Task::none()
+    }
+
     pub(super) fn key(&mut self, key: KeyPress) -> Task<Message> {
         self.last_click = None;
         if self.text_entry.is_some() {
@@ -17,19 +81,21 @@ impl Editor {
         // Overlays take Escape and the arrows first.
         if self.shell.palette.is_some() {
             return match key.code {
-                KeyCode::Escape => self.update(Message::Dismiss),
-                KeyCode::Up => self.update(Message::PaletteMove(-1)),
-                KeyCode::Down => self.update(Message::PaletteMove(1)),
-                KeyCode::Enter => self.update(Message::PaletteSubmit),
+                KeyCode::Escape => self.update(Message::Overlay(OverlayMessage::Dismiss)),
+                KeyCode::Up => self.update(Message::Overlay(OverlayMessage::PaletteMove(-1))),
+                KeyCode::Down => self.update(Message::Overlay(OverlayMessage::PaletteMove(1))),
+                KeyCode::Enter => self.update(Message::Overlay(OverlayMessage::PaletteSubmit)),
                 _ => Task::none(),
             };
         }
         if self.shell.list.is_some() {
             return match key.code {
-                KeyCode::Escape => self.update(Message::Dismiss),
-                KeyCode::Up => self.update(Message::ListMove(-1)),
-                KeyCode::Down => self.update(Message::ListMove(1)),
-                KeyCode::Enter | KeyCode::Pad(PadKey::Enter) => self.update(Message::ListSubmit),
+                KeyCode::Escape => self.update(Message::Overlay(OverlayMessage::Dismiss)),
+                KeyCode::Up => self.update(Message::Overlay(OverlayMessage::ListMove(-1))),
+                KeyCode::Down => self.update(Message::Overlay(OverlayMessage::ListMove(1))),
+                KeyCode::Enter | KeyCode::Pad(PadKey::Enter) => {
+                    self.update(Message::Overlay(OverlayMessage::ListSubmit))
+                }
                 _ => Task::none(),
             };
         }
@@ -40,7 +106,7 @@ impl Editor {
                 || self.about
                 || self.shell.start)
         {
-            return self.update(Message::Dismiss);
+            return self.update(Message::Overlay(OverlayMessage::Dismiss));
         }
         // The profile's keys win. First its window keys (panels, the
         // palette, Find, Fit)...
@@ -105,27 +171,6 @@ impl Editor {
         }
         let effect = self.input.key(&mut self.doc, key);
         self.effect(effect)
-    }
-
-    /// Refuses changes where notes can't change: a linked repeat (only its
-    /// lyrics are its own) and a read-only file.
-    pub(crate) fn blocked(&mut self, what: KeyUse) -> bool {
-        if what == KeyUse::Navigates {
-            return false;
-        }
-        if let Some(block) = self.block()
-            && !block.editable()
-            && what != KeyUse::Lyrics
-            && (self.input.selected.is_some() || self.input.range.is_some())
-        {
-            self.status = "This is a linked repeat: its notes are the source's. Use Make independent to change them.".into();
-            return true;
-        }
-        if self.read_only {
-            self.status = "This file is from a newer Notare and opens read-only".into();
-            return true;
-        }
-        false
     }
 
     /// Acts on what a note input key did.

@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
+use iced::Task;
 use iced::Vector;
 
-use super::{Editor, Mode};
+use super::{Editor, Message, Mode, PreviewMessage};
 use crate::painter::PreviewPainter;
 
 /// Preview settings.
@@ -23,6 +24,25 @@ pub struct PreviewState {
 }
 
 impl Editor {
+    /// Handles a message about what Preview shows.
+    pub(super) fn preview_message(&mut self, message: PreviewMessage) -> Task<Message> {
+        match message {
+            PreviewMessage::Target(t) => self.preview.target = t,
+            PreviewMessage::Transpose(d) => {
+                self.preview.transpose = (self.preview.transpose + d).clamp(-11, 11)
+            }
+            PreviewMessage::Device(d) => {
+                self.preview.device = d;
+                self.preview.scroll = Vector::ZERO;
+            }
+            PreviewMessage::Landscape(l) => {
+                self.preview.landscape = l;
+                self.preview.scroll = Vector::ZERO;
+            }
+        }
+        Task::none()
+    }
+
     /// Lays out Preview again when the score or its settings changed.
     pub(super) fn refresh_preview(&mut self) {
         if self.mode != Mode::Preview {

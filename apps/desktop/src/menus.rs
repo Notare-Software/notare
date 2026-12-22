@@ -6,7 +6,7 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Shadow, Vector
 use iced_aw::menu::{self, Item, Menu, MenuBar};
 use notare_engine::templates::Template;
 
-use crate::app::{Editor, Message};
+use crate::app::{Editor, FileMessage, Message, WindowMessage};
 use crate::commands::Cmd;
 use crate::style::{self, Btn, Look, text_size};
 use crate::widgets::{self, body};
@@ -212,7 +212,9 @@ fn item<'a>(editor: &Editor, entry: Entry) -> MItem<'a> {
                 name.to_owned(),
                 Some("›".into()),
                 false,
-                Some(Message::Pointer(editor.shell.pointer)),
+                Some(Message::Window(WindowMessage::Pointer(
+                    editor.shell.pointer,
+                ))),
             ),
             menu(editor, children),
         ),
@@ -239,7 +241,7 @@ fn item<'a>(editor: &Editor, entry: Entry) -> MItem<'a> {
                             name,
                             None,
                             false,
-                            Some(Message::OpenRecent(p.clone())),
+                            Some(Message::File(FileMessage::OpenRecent(p.clone()))),
                         ))
                     })
                     .collect()
@@ -250,7 +252,9 @@ fn item<'a>(editor: &Editor, entry: Entry) -> MItem<'a> {
                     "Open recent".into(),
                     Some("›".into()),
                     false,
-                    Some(Message::Pointer(editor.shell.pointer)),
+                    Some(Message::Window(WindowMessage::Pointer(
+                        editor.shell.pointer,
+                    ))),
                 ),
                 Menu::new(children).width(280).offset(4.0).padding(4),
             )
@@ -304,7 +308,9 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
             let title = button(body(name))
                 .padding([4, 10])
                 .style(style::button(look, Btn::Ghost))
-                .on_press(Message::Pointer(editor.shell.pointer));
+                .on_press(Message::Window(WindowMessage::Pointer(
+                    editor.shell.pointer,
+                )));
             Item::with_menu(title, menu(editor, entries(name)))
         })
         .collect();

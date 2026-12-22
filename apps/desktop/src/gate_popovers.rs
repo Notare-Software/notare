@@ -7,7 +7,10 @@ use notare_engine::input::{KeyCode, KeyPress, Marking, Mods, Popover, Profile};
 use notare_engine::templates::Template;
 use notare_model::{Clef, Fraction, TimeSignature};
 
-use crate::app::{Editor, Message};
+use crate::app::{
+    Editor, FileMessage, InputMessage, Message, OverlayMessage, PopoverMessage, SectionMessage,
+    WindowMessage, ZoomMessage,
+};
 use crate::commands::Cmd;
 use crate::gate::{
     block_of_section, board_painter, click_bar, click_board, click_event, editor, enter_text, ink,
@@ -26,7 +29,7 @@ fn digit(ed: &mut Editor, d: u8) {
 #[test]
 fn a_four_part_choir_score_with_dorico_keys() {
     let mut ed = editor(Template::ChoirSatb);
-    let _ = ed.update(Message::Profile(Profile::Dorico));
+    let _ = ed.update(Message::Input(InputMessage::Profile(Profile::Dorico)));
     let verse = ed.selected_section().unwrap().to_owned();
     let staves: Vec<String> = ed
         .doc
@@ -110,7 +113,7 @@ fn a_four_part_choir_score_with_dorico_keys() {
     shift(&mut ed, 'd');
     enter_text(&mut ed, "p<f");
     shift(&mut ed, 'a');
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     let b = block_of_section(&ed, &verse);
     click_bar(&mut ed, b, 2, 0);
     shift(&mut ed, 'c');
@@ -132,7 +135,7 @@ fn a_four_part_choir_score_with_dorico_keys() {
 
     let score = round_trip(&mut ed, "evening-hymn-dorico.notare.json");
     assert_eq!(score.instruments.len(), 4);
-    let _ = ed.update(Message::FitWidth);
+    let _ = ed.update(Message::Zoom(ZoomMessage::FitWidth));
     assert!(ink(&board_painter(&ed), 1200, 900, "choir-dorico-board") > 3000);
 }
 
@@ -148,19 +151,19 @@ fn open(ed: &mut Editor, from: From, cmd: Cmd) {
     let _ = match from {
         From::Ribbon => {
             let tab = crate::ribbon::tab_of(cmd).unwrap_or_else(|| panic!("{cmd:?} on the ribbon"));
-            let _ = ed.update(Message::RibbonTab(tab));
+            let _ = ed.update(Message::Window(WindowMessage::RibbonTab(tab)));
             ed.update(Message::Run(cmd))
         }
         From::Palette => {
             let _ = ed.update(Message::Run(Cmd::Palette));
-            let _ = ed.update(Message::PaletteQuery(cmd.name()));
+            let _ = ed.update(Message::Overlay(OverlayMessage::PaletteQuery(cmd.name())));
             assert_eq!(
                 crate::overlays::palette_matches(ed).first(),
                 Some(&cmd),
                 "{}",
                 cmd.name()
             );
-            ed.update(Message::PaletteSubmit)
+            ed.update(Message::Overlay(OverlayMessage::PaletteSubmit))
         }
         From::Key(key) => ed.update(Message::Key(key)),
     };
@@ -210,9 +213,9 @@ fn five_popovers_from_everywhere_in_every_key_map() {
         let own = popover_keys(profile);
         for how in 0..3 {
             let mut ed = editor(Template::LeadSheet);
-            let _ = ed.update(Message::Profile(profile));
+            let _ = ed.update(Message::Input(InputMessage::Profile(profile)));
             // A note to mark.
-            let _ = ed.update(Message::ToggleInput);
+            let _ = ed.update(Message::Input(InputMessage::Toggle));
             let _ = ed.update(Message::Run(Cmd::Duration(2)));
             letters(&mut ed, "c");
             plain(&mut ed, KeyCode::Escape);
@@ -280,8 +283,8 @@ fn every_popover_is_on_the_ribbon() {
 /// A lead sheet with quarter notes C D E F, in Dorico's keys.
 fn four_notes(profile: Profile) -> (Editor, String, Vec<String>) {
     let mut ed = editor(Template::LeadSheet);
-    let _ = ed.update(Message::Profile(profile));
-    let _ = ed.update(Message::ToggleInput);
+    let _ = ed.update(Message::Input(InputMessage::Profile(profile)));
+    let _ = ed.update(Message::Input(InputMessage::Toggle));
     let _ = ed.update(Message::Run(Cmd::Duration(2)));
     letters(&mut ed, "c d e f");
     plain(&mut ed, KeyCode::Escape);
@@ -308,16 +311,16 @@ fn a_mistake_stays_in_the_field_with_the_reason() {
         (Cmd::ChordSymbol, "hello"),
     ] {
         let _ = ed.update(Message::Run(cmd));
-        let _ = ed.update(Message::TextInput(text.into()));
-        let _ = ed.update(Message::TextSubmit);
+        let _ = ed.update(Message::Popover(PopoverMessage::Input(text.into())));
+        let _ = ed.update(Message::Popover(PopoverMessage::Submit));
         let entry = ed.text_entry.as_ref().expect("still open");
         assert!(entry.error.is_some(), "{text}");
         assert_eq!(entry.value, text);
         assert_eq!(ed.doc.score(), &before);
         // Typing again clears the message; Esc closes and changes nothing.
-        let _ = ed.update(Message::TextInput(format!("{text}x")));
+        let _ = ed.update(Message::Popover(PopoverMessage::Input(format!("{text}x"))));
         assert!(ed.text_entry.as_ref().unwrap().error.is_none());
-        let _ = ed.update(Message::FieldEscape);
+        let _ = ed.update(Message::Overlay(OverlayMessage::FieldEscape));
         assert!(ed.text_entry.is_none());
     }
     assert!(ed.doc.score().sections[&section].chord_symbols.is_empty());
@@ -354,8 +357,8 @@ fn every_choice_is_an_entry() {
         for (text, name) in popover.choices() {
             let (mut ed, _, _) = four_notes(Profile::Dorico);
             let _ = ed.open_popover(popover);
-            let _ = ed.update(Message::TextInput(text.clone()));
-            let _ = ed.update(Message::TextSubmit);
+            let _ = ed.update(Message::Popover(PopoverMessage::Input(text.clone())));
+            let _ = ed.update(Message::Popover(PopoverMessage::Submit));
             let left = ed.text_entry.map(|t| t.error);
             assert_eq!(left, None, "{popover:?}: {text} ({name})");
         }
@@ -376,17 +379,19 @@ fn chord_symbols_move_by_note_beat_and_bar() {
     shift(&mut ed, 'q');
     type_text(&mut ed, &["C ", "G "]);
     // Shift+Space goes back, and what is typed there takes the old one's place.
-    let _ = ed.update(Message::Modifiers(Modifiers::SHIFT));
+    let _ = ed.update(Message::Window(WindowMessage::Modifiers(Modifiers::SHIFT)));
     type_text(&mut ed, &[" "]);
-    let _ = ed.update(Message::Modifiers(Modifiers::empty()));
+    let _ = ed.update(Message::Window(
+        WindowMessage::Modifiers(Modifiers::empty()),
+    ));
     type_text(&mut ed, &["F "]);
     assert_eq!(at(&ed), [q(0), q(1)]);
     // Tab goes to the next bar; Space then goes beat by beat, as Dorico does
     // where there are no notes.
-    let _ = ed.update(Message::TextInput("Am".into()));
+    let _ = ed.update(Message::Popover(PopoverMessage::Input("Am".into())));
     plain(&mut ed, KeyCode::Tab);
     type_text(&mut ed, &["D ", "E"]);
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     assert_eq!(at(&ed), [q(0), q(1), q(2), q(4), q(5)]);
     // Sibelius and Finale stop at every note and rest, and in an empty bar at
     // the first beat and the middle one.
@@ -399,10 +404,10 @@ fn chord_symbols_move_by_note_beat_and_bar() {
         let _ = ed.update(Message::Run(Cmd::ChordSymbol));
         type_text(&mut ed, &["c ", "f ", " ", "c#m7 ", "gm ", "bb ", "f/a "]);
         // Tab skips the rest of a bar.
-        let _ = ed.update(Message::TextInput("eb".into()));
+        let _ = ed.update(Message::Popover(PopoverMessage::Input("eb".into())));
         plain(&mut ed, KeyCode::Tab);
-        let _ = ed.update(Message::TextInput("d".into()));
-        let _ = ed.update(Message::TextSubmit);
+        let _ = ed.update(Message::Popover(PopoverMessage::Input("d".into())));
+        let _ = ed.update(Message::Popover(PopoverMessage::Submit));
         assert!(ed.text_entry.is_none());
         assert_eq!(
             at(&ed),
@@ -429,7 +434,7 @@ fn chord_symbols_typed_quickly_after_moving_on() {
     let (mut ed, section, _) = four_notes(Profile::Sibelius);
     let _ = ed.update(Message::Run(Cmd::ChordSymbol));
     let input = |ed: &mut Editor, text: &str| {
-        let _ = ed.update(Message::TextInput(text.into()));
+        let _ = ed.update(Message::Popover(PopoverMessage::Input(text.into())));
     };
     input(&mut ed, "c ");
     input(&mut ed, "c g");
@@ -439,7 +444,7 @@ fn chord_symbols_typed_quickly_after_moving_on() {
     for text in ["f", "fm"] {
         input(&mut ed, text);
     }
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     let chords: Vec<_> = ed.doc.score().sections[&section]
         .chord_symbols
         .iter()
@@ -461,7 +466,7 @@ fn chord_symbols_stop_at_rests_and_start_from_a_selected_bar() {
     click_bar(&mut ed, b, 0, 1);
     let _ = ed.update(Message::Run(Cmd::ChordSymbol));
     type_text(&mut ed, &["c ", "d ", "e ", "f"]);
-    let _ = ed.update(Message::TextSubmit);
+    let _ = ed.update(Message::Popover(PopoverMessage::Submit));
     let at: Vec<_> = ed.doc.score().sections[&section]
         .chord_symbols
         .iter()
@@ -588,7 +593,7 @@ fn markings_open_again() {
 fn alt_return_marks_one_staff_of_the_instrument() {
     let score = |alt: bool| {
         let mut ed = editor(Template::VoiceAndPiano);
-        let _ = ed.update(Message::Profile(Profile::Dorico));
+        let _ = ed.update(Message::Input(InputMessage::Profile(Profile::Dorico)));
         let section = ed.selected_section().unwrap().to_owned();
         for staff in [1, 2] {
             let b = block_of_section(&ed, &section);
@@ -601,7 +606,7 @@ fn alt_return_marks_one_staff_of_the_instrument() {
         click_bar(&mut ed, b, 1, 0);
         shift(&mut ed, 'h');
         if alt {
-            let _ = ed.update(Message::Modifiers(Modifiers::ALT));
+            let _ = ed.update(Message::Window(WindowMessage::Modifiers(Modifiers::ALT)));
         }
         enter_text(&mut ed, "fermata");
         ed.doc.score().sections[&section]
@@ -619,7 +624,7 @@ fn alt_return_marks_one_staff_of_the_instrument() {
 fn force_duration_in_every_key_map() {
     for profile in Profile::ALL {
         let mut ed = editor(Template::LeadSheet);
-        let _ = ed.update(Message::Profile(profile));
+        let _ = ed.update(Message::Input(InputMessage::Profile(profile)));
         assert!(!ed.is_on(Cmd::ForceDuration), "off to begin with");
         let key = KeyPress::with(
             KeyCode::Letter('o'),
@@ -630,13 +635,13 @@ fn force_duration_in_every_key_map() {
         );
         let written = |ed: &mut Editor| {
             let section = ed.selected_section().unwrap().to_owned();
-            let _ = ed.update(Message::SelectBlock(0));
+            let _ = ed.update(Message::Section(SectionMessage::SelectBlock(0)));
             let _ = ed.update(Message::Run(Cmd::SelectAll));
             plain(ed, KeyCode::Delete);
             let b = block_of_section(ed, &section);
             click_bar(ed, b, 0, 0);
             // A quarter, then a half on beat 2.
-            let _ = ed.update(Message::ToggleInput);
+            let _ = ed.update(Message::Input(InputMessage::Toggle));
             let _ = ed.update(Message::Run(Cmd::Duration(2)));
             letters(ed, "c");
             let _ = ed.update(Message::Run(Cmd::Duration(1)));
@@ -653,7 +658,7 @@ fn force_duration_in_every_key_map() {
         assert!(!ed.prefs.force_duration);
         // A new score keeps the setting.
         send(&mut ed, key);
-        let _ = ed.update(Message::New(Template::LeadSheet));
+        let _ = ed.update(Message::File(FileMessage::New(Template::LeadSheet)));
         assert!(ed.doc.force_duration);
     }
 }
@@ -662,7 +667,7 @@ fn force_duration_in_every_key_map() {
 #[test]
 fn dorico_window_keys_and_caret() {
     let mut ed = editor(Template::LeadSheet);
-    let _ = ed.update(Message::Profile(Profile::Dorico));
+    let _ = ed.update(Message::Input(InputMessage::Profile(Profile::Dorico)));
     plain(&mut ed, KeyCode::Letter('j'));
     assert!(ed.shell.palette.is_some());
     plain(&mut ed, KeyCode::Escape);
@@ -711,7 +716,7 @@ fn dorico_window_keys_and_caret() {
 fn rests_in_empty_bars_are_selected_like_any_other() {
     for profile in Profile::ALL {
         let mut ed = editor(Template::LeadSheet);
-        let _ = ed.update(Message::Profile(profile));
+        let _ = ed.update(Message::Input(InputMessage::Profile(profile)));
         let section = ed.selected_section().unwrap().to_owned();
         let b = block_of_section(&ed, &section);
         let before = ed.doc.score().clone();
@@ -761,7 +766,7 @@ fn rests_in_empty_bars_are_selected_like_any_other() {
         let _ = ed.update(Message::Run(Cmd::Fermata));
         assert_ne!(*ed.doc.score(), before);
         assert!(notare_model::validate(ed.doc.score()).is_empty());
-        let _ = ed.update(Message::Undo);
+        let _ = ed.update(Message::Input(InputMessage::Undo));
         assert_eq!(*ed.doc.score(), before, "{profile:?}");
         // Delete leaves the empty bar as it was.
         click(&mut ed, 1);
@@ -802,7 +807,7 @@ fn bar_menu_and_a_click_on_empty_canvas() {
 fn only_the_caret_shows_during_note_input() {
     let (mut ed, _, _) = four_notes(Profile::Sibelius);
     assert_eq!(ed.marks().events.len(), 1);
-    let _ = ed.update(Message::ToggleInput);
+    let _ = ed.update(Message::Input(InputMessage::Toggle));
     let marks = ed.marks();
     assert!(marks.events.is_empty() && marks.caret.is_some());
     assert!(ed.input.selected.is_some(), "it is still selected");
@@ -816,9 +821,9 @@ fn only_the_caret_shows_during_note_input() {
 fn accidentals_hold_to_the_end_of_the_bar() {
     for profile in [Profile::Sibelius, Profile::Dorico] {
         let mut ed = editor(Template::LeadSheet);
-        let _ = ed.update(Message::Profile(profile));
+        let _ = ed.update(Message::Input(InputMessage::Profile(profile)));
         let section = ed.selected_section().unwrap().to_owned();
-        let _ = ed.update(Message::ToggleInput);
+        let _ = ed.update(Message::Input(InputMessage::Toggle));
         let _ = ed.update(Message::Run(Cmd::Duration(3)));
         let _ = ed.update(Message::Run(Cmd::Sharp));
         assert!(ed.is_on(Cmd::Sharp));
@@ -839,7 +844,7 @@ fn accidentals_hold_to_the_end_of_the_bar() {
     // Another octave reads as the key signature.
     let mut ed = editor(Template::LeadSheet);
     let section = ed.selected_section().unwrap().to_owned();
-    let _ = ed.update(Message::ToggleInput);
+    let _ = ed.update(Message::Input(InputMessage::Toggle));
     let _ = ed.update(Message::Run(Cmd::Duration(3)));
     let _ = ed.update(Message::Run(Cmd::Sharp));
     letters(&mut ed, "c g c");

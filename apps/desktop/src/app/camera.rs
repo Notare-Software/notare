@@ -1,10 +1,28 @@
 //! Pan and zoom.
 
+use iced::Task;
 use iced::Vector;
 
-use super::{Editor, Message};
+use super::{Editor, Message, ZoomMessage};
 
 impl Editor {
+    /// Handles a message about zoom.
+    pub(super) fn zoom_message(&mut self, message: ZoomMessage) -> Task<Message> {
+        match message {
+            ZoomMessage::By(f) => {
+                let anchor = Vector::new(self.size.width / 2.0, self.size.height / 2.0);
+                self.zoom_at(anchor, f);
+            }
+            ZoomMessage::FitWidth => {
+                let s = (self.size.width / self.board.width.max(1.0)).clamp(4.0, 16.0);
+                self.camera.zoom = s / crate::painter::BASE_STAFF_SPACE;
+                self.camera.offset = Vector::ZERO;
+            }
+            ZoomMessage::FitSection => self.fit_section(),
+        }
+        Task::none()
+    }
+
     pub(super) fn clamp_camera(&mut self) {
         let s = self.camera.staff_space();
         let max_x = (self.board.width * s - self.size.width * 0.5).max(0.0);
@@ -75,6 +93,6 @@ impl Editor {
     }
 
     pub(super) fn update_fit_width(&mut self) {
-        let _ = self.update(Message::FitWidth);
+        let _ = self.update(Message::Zoom(ZoomMessage::FitWidth));
     }
 }

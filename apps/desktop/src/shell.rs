@@ -12,7 +12,10 @@ use notare_engine::edit::{Command, EntryMode};
 use notare_engine::input::Gallery;
 use notare_theme::{Mode as ChromeMode, PageTheme};
 
-use crate::app::{Editor, EntryAction, Message, Mode, Panel};
+use crate::app::{
+    Editor, EntryAction, FileMessage, InputMessage, Message, Mode, OverlayMessage, Panel,
+    PreviewMessage, ScoreMessage, SectionMessage, ZoomMessage,
+};
 use crate::board::BlockKind;
 use crate::commands::{Cmd, duration};
 use crate::keymaps;
@@ -271,7 +274,7 @@ impl Editor {
         if cmd.later().is_some() {
             return false;
         }
-        let edit = self.mode == Mode::Edit && !self.read_only;
+        let edit = self.editing();
         let entry = self.block().and_then(|b| b.entry).is_some();
         let section = self.selected_section().is_some();
         match cmd {
@@ -431,10 +434,10 @@ impl Editor {
                 self.shell.start = true;
                 return Task::none();
             }
-            New(t) => Message::New(t),
-            Open => Message::Open,
-            Save => Message::Save,
-            SaveAs => Message::SaveAs,
+            New(t) => Message::File(FileMessage::New(t)),
+            Open => Message::File(FileMessage::Open),
+            Save => Message::File(FileMessage::Save),
+            SaveAs => Message::File(FileMessage::SaveAs),
             ScoreInfo => {
                 self.prefs.arrangement_panel = true;
                 self.panel = Panel::Score;
@@ -445,8 +448,8 @@ impl Editor {
                 return Task::none();
             }
             Quit => return iced::exit(),
-            Undo => Message::Undo,
-            Redo => Message::Redo,
+            Undo => Message::Input(InputMessage::Undo),
+            Redo => Message::Input(InputMessage::Redo),
             SelectSection => {
                 let section = self
                     .input
@@ -457,7 +460,7 @@ impl Editor {
                 if let Some(b) = section.and_then(|s| self.board.block_of_section(&s)) {
                     self.input.stop();
                     self.input.selected = None;
-                    return self.update(Message::SelectBlock(b));
+                    return self.update(Message::Section(SectionMessage::SelectBlock(b)));
                 }
                 return Task::none();
             }
@@ -536,7 +539,7 @@ impl Editor {
                 };
                 let inst = &self.doc.score().instruments[i];
                 let (id, name) = (inst.id.clone(), inst.name.clone());
-                let task = self.update(Message::RemoveInstrument(id));
+                let task = self.update(Message::Score(ScoreMessage::RemoveInstrument(id)));
                 self.toast(format!("Removed {name}"), false, true);
                 return task;
             }
@@ -552,39 +555,42 @@ impl Editor {
                 self.apply(Command::MoveInstrument { from, to });
                 return Task::none();
             }
-            NoteInput => Message::ToggleInput,
-            Insert => Message::InsertMode(!self.is_on(Insert)),
+            NoteInput => Message::Input(InputMessage::Toggle),
+            Insert => Message::Input(InputMessage::InsertMode(!self.is_on(Insert))),
             Keypad => {
                 self.prefs.keypad = !self.prefs.keypad;
                 self.save_prefs();
                 return Task::none();
             }
-            Voice(v) => Message::Voice(usize::from(v)),
-            KeyMap(p) => Message::Profile(p),
+            Voice(v) => Message::Input(InputMessage::Voice(usize::from(v))),
+            KeyMap(p) => Message::Input(InputMessage::Profile(p)),
             RenameSection => {
                 self.prefs.inspector_panel = true;
                 self.status = format!("Set the {} in the Inspector", cmd.name().to_lowercase());
                 return Task::none();
             }
-            NewSection => Message::AddSection,
-            LinkedRepeat => Message::Entry(EntryAction::LinkedRepeat),
-            Duplicate => Message::Entry(EntryAction::Duplicate),
-            MakeIndependent => Message::Entry(EntryAction::MakeIndependent),
-            AlternateEnding => Message::Entry(EntryAction::AddEnding),
-            SectionUp => Message::Entry(EntryAction::Up),
-            SectionDown => Message::Entry(EntryAction::Down),
+            NewSection => Message::Section(SectionMessage::Add),
+            LinkedRepeat => Message::Section(SectionMessage::Entry(EntryAction::LinkedRepeat)),
+            Duplicate => Message::Section(SectionMessage::Entry(EntryAction::Duplicate)),
+            MakeIndependent => {
+                Message::Section(SectionMessage::Entry(EntryAction::MakeIndependent))
+            }
+            AlternateEnding => Message::Section(SectionMessage::Entry(EntryAction::AddEnding)),
+            SectionUp => Message::Section(SectionMessage::Entry(EntryAction::Up)),
+            SectionDown => Message::Section(SectionMessage::Entry(EntryAction::Down)),
             DeleteSection => {
                 let name = self.block().map(|b| b.title.clone()).unwrap_or_default();
                 let before = self.doc.revision();
-                let task = self.update(Message::Entry(EntryAction::Delete));
+                let task =
+                    self.update(Message::Section(SectionMessage::Entry(EntryAction::Delete)));
                 if self.doc.revision() != before {
                     self.toast(format!("Deleted {name}"), false, true);
                 }
                 return task;
             }
-            TransposeUp => Message::TransposeSection(1),
-            TransposeDown => Message::TransposeSection(-1),
-            Collapse => Message::ToggleCollapsed,
+            TransposeUp => Message::Section(SectionMessage::Transpose(1)),
+            TransposeDown => Message::Section(SectionMessage::Transpose(-1)),
+            Collapse => Message::Section(SectionMessage::ToggleCollapsed),
             Shelf => {
                 if let Some(y) = self.board.shelf_y {
                     let (_, sy) = self.camera.to_screen(0.0, y);
@@ -594,18 +600,20 @@ impl Editor {
             }
             EditMode => Message::Mode(Mode::Edit),
             PreviewMode => Message::Mode(Mode::Preview),
-            ConcertPitch => Message::InstrumentPitch(!self.input.instrument_pitch),
-            ZoomIn => Message::Zoom(1.25),
-            ZoomOut => Message::Zoom(0.8),
-            Fit => Message::FitSection,
+            ConcertPitch => {
+                Message::Input(InputMessage::InstrumentPitch(!self.input.instrument_pitch))
+            }
+            ZoomIn => Message::Zoom(ZoomMessage::By(1.25)),
+            ZoomOut => Message::Zoom(ZoomMessage::By(0.8)),
+            Fit => Message::Zoom(ZoomMessage::FitSection),
             Panorama | Wrapped | Device(_) => {
                 if self.mode != Mode::Preview {
                     let _ = self.update(Message::Mode(Mode::Preview));
                 }
                 match cmd {
-                    Panorama => Message::PreviewLandscape(true),
-                    Wrapped => Message::PreviewLandscape(false),
-                    Device(d) => Message::PreviewDevice(usize::from(d)),
+                    Panorama => Message::Preview(PreviewMessage::Landscape(true)),
+                    Wrapped => Message::Preview(PreviewMessage::Landscape(false)),
+                    Device(d) => Message::Preview(PreviewMessage::Device(usize::from(d))),
                     _ => unreachable!(),
                 }
             }
@@ -644,7 +652,7 @@ impl Editor {
                 open_url("https://github.com/Notare-Software/notare/issues/new");
                 return Task::none();
             }
-            About => Message::About(true),
+            About => Message::Overlay(OverlayMessage::About(true)),
             Copy | Cut => {
                 self.copy_selection(cmd == Cut);
                 return Task::none();

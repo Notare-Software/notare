@@ -9,7 +9,9 @@ use iced::widget::{
 use iced::{Alignment, Element, Length, Padding};
 use notare_engine::templates::Template;
 
-use crate::app::{DragTarget, Editor, Message};
+use crate::app::{
+    DragTarget, Editor, FileMessage, InputMessage, Message, OverlayMessage, WindowMessage,
+};
 use crate::commands::Cmd;
 use crate::icons::{Icon, brand};
 use crate::keymaps::{self, Keypad};
@@ -103,7 +105,7 @@ pub fn palette(editor: &Editor) -> Option<Element<'_, Message>> {
                         Btn::Row
                     },
                 ))
-                .on_press(Message::PalettePick(*cmd)),
+                .on_press(Message::Overlay(OverlayMessage::PalettePick(*cmd))),
         );
     }
     if matches.is_empty() {
@@ -111,8 +113,8 @@ pub fn palette(editor: &Editor) -> Option<Element<'_, Message>> {
     }
     let field = widgets::field(look, "Search commands", &p.query)
         .id(PALETTE_INPUT)
-        .on_input(Message::PaletteQuery)
-        .on_submit(Message::PaletteSubmit)
+        .on_input(|v| Message::Overlay(OverlayMessage::PaletteQuery(v)))
+        .on_submit(Message::Overlay(OverlayMessage::PaletteSubmit))
         .size(15)
         .padding([8, 12]);
     let card = container(
@@ -157,7 +159,7 @@ pub fn list(editor: &Editor) -> Option<Element<'_, Message>> {
                         Btn::Row
                     },
                 ))
-                .on_press(Message::ListPick(i)),
+                .on_press(Message::Overlay(OverlayMessage::ListPick(i))),
         );
     }
     let hint_text = match l.kind {
@@ -199,13 +201,13 @@ pub fn find_bar(editor: &Editor) -> Option<Element<'_, Message>> {
     };
     let field = widgets::field(look, placeholder, &f.query)
         .id(FIND_INPUT)
-        .on_input(Message::FindQuery)
-        .on_submit(Message::FindSubmit)
+        .on_input(|v| Message::Overlay(OverlayMessage::FindQuery(v)))
+        .on_submit(Message::Overlay(OverlayMessage::FindSubmit))
         .width(Length::Fill);
     let close = button(widgets::icon(Icon::X, 14.0, look.chrome.text_secondary))
         .padding(4)
         .style(style::button(look, Btn::Ghost))
-        .on_press(Message::Dismiss);
+        .on_press(Message::Overlay(OverlayMessage::Dismiss));
     let bar = container(
         row![
             widgets::icon(Icon::Search, 16.0, look.chrome.text_secondary),
@@ -247,7 +249,10 @@ fn modal<'a>(
             top: 96.0,
             ..Padding::ZERO
         });
-    opaque(mouse_area(container(placed).style(style::scrim(look))).on_press(Message::Dismiss))
+    opaque(
+        mouse_area(container(placed).style(style::scrim(look)))
+            .on_press(Message::Overlay(OverlayMessage::Dismiss)),
+    )
 }
 
 /// The right-click menu at the pointer.
@@ -262,8 +267,8 @@ pub fn context_menu(editor: &Editor) -> Option<Element<'_, Message>> {
     Some(
         iced::widget::stack![
             mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-                .on_press(Message::Dismiss)
-                .on_right_press(Message::Dismiss),
+                .on_press(Message::Overlay(OverlayMessage::Dismiss))
+                .on_right_press(Message::Overlay(OverlayMessage::Dismiss)),
             iced::widget::responsive(move |size| {
                 let x = if at.x + w > size.width {
                     (at.x - w).max(0.0)
@@ -347,14 +352,14 @@ pub fn toasts(editor: &Editor) -> Option<Element<'_, Message>> {
                 button(body("Undo").font(style::UI_SEMIBOLD))
                     .padding([2, 8])
                     .style(style::button(look, Btn::Active))
-                    .on_press(Message::ToastUndo(t.id)),
+                    .on_press(Message::Overlay(OverlayMessage::ToastUndo(t.id))),
             );
         }
         r = r.push(
             button(widgets::icon(Icon::X, 14.0, look.chrome.text_secondary))
                 .padding(2)
                 .style(style::button(look, Btn::Ghost))
-                .on_press(Message::CloseToast(t.id)),
+                .on_press(Message::Overlay(OverlayMessage::CloseToast(t.id))),
         );
         col = col.push(opaque(
             container(r)
@@ -483,7 +488,7 @@ fn layout_tabs(editor: &Editor) -> Element<'_, Message> {
             look,
             if on { Btn::Active } else { Btn::Ghost },
         ))
-        .on_press(Message::KeypadLayout(layout));
+        .on_press(Message::Input(InputMessage::KeypadLayout(layout)));
         tabs = tabs.push(
             iced::widget::tooltip(
                 tab,
@@ -527,8 +532,10 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
         .spacing(6)
         .align_y(Alignment::Center),
     )
-    .on_press(Message::DragStart(DragTarget::Keypad))
-    .on_release(Message::DragEnd)
+    .on_press(Message::Window(WindowMessage::DragStart(
+        DragTarget::Keypad,
+    )))
+    .on_release(Message::Window(WindowMessage::DragEnd))
     .interaction(iced::mouse::Interaction::Grab);
     let close = button(widgets::icon(Icon::X, 14.0, look.chrome.text_secondary))
         .padding(2)
@@ -637,7 +644,7 @@ pub fn preferences(editor: &Editor) -> Option<Element<'_, Message>> {
                 "Rendering",
                 checkbox(editor.prefs.force_cpu_rendering)
                     .label("Force CPU rendering (takes effect at the next start)")
-                    .on_toggle(Message::ForceCpu)
+                    .on_toggle(|v| Message::Window(WindowMessage::ForceCpu(v)))
                     .text_size(text_size::BODY)
                     .style(style::check(look))
                     .into()
@@ -677,7 +684,7 @@ fn close_button(editor: &Editor) -> Element<'static, Message> {
     button(widgets::icon(Icon::X, 18.0, look.chrome.text_secondary))
         .padding(4)
         .style(style::button(look, Btn::Ghost))
-        .on_press(Message::Dismiss)
+        .on_press(Message::Overlay(OverlayMessage::Dismiss))
         .into()
 }
 
@@ -705,7 +712,7 @@ pub fn about(editor: &Editor) -> Option<Element<'_, Message>> {
             container(
                 checkbox(editor.prefs.force_cpu_rendering)
                     .label("Force CPU rendering (next start)")
-                    .on_toggle(Message::ForceCpu)
+                    .on_toggle(|v| Message::Window(WindowMessage::ForceCpu(v)))
                     .text_size(text_size::BODY)
                     .style(style::check(look))
             )
@@ -740,7 +747,7 @@ pub fn start(editor: &Editor) -> Element<'_, Message> {
         )
         .padding(14)
         .style(style::button(look, Btn::Outline))
-        .on_press(Message::New(t))
+        .on_press(Message::File(FileMessage::New(t)))
     };
     let mut templates = row![].spacing(12);
     for t in Template::ALL {
@@ -779,7 +786,7 @@ pub fn start(editor: &Editor) -> Element<'_, Message> {
             .width(Length::Fill)
             .padding([6, 8])
             .style(style::button(look, Btn::Row))
-            .on_press(Message::OpenRecent(path.clone())),
+            .on_press(Message::File(FileMessage::OpenRecent(path.clone()))),
         );
     }
     let shortcut = Cmd::Palette
@@ -790,11 +797,16 @@ pub fn start(editor: &Editor) -> Element<'_, Message> {
         title("Start a score"),
         templates,
         row![
-            widgets::icon_action(look, Icon::FolderOpen, "Open…", Some(Message::Open)),
+            widgets::icon_action(
+                look,
+                Icon::FolderOpen,
+                "Open…",
+                Some(Message::File(FileMessage::Open))
+            ),
             button(body("Continue with an empty lead sheet"))
                 .padding([6, 12])
                 .style(style::button(look, Btn::Ghost))
-                .on_press(Message::Dismiss),
+                .on_press(Message::Overlay(OverlayMessage::Dismiss)),
         ]
         .spacing(12)
         .align_y(Alignment::Center),
