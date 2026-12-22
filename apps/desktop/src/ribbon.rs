@@ -13,6 +13,7 @@ use notare_engine::templates;
 use crate::app::{Editor, Message, Mode};
 use crate::commands::Cmd;
 use crate::icons::Icon;
+use crate::keymaps;
 use crate::shell::Tab;
 use crate::style::{self, Btn, text_size};
 use crate::widgets::{self, caption, vline};
@@ -376,11 +377,10 @@ fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
             }
         }
         Picker::Profile => {
-            let profiles = vec![
-                choice(Profile::Sibelius, "Sibelius"),
-                choice(Profile::FinaleSimple, "Finale"),
-                choice(Profile::FinaleLaptop, "Finale Laptop"),
-            ];
+            let profiles: Vec<Choice<Profile>> = Profile::ALL
+                .iter()
+                .map(|p| choice(*p, keymaps::of(*p).label))
+                .collect();
             let now = profiles
                 .iter()
                 .find(|p| p.value == editor.input.profile)

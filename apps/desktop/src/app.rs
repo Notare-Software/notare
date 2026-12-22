@@ -9,7 +9,7 @@ use std::time::Instant;
 use iced::{Point, Size, Task, Vector};
 use notare_engine::edit::{Command, Document, EntryMode, InfoField, Loc, LyricTarget, Outcome};
 use notare_engine::input::{
-    Caret, Effect, KeyCode, KeyPress, NoteInput, PadKey, Profile, TextRequest,
+    Action, Caret, Effect, KeyCode, KeyPress, KeyUse, NoteInput, PadKey, Profile, TextRequest,
 };
 use notare_engine::templates::{self, Template};
 use notare_model::{Fraction, Score, Syllabic, Tempo, TextType, TimeSignature};
@@ -18,6 +18,7 @@ use notare_vello::backend::Decision;
 use crate::board::{self, Block, BlockKind, Board, BoardOptions};
 use crate::commands::Cmd;
 use crate::files;
+use crate::keymaps;
 use crate::painter::{Camera, Marks, PreviewPainter};
 use crate::prefs::Preferences;
 use crate::shell::{Drag, FindBar, ListKind, ListOverlay, PANEL_MAX, PANEL_MIN, Shell, Tab};
@@ -121,8 +122,6 @@ pub enum Message {
     ScaleFactor(f32),
     /// A key the canvas did not take.
     Key(KeyPress),
-    /// A Keypad button in the toolbar, as if its key were pressed.
-    Keypad(KeyPress),
     /// Undo.
     Undo,
     /// Redo.
@@ -335,11 +334,7 @@ impl Editor {
         renderer: Decision,
         prefs: Preferences,
     ) -> Self {
-        let profile = match prefs.keyboard.as_str() {
-            "finale" => Profile::FinaleSimple,
-            "finale-laptop" => Profile::FinaleLaptop,
-            _ => Profile::Sibelius,
-        };
+        let profile = Profile::from_id(&prefs.keyboard).unwrap_or_default();
         let mut editor = Editor {
             clipboard: None,
             doc: {
@@ -728,7 +723,7 @@ impl Editor {
         match message {
             Message::Surface(event) => return self.surface(event),
             Message::ScaleFactor(s) => self.scale = s,
-            Message::Key(key) | Message::Keypad(key) => return self.key(key),
+            Message::Key(key) => return self.key(key),
             Message::Undo => {
                 let before = self.doc.score().clone();
                 if let Some(label) = self.doc.undo() {
@@ -747,10 +742,10 @@ impl Editor {
                 }
             }
             Message::ToggleInput => {
-                if self.input.profile == Profile::Sibelius {
-                    return self.key(KeyPress::plain(KeyCode::Letter('n')));
+                if let Some(key) = self.input.profile.input_key() {
+                    return self.key(key);
                 }
-                // Finale Simple has no key for it (N is the natural sign):
+                // The key map has no key for it (Finale's N is the natural sign):
                 // start at the caret, or the selected section's start.
                 if self.input.active {
                     self.input.stop();
@@ -779,21 +774,9 @@ impl Editor {
             }
             Message::Profile(p) => {
                 self.input.profile = p;
-                self.prefs.keyboard = match p {
-                    Profile::Sibelius => "sibelius".into(),
-                    Profile::FinaleSimple => "finale".into(),
-                    Profile::FinaleLaptop => "finale-laptop".into(),
-                };
-                self.status = match p {
-                    Profile::Sibelius => String::new(),
-                    Profile::FinaleSimple => "Finale keys, Full keyboard: durations are on the \
-                         numeric keypad. Without one, choose Finale Laptop"
-                        .into(),
-                    Profile::FinaleLaptop => {
-                        "Finale keys, Laptop Set: 0 to 8 choose durations, F2 to F8 add intervals"
-                            .into()
-                    }
-                };
+                self.input.articulation_key = None;
+                self.prefs.keyboard = p.id().into();
+                self.status = keymaps::of(p).chosen.into();
                 self.save_prefs();
             }
             Message::Mode(m) => {
@@ -1377,7 +1360,6 @@ impl Editor {
     }
 
     fn key(&mut self, key: KeyPress) -> Task<Message> {
-        let m = key.mods;
         // Overlays take Escape and the arrows first.
         if self.shell.palette.is_some() {
             return match key.code {
@@ -1409,7 +1391,7 @@ impl Editor {
         // The profile's keys win. First its window keys (panels, the
         // palette, Find, Fit)...
         let profile = self.input.profile;
-        if let Some((_, cmd)) = crate::commands::profile_keys(profile)
+        if let Some((_, cmd)) = keymaps::window_keys(profile)
             .into_iter()
             .find(|(k, _)| *k == key)
         {
@@ -1431,15 +1413,11 @@ impl Editor {
         if self.mode == Mode::Preview {
             return Task::none();
         }
-        if self.blocked(key) {
+        if self.blocked(profile.key_use(key)) {
             return Task::none();
         }
-        // N with nothing selected starts at the selected section.
-        if key.code == KeyCode::Letter('n')
-            && !m.command
-            && !m.shift
-            && !m.alt
-            && profile == Profile::Sibelius
+        // Sibelius's N with nothing selected starts at the selected section.
+        if profile.input_key() == Some(key)
             && !self.input.active
             && self.input.selected.is_none()
             && self.input.range.is_none()
@@ -1450,16 +1428,7 @@ impl Editor {
             return Task::none();
         }
         // Finale's caret is on as soon as a duration is chosen.
-        let bare = !m.alt && !m.command && !m.shift;
-        let duration = match key.code {
-            KeyCode::Pad(PadKey::Digit(1..=8)) => profile == Profile::FinaleSimple && bare,
-            KeyCode::Digit(0..=8) => {
-                (profile == Profile::FinaleLaptop && bare)
-                    || (profile.is_finale() && m.alt && m.command && m.shift)
-            }
-            _ => false,
-        };
-        if duration
+        if profile.starts_input(key)
             && !self.input.active
             && self.input.selected.is_none()
             && let Some(caret) = self.input.caret.clone().or_else(|| self.default_caret())
@@ -1470,24 +1439,21 @@ impl Editor {
         self.effect(effect)
     }
 
-    /// Keys refused where notes can't change: a linked repeat (only its
+    /// Refuses changes where notes can't change: a linked repeat (only its
     /// lyrics are its own) and a read-only file.
-    pub(crate) fn blocked(&mut self, key: KeyPress) -> bool {
-        let navigation = matches!(
-            key.code,
-            KeyCode::Left | KeyCode::Right | KeyCode::Escape | KeyCode::Tab
-        );
+    fn blocked(&mut self, what: KeyUse) -> bool {
+        if what == KeyUse::Navigates {
+            return false;
+        }
         if let Some(block) = self.block()
             && !block.editable()
+            && what != KeyUse::Lyrics
             && (self.input.selected.is_some() || self.input.range.is_some())
         {
-            let lyric = key.code == KeyCode::Letter('l') && key.mods.command;
-            if !lyric && !navigation {
-                self.status = "This is a linked repeat: its notes are the source's. Use Make independent to change them.".into();
-                return true;
-            }
+            self.status = "This is a linked repeat: its notes are the source's. Use Make independent to change them.".into();
+            return true;
         }
-        if self.read_only && !navigation {
+        if self.read_only {
             self.status = "This file is from a newer Notare and opens read-only".into();
             return true;
         }
@@ -1531,28 +1497,17 @@ impl Editor {
         Task::none()
     }
 
-    /// Runs a Sibelius note input key for a command from the ribbon, a menu
-    /// or the palette, in any profile, on the Keypad layout that has it.
-    pub(crate) fn engine_key(
-        &mut self,
-        key: KeyPress,
-        layout: Option<notare_engine::input::PadLayout>,
-    ) -> Task<Message> {
-        if self.mode == Mode::Preview || self.blocked(key) {
+    /// Runs a note input action from the ribbon, a menu, the Keypad or the
+    /// palette.
+    pub(crate) fn act(&mut self, action: Action) -> Task<Message> {
+        let what = match action {
+            Action::Text(TextRequest::Lyric) => KeyUse::Lyrics,
+            _ => KeyUse::Edits,
+        };
+        if self.mode == Mode::Preview || self.blocked(what) {
             return Task::none();
         }
-        let (profile, laptop, before) = (self.input.profile, self.input.laptop, self.input.layout);
-        self.input.profile = Profile::Sibelius;
-        self.input.laptop = false;
-        if let Some(l) = layout {
-            self.input.layout = l;
-        }
-        let effect = self.input.key(&mut self.doc, key);
-        self.input.profile = profile;
-        self.input.laptop = laptop;
-        if layout.is_some() {
-            self.input.layout = before;
-        }
+        let effect = self.input.run(&mut self.doc, action);
         self.effect(effect)
     }
 
@@ -2496,20 +2451,6 @@ impl Editor {
                     .map_or(0, |t| t.len() as u64 * 104_729),
             palette,
         })
-    }
-
-    /// The Keypad duration buttons send the Sibelius key.
-    pub fn duration_key(&self, dur: Fraction) -> KeyPress {
-        let sib = [
-            (Fraction::new(1, 32), 1),
-            (Fraction::new(1, 16), 2),
-            (Fraction::new(1, 8), 3),
-            (Fraction::new(1, 4), 4),
-            (Fraction::new(1, 2), 5),
-            (Fraction::new(1, 1), 6),
-        ];
-        let d = sib.iter().find(|(f, _)| *f == dur).map_or(4, |x| x.1);
-        KeyPress::plain(KeyCode::Pad(PadKey::Digit(d)))
     }
 }
 

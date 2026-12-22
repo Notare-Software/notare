@@ -9,14 +9,13 @@ use std::time::{Duration, Instant};
 
 use iced::{Point, Task, Vector};
 use notare_engine::edit::{Command, EntryMode};
-use notare_engine::input::{
-    Gallery, KeyCode, KeyPress, Mods, PadKey, PadLayout as Layout, Profile,
-};
+use notare_engine::input::Gallery;
 use notare_theme::{Mode as ChromeMode, PageTheme};
 
 use crate::app::{Editor, EntryAction, Message, Mode, Panel};
 use crate::board::BlockKind;
 use crate::commands::{Cmd, duration};
+use crate::keymaps;
 use crate::style::{Density, Look};
 
 /// The ribbon's tabs, in Sibelius order.
@@ -220,65 +219,6 @@ pub const PANEL_MIN: f32 = notare_theme::tokens::size::PANEL_MIN;
 /// Panel widths.
 pub const PANEL_MAX: f32 = notare_theme::tokens::size::PANEL_MAX;
 
-/// The Sibelius note input key a command runs, and the Keypad layout it
-/// is on. These commands run as that key in every profile.
-fn sibelius_key(cmd: Cmd) -> Option<(KeyPress, Option<Layout>)> {
-    use Cmd::*;
-    let k = |code: KeyCode, shift: bool, command: bool, alt: bool| {
-        KeyPress::with(
-            code,
-            Mods {
-                shift,
-                command,
-                alt,
-            },
-        )
-    };
-    let plain = |code| k(code, false, false, false);
-    let pad = |d: u8, l: Layout| Some((plain(KeyCode::Pad(PadKey::Digit(d))), Some(l)));
-    match cmd {
-        Repeat => Some((plain(KeyCode::Letter('r')), None)),
-        Respell => Some((plain(KeyCode::Enter), None)),
-        Flip => Some((plain(KeyCode::Letter('x')), None)),
-        SwapVoices => Some((k(KeyCode::Letter('v'), true, false, false), None)),
-        MoveStaffUp => Some((k(KeyCode::Up, true, true, false), None)),
-        MoveStaffDown => Some((k(KeyCode::Down, true, true, false), None)),
-        Tuplet(n) => Some((k(KeyCode::Digit(n), false, true, false), None)),
-        StickyTuplets => Some((k(KeyCode::Letter('k'), true, false, true), None)),
-        Slur => Some((plain(KeyCode::Letter('s')), None)),
-        Hairpin => Some((plain(KeyCode::Letter('h')), None)),
-        Diminuendo => Some((k(KeyCode::Letter('h'), true, false, false), None)),
-        Lines => Some((plain(KeyCode::Letter('l')), None)),
-        Clef => Some((plain(KeyCode::Letter('q')), None)),
-        AddBar => Some((k(KeyCode::Letter('b'), false, true, false), None)),
-        InsertBar => Some((k(KeyCode::Letter('b'), true, true, false), None)),
-        DeleteBars => Some((k(KeyCode::Backspace, false, true, false), None)),
-        PadLayout(n) => Some((plain(KeyCode::F(n)), None)),
-        NextPadLayout => Some((plain(KeyCode::Pad(PadKey::Plus)), None)),
-        Duration(6) => pad(1, Layout::More),
-        Duration(7) => pad(6, Layout::More),
-        BarRest => pad(0, Layout::More),
-        Appoggiatura => pad(8, Layout::More),
-        DoubleDot => Some((plain(KeyCode::Pad(PadKey::Dot)), Some(Layout::More))),
-        Marcato => pad(5, Layout::Articulations),
-        Staccatissimo => pad(8, Layout::Articulations),
-        Fermata => pad(6, Layout::Articulations),
-        BreathMark => pad(1, Layout::Articulations),
-        Caesura => pad(2, Layout::Articulations),
-        _ => None,
-    }
-}
-
-fn command_key(code: KeyCode) -> KeyPress {
-    KeyPress::with(
-        code,
-        Mods {
-            command: true,
-            ..Default::default()
-        },
-    )
-}
-
 impl Editor {
     /// The look: chrome, page and density from Preferences and the system.
     pub fn look(&self) -> Look {
@@ -316,53 +256,6 @@ impl Editor {
         self.shell.toasts.push(toast);
     }
 
-    /// The key a Keypad button stands for in the current key map.
-    pub fn pad_key(&self, cmd: Cmd) -> Option<KeyPress> {
-        let sib = self.input.profile == Profile::Sibelius;
-        let code = match cmd {
-            Cmd::Duration(d) => {
-                return Some(self.duration_key(duration(d).0));
-            }
-            Cmd::Rest if sib => KeyCode::Pad(PadKey::Digit(0)),
-            Cmd::Rest => KeyCode::Tab,
-            Cmd::Dot if sib => KeyCode::Pad(PadKey::Dot),
-            Cmd::Dot => KeyCode::Symbol('.'),
-            Cmd::Tie if sib => KeyCode::Pad(PadKey::Enter),
-            Cmd::Tie => KeyCode::Letter('t'),
-            Cmd::Natural if sib => KeyCode::Pad(PadKey::Digit(7)),
-            Cmd::Natural => KeyCode::Letter('n'),
-            Cmd::Sharp if sib => KeyCode::Pad(PadKey::Digit(8)),
-            Cmd::Sharp => return Some(self.accidental_key('=')),
-            Cmd::Flat if sib => KeyCode::Pad(PadKey::Digit(9)),
-            Cmd::Flat => return Some(self.accidental_key('-')),
-            Cmd::Triplet if sib => return Some(command_key(KeyCode::Digit(3))),
-            Cmd::Triplet => KeyCode::Digit(9),
-            Cmd::Accent if sib => KeyCode::Pad(PadKey::Slash),
-            Cmd::Staccato if sib => KeyCode::Pad(PadKey::Star),
-            Cmd::Tenuto if sib => KeyCode::Pad(PadKey::Minus),
-            Cmd::Grace if sib => KeyCode::Symbol(';'),
-            Cmd::Grace => return Some(command_key(KeyCode::Letter('g'))),
-            Cmd::Lyrics => return Some(command_key(KeyCode::Letter('l'))),
-            Cmd::ChordSymbol => return Some(command_key(KeyCode::Letter('k'))),
-            Cmd::Expression | Cmd::Dynamic => return Some(command_key(KeyCode::Letter('e'))),
-            Cmd::Technique => return Some(command_key(KeyCode::Letter('t'))),
-            Cmd::RehearsalMark => return Some(command_key(KeyCode::Letter('r'))),
-            _ => return None,
-        };
-        Some(KeyPress::plain(code))
-    }
-
-    /// Finale's sharp (`=`) or flat (`-`) key; the Laptop Set adds Alt.
-    fn accidental_key(&self, symbol: char) -> KeyPress {
-        KeyPress::with(
-            KeyCode::Symbol(symbol),
-            Mods {
-                alt: self.input.profile == Profile::FinaleLaptop,
-                ..Default::default()
-            },
-        )
-    }
-
     /// The instrument of the staff with the caret or selection, as an index.
     fn current_instrument(&self) -> Option<usize> {
         let score = self.doc.score();
@@ -385,8 +278,11 @@ impl Editor {
         let section = self.selected_section().is_some();
         match cmd {
             Save | SaveAs => !self.read_only,
-            // Finale has its own key sets.
-            LaptopKeys => !self.input.profile.is_finale(),
+            // An option of one key map.
+            LaptopKeys => keymaps::of(self.input.profile)
+                .options
+                .iter()
+                .any(|(c, _)| *c == cmd),
             Undo => self.doc.undo_label().is_some(),
             Redo => self.doc.redo_label().is_some(),
             RemoveInstrument => edit && self.current_instrument().is_some(),
@@ -476,9 +372,7 @@ impl Editor {
             Sharp => input.accidental == Some(1),
             Flat => input.accidental == Some(-1),
             Voice(v) => input.caret.as_ref().map_or(0, |c| c.loc.voice) == usize::from(v),
-            Sibelius => input.profile == Profile::Sibelius,
-            Finale => input.profile == Profile::FinaleSimple,
-            FinaleLaptop => input.profile == Profile::FinaleLaptop,
+            KeyMap(p) => input.profile == p,
             DurationCommits => input.duration_commits,
             EditMode => self.mode == Mode::Edit,
             PreviewMode => self.mode == Mode::Preview,
@@ -511,18 +405,8 @@ impl Editor {
         if !self.can(cmd) {
             return Task::none();
         }
-        if let Duration(d) = cmd
-            && (d == 8 || self.input.profile.is_finale())
-        {
-            let bar = KeyPress::plain(KeyCode::Pad(PadKey::Digit(4)));
-            if self.mode == Mode::Preview || self.blocked(bar) {
-                return Task::none();
-            }
-            let effect = self.input.choose_duration(&mut self.doc, duration(d).0);
-            return self.effect(effect);
-        }
-        if let Some((key, layout)) = sibelius_key(cmd) {
-            return self.engine_key(key, layout);
+        if let Some(action) = cmd.action() {
+            return self.act(action);
         }
         let message = match cmd {
             Start => {
@@ -670,47 +554,7 @@ impl Editor {
                 return Task::none();
             }
             Voice(v) => Message::Voice(usize::from(v)),
-            Sibelius => Message::Profile(Profile::Sibelius),
-            Finale => Message::Profile(Profile::FinaleSimple),
-            FinaleLaptop => Message::Profile(Profile::FinaleLaptop),
-            Accent | Staccato | Tenuto if self.input.profile.is_finale() => {
-                // Finale's articulation keys come in twos; apply it directly.
-                let Some((section, event)) = self.input.selected.clone() else {
-                    self.status = "Select a note first".into();
-                    return Task::none();
-                };
-                let articulation = cmd.articulation().expect("an articulation");
-                if self
-                    .apply(Command::ToggleArticulation {
-                        section,
-                        event,
-                        articulation,
-                    })
-                    .is_some()
-                {
-                    self.refresh_board();
-                }
-                return Task::none();
-            }
-            HalfStepUp | HalfStepDown => {
-                // Shift+Page Up and Down in the Sibelius map.
-                let code = if cmd == HalfStepUp {
-                    KeyCode::PageUp
-                } else {
-                    KeyCode::PageDown
-                };
-                let shift = Mods {
-                    shift: true,
-                    ..Default::default()
-                };
-                return self.engine_key(KeyPress::with(code, shift), None);
-            }
-            Duration(_) | Dot | Rest | Natural | Sharp | Flat | Triplet | Grace | Tie | Accent
-            | Staccato | Tenuto | Dynamic | Lyrics | ChordSymbol | Expression | Technique
-            | RehearsalMark => match self.pad_key(cmd) {
-                Some(key) => Message::Keypad(key),
-                None => return Task::none(),
-            },
+            KeyMap(p) => Message::Profile(p),
             Tempo | RenameSection => {
                 self.prefs.inspector_panel = true;
                 self.status = format!("Set the {} in the Inspector", cmd.name().to_lowercase());
@@ -805,11 +649,14 @@ impl Editor {
             }
             Import | Export | PasteLinked | Barline | TextStyles | Play | Rewind | Mixer
             | MidiInput => return Task::none(),
-            // Run as Sibelius keys above.
-            Repeat | Respell | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | Tuplet(_)
-            | StickyTuplets | Appoggiatura | DoubleDot | BarRest | Marcato | Staccatissimo
-            | Fermata | BreathMark | Caesura | PadLayout(_) | NextPadLayout | Slur | Hairpin
-            | Diminuendo | Lines | Clef | AddBar | InsertBar | DeleteBars => return Task::none(),
+            // Run as actions above.
+            Duration(_) | Dot | DoubleDot | Rest | BarRest | Natural | Sharp | Flat
+            | HalfStepUp | HalfStepDown | Respell | Tie | Grace | Appoggiatura | Triplet
+            | Tuplet(_) | StickyTuplets | Accent | Staccato | Tenuto | Marcato | Staccatissimo
+            | Fermata | BreathMark | Caesura | Lyrics | ChordSymbol | Expression | Dynamic
+            | Technique | RehearsalMark | Slur | Hairpin | Diminuendo | Lines | Clef | Repeat
+            | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | AddBar | InsertBar | DeleteBars
+            | PadLayout(_) | NextPadLayout => return Task::none(),
         };
         self.update(message)
     }
@@ -892,26 +739,4 @@ pub fn open_url(url: &str) {
         "xdg-open"
     };
     let _ = std::process::Command::new(program).arg(url).spawn();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use notare_engine::input::TextRequest;
-
-    #[test]
-    fn text_requests_reach_the_engine_keys() {
-        // The ribbon's text buttons press the shortcuts the engine binds.
-        let ed = crate::gate::test_editor();
-        for (cmd, kind) in [
-            (Cmd::Lyrics, TextRequest::Lyric),
-            (Cmd::ChordSymbol, TextRequest::ChordSymbol),
-            (Cmd::Expression, TextRequest::Expression),
-            (Cmd::Technique, TextRequest::Technique),
-            (Cmd::RehearsalMark, TextRequest::RehearsalMark),
-        ] {
-            let key = ed.pad_key(cmd).expect("bound");
-            assert!(key.mods.command, "{cmd:?} → {kind:?}");
-        }
-    }
 }

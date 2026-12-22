@@ -5,7 +5,7 @@
 
 use iced::keyboard::Modifiers;
 use iced::{Point, Size, mouse};
-use notare_engine::input::{KeyCode, KeyPress, Mods, PadKey, Profile, TextRequest};
+use notare_engine::input::{KeyCode, KeyPress, Mods, PadKey, PadLayout, Profile, TextRequest};
 use notare_engine::templates::{Template, new_score};
 use notare_model::{Fraction, Score};
 use notare_vello::backend::{Backend, Decision};
@@ -13,15 +13,12 @@ use notare_vello::backend::{Backend, Decision};
 use crate::app::{Editor, EntryAction, Message, Mode};
 use crate::board::BlockKind;
 use crate::commands::Cmd;
+use crate::keymaps::Keypad;
 use crate::painter::BoardPainter;
 use crate::prefs::Preferences;
 use crate::surface::{Painter, SurfaceEvent};
 
-/// An editor on a blank lead sheet, sized like a window.
-pub fn test_editor() -> Editor {
-    editor(Template::LeadSheet)
-}
-
+/// An editor on a blank score, sized like a window.
 pub(crate) fn editor(template: Template) -> Editor {
     let mut ed = Editor::new(
         new_score(template, ""),
@@ -883,9 +880,9 @@ fn sibelius_window_keys() {
 #[test]
 fn finale_window_keys() {
     let mut ed = editor(Template::LeadSheet);
-    let _ = ed.update(Message::Run(Cmd::FinaleLaptop));
+    let _ = ed.update(Message::Run(Cmd::KeyMap(Profile::FinaleLaptop)));
     assert_eq!(ed.prefs.keyboard, "finale-laptop");
-    let _ = ed.update(Message::Run(Cmd::Finale));
+    let _ = ed.update(Message::Run(Cmd::KeyMap(Profile::FinaleSimple)));
     assert_eq!(ed.prefs.keyboard, "finale");
     assert!(ed.status.contains("Laptop"), "{}", ed.status);
     // F9 is the Arrangement panel; Ctrl+Shift+K the palette.
@@ -1349,8 +1346,74 @@ fn pickup_parts_and_keypad_spans() {
     assert_eq!(pickup_parts(Fraction::new(3, 8)), Some((4, true)));
     assert_eq!(pickup_parts(Fraction::new(3, 32)), Some((16, true)));
     assert_eq!(pickup_parts(Fraction::new(5, 8)), None);
-    for layout in notare_engine::input::PadLayout::ALL {
-        let g = crate::overlays::keypad_grid(layout);
-        assert!(g[2][3].is_none() && g[4][3].is_none() && g[4][1].is_none());
+    for profile in Profile::ALL {
+        let grids = match &crate::keymaps::of(profile).keypad {
+            Keypad::Layouts(grid) => PadLayout::ALL.map(grid).to_vec(),
+            Keypad::Single(_, grid) => vec![grid()],
+        };
+        for g in grids {
+            assert!(g[2][3].is_none() && g[4][3].is_none() && g[4][1].is_none());
+        }
+    }
+}
+
+/// Buttons do what they say whichever Keypad layout is up, and in the way of
+/// the chosen key map.
+#[test]
+fn buttons_do_not_depend_on_the_keypad_layout() {
+    for profile in Profile::ALL {
+        for layout in PadLayout::ALL {
+            for mac in [false, true] {
+                let mut ed = editor(Template::LeadSheet);
+                let _ = ed.update(Message::Profile(profile));
+                ed.input.mac_keypad = mac;
+                let _ = ed.update(Message::ToggleInput);
+                ed.input.layout = layout;
+                let _ = ed.update(Message::Run(Cmd::Duration(2)));
+                assert_eq!(ed.input.duration, Fraction::new(1, 4));
+                let _ = ed.update(Message::Key(KeyPress::plain(KeyCode::Letter('c'))));
+                let _ = ed.update(Message::Run(Cmd::Accent));
+                let (section, event) = ed.input.selected.clone().expect("a note");
+                let e = {
+                    let s = &ed.doc.score().sections[&section];
+                    let (staff, v, i) = notare_engine::edit::find_event(s, &event).unwrap();
+                    s.staves[&staff].voices[v][i].clone()
+                };
+                assert_eq!(
+                    e.articulations,
+                    [notare_model::Articulation::Accent],
+                    "{profile:?} {layout:?}"
+                );
+                assert_eq!(ed.input.layout, layout);
+            }
+        }
+    }
+}
+
+/// A read-only file refuses Tab where it types a rest (Finale) and allows it
+/// where it only moves the selection (Sibelius).
+#[test]
+fn a_read_only_file_refuses_every_editing_key() {
+    for profile in Profile::ALL {
+        let mut ed = editor(Template::LeadSheet);
+        let _ = ed.update(Message::Profile(profile));
+        let _ = ed.update(Message::ToggleInput);
+        for c in ['c', 'd'] {
+            let _ = ed.update(Message::Key(KeyPress::plain(KeyCode::Letter(c))));
+        }
+        ed.input.stop();
+        ed.read_only = true;
+        let before = ed.doc.revision();
+        for code in [
+            KeyCode::Tab,
+            KeyCode::Left,
+            KeyCode::Right,
+            KeyCode::Delete,
+            KeyCode::Letter('c'),
+            KeyCode::Enter,
+        ] {
+            let _ = ed.update(Message::Key(KeyPress::plain(code)));
+            assert_eq!(ed.doc.revision(), before, "{code:?} in {profile:?}");
+        }
     }
 }

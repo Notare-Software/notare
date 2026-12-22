@@ -1,8 +1,15 @@
-//! Note input: the Sibelius and Finale Simple Entry key maps.
+//! Note input: the key maps, and the actions they share.
 //!
-//! Both key maps drive the same [`Command`]s; they differ only in which key
+//! Every key map drives the same [`Command`]s; they differ only in which key
 //! does what. The editor turns its keyboard events into [`KeyPress`]es and
-//! passes them to [`NoteInput::key`], along with the [`Document`].
+//! passes them to [`NoteInput::key`], along with the [`Document`]. Buttons
+//! and menus run an [`Action`] instead, with [`NoteInput::run`].
+//!
+//! Each key map is one file (`sibelius.rs`, `finale.rs`) and owns all of its
+//! keys, so changing one never moves a key in another. What a key map must
+//! answer besides that is in `profile.rs`. The other files hold what the key
+//! maps share: `lines.rs`, `tuplets.rs`, `graces.rs`, `passage.rs`,
+//! `gallery.rs` and, for typing and changing notes, this one.
 //!
 //! Pitches are typed as the player reads them. When the editor shows
 //! instrument pitch, a note typed on a B-flat trumpet staff is stored a major
@@ -15,49 +22,23 @@ use notare_model::{
 use crate::edit::{self, Command, Document, EditError, EntryMode, Loc, Outcome};
 use crate::transpose;
 
+mod action;
 mod finale;
+mod gallery;
+mod graces;
+mod lines;
+mod passage;
+mod profile;
 mod sibelius;
+mod tuplets;
 
-pub use finale::{ArticulationKey, parse_ratio};
-pub use sibelius::{Clip, Gallery, PadLayout, Range, gallery_items, tuplet_ratio};
-
-/// Which key map is in use.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Profile {
-    /// Sibelius: N starts input, the numeric Keypad picks durations and
-    /// accidentals, A to G type notes, 1 to 9 add intervals.
-    #[default]
-    Sibelius,
-    /// Finale Simple Entry, Full keyboard: the numeric keypad picks
-    /// durations, A to G type notes, 1 to 8 add intervals.
-    FinaleSimple,
-    /// Finale Simple Entry, Laptop Set: 0 to 8 pick durations and F2 to F8
-    /// add intervals.
-    FinaleLaptop,
-}
-
-impl Profile {
-    /// Every profile, in menu order.
-    pub const ALL: [Profile; 3] = [
-        Profile::Sibelius,
-        Profile::FinaleSimple,
-        Profile::FinaleLaptop,
-    ];
-
-    /// True for both of Finale's key sets.
-    pub fn is_finale(self) -> bool {
-        self != Profile::Sibelius
-    }
-
-    /// The name shown in Preferences.
-    pub fn name(self) -> &'static str {
-        match self {
-            Profile::Sibelius => "Sibelius",
-            Profile::FinaleSimple => "Finale Simple Entry, Full keyboard",
-            Profile::FinaleLaptop => "Finale Simple Entry, Laptop Set",
-        }
-    }
-}
+pub use action::Action;
+pub use finale::ArticulationKey;
+pub use gallery::{Gallery, gallery_items};
+pub use passage::{Clip, Range};
+pub use profile::{KeyUse, Profile};
+pub use sibelius::PadLayout;
+pub use tuplets::{parse_ratio, tuplet_ratio};
 
 /// A key on the numeric keypad.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -267,19 +248,6 @@ impl Default for NoteInput {
     }
 }
 
-/// Sibelius Keypad (first layout): 1 = 32nd up to 6 = whole.
-fn sibelius_duration(digit: u8) -> Option<Fraction> {
-    match digit {
-        1 => Some(Fraction::new(1, 32)),
-        2 => Some(Fraction::new(1, 16)),
-        3 => Some(Fraction::new(1, 8)),
-        4 => Some(Fraction::new(1, 4)),
-        5 => Some(Fraction::new(1, 2)),
-        6 => Some(Fraction::new(1, 1)),
-        _ => None,
-    }
-}
-
 fn step_of(letter: char) -> Option<Step> {
     Some(match letter {
         'a' => Step::A,
@@ -461,92 +429,34 @@ impl NoteInput {
     }
 
     fn try_key(&mut self, doc: &mut Document, key: KeyPress) -> Result<Effect, EditError> {
-        use KeyCode::*;
-        let m = key.mods;
-        // The letter after Finale's articulation key.
-        if let Some(sticky) = self.articulation_key.take() {
-            return self.pick_articulation(doc, key, sticky);
-        }
-        // Finale uses some of the text keys with Shift or Alt for its own
-        // commands, or leaves them free.
-        let text = m.command && !(self.profile.is_finale() && (m.shift || m.alt));
-        // Shared by every profile.
-        match key.code {
-            Escape => {
-                self.close_lines(doc)?;
-                if self.active {
-                    self.stop();
-                } else {
-                    self.selected = None;
-                    self.range = None;
-                    self.chord_note = None;
-                }
-                return Ok(Effect::State);
-            }
-            // Finale's layer keys are Shift+Alt; its Alt+1 to 8 change durations.
-            Digit(v @ 1..=4) if m.alt && !m.command && m.shift == self.profile.is_finale() => {
-                if let Some(c) = &mut self.caret {
-                    c.loc.voice = usize::from(v - 1);
-                }
-                return Ok(Effect::State);
-            }
-            Letter('l') if text => return Ok(Effect::Request(TextRequest::Lyric)),
-            Letter('k') if text => return Ok(Effect::Request(TextRequest::ChordSymbol)),
-            Letter('e') if text => return Ok(Effect::Request(TextRequest::Expression)),
-            Letter('t') if text => return Ok(Effect::Request(TextRequest::Technique)),
-            Letter('r') if text => return Ok(Effect::Request(TextRequest::RehearsalMark)),
-            Delete | Backspace if !m.command => return self.delete(doc),
-            Left | Right
-                if !m.alt && !(m.shift && (self.profile == Profile::Sibelius || !self.active)) =>
-            {
-                let forward = key.code == Right;
-                return self.step_selection(doc, forward, m.command);
-            }
-            _ => {}
-        }
         match self.profile {
             Profile::Sibelius => self.sibelius(doc, key),
             Profile::FinaleSimple | Profile::FinaleLaptop => self.finale(doc, key),
         }
     }
 
-    /// The Sibelius key map before Phase 2.6, still reached for the keys it
-    /// shares with [`NoteInput::sibelius`].
-    fn sibelius_core(&mut self, doc: &mut Document, key: KeyPress) -> Result<Effect, EditError> {
-        use KeyCode::*;
-        let m = key.mods;
-        match key.code {
-            Letter('n') if !m.command && !m.alt && !m.shift => {
-                if self.active {
-                    self.stop();
-                } else if let Some(caret) = self.caret_from_selection(doc.score()) {
-                    self.start(caret);
-                } else {
-                    return Ok(Effect::Status("Select a note or a bar first".into()));
-                }
-                Ok(Effect::State)
-            }
-            Letter(c @ 'a'..='g') if !m.command && !m.alt => {
-                if m.shift {
-                    // Shift+letter adds the note to the chord.
-                    return self.add_letter(doc, c);
-                }
-                self.type_letter(doc, c)
-            }
-            Pad(pad) => self.sibelius_pad(doc, pad),
-            Digit(d @ 1..=9) if !m.command && !m.alt => self.interval(doc, d, !m.shift),
-            Up | Down if m.command => {
-                self.move_pitch(doc, if key.code == Up { 7 } else { -7 }, false)
-            }
-            Up | Down => self.move_pitch(doc, if key.code == Up { 1 } else { -1 }, false),
-            PageUp | PageDown if m.shift => {
-                self.chromatic(doc, if key.code == PageUp { 1 } else { -1 })
-            }
-            _ => Ok(Effect::Unhandled),
+    // ---- Actions shared by every key map ----
+
+    /// Esc: stops note input, or clears the selection when it is off.
+    fn escape(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
+        self.close_lines(doc)?;
+        if self.active {
+            self.stop();
+        } else {
+            self.selected = None;
+            self.range = None;
+            self.chord_note = None;
         }
+        Ok(Effect::State)
     }
 
-    // ---- Actions shared by both key maps ----
+    /// Moves the caret to voice 1 to 4.
+    fn choose_voice(&mut self, voice: u8) -> Effect {
+        if let Some(c) = &mut self.caret {
+            c.loc.voice = usize::from(voice - 1);
+        }
+        Effect::State
+    }
 
     fn middle(&self, score: &Score, staff: &str) -> Pitch {
         staff_info(score, staff).map_or(clef_middle(Clef::Treble), |(_, c)| clef_middle(c))
@@ -764,8 +674,8 @@ impl NoteInput {
     }
 
     fn accidental(&mut self, doc: &mut Document, alter: i8) -> Result<Effect, EditError> {
-        if self.active && self.profile == Profile::Sibelius {
-            // Sibelius: choose the accidental, then type the note.
+        if self.active && self.profile.marks_next_note() {
+            // Choose the accidental, then type the note.
             self.accidental = if self.accidental == Some(alter) {
                 None
             } else {
@@ -980,148 +890,6 @@ impl NoteInput {
         Ok(Effect::Edited(out))
     }
 
-    fn grace_before(&mut self, doc: &mut Document, kind: Grace) -> Result<Effect, EditError> {
-        // A grace note goes before the selected note, a step above it.
-        let Some((section, event)) = self.selected.clone() else {
-            return Ok(Effect::Status(
-                "Select the note the grace note leads into".into(),
-            ));
-        };
-        let score = doc.score();
-        let (loc, at) = locate(score, &section, &event)?;
-        let e = event_ref(score, &section, &event)?;
-        let Some(top) = e.notes.last() else {
-            return Ok(Effect::Status("A grace note leads into a note".into()));
-        };
-        let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
-        let shown = diatonic_shift(self.to_shown(score, &loc.staff, top.pitch), 1, fifths);
-        let pitch = self.to_stored(score, &loc.staff, shown);
-        let out = doc.apply(Command::AddGrace {
-            section,
-            event,
-            pitch,
-            dur: Fraction::new(1, 8),
-            kind,
-        })?;
-        if out.event.is_some() {
-            self.selected = out.event.clone();
-        }
-        Ok(Effect::Edited(out))
-    }
-
-    /// Starts a tuplet: the note just typed becomes the first of a tuplet of
-    /// its value, as with Sibelius's Ctrl+3 and Finale's 9. With no note just
-    /// typed, a tuplet of the chosen value starts at the caret.
-    fn make_tuplet(&mut self, doc: &mut Document, ratio: [u32; 2]) -> Result<Effect, EditError> {
-        let Some(caret) = self.caret.clone() else {
-            return Ok(Effect::Unhandled);
-        };
-        // The note just typed, ending at the caret.
-        let just_typed = self.selected.clone().and_then(|(section, event)| {
-            let e = event_ref(doc.score(), &section, &event).ok()?;
-            (self.active && section == caret.loc.section && e.at + e.dur == caret.at).then(|| {
-                (
-                    e.at,
-                    e.dur,
-                    e.notes.iter().map(|n| n.pitch).collect::<Vec<_>>(),
-                )
-            })
-        });
-        let (at, unit, pitches) = match just_typed {
-            Some((at, dur, pitches)) => (at, dur, pitches),
-            _ => (caret.at, self.value(), Vec::new()),
-        };
-        // Lines on the note (a slur being drawn) move to its first member.
-        let old = self.selected.clone().filter(|_| !pitches.is_empty());
-        let lines: Vec<notare_model::Line> = old
-            .as_ref()
-            .and_then(|(section, id)| {
-                let s = doc.score().sections.get(section)?;
-                Some(
-                    s.lines
-                        .iter()
-                        .filter(|l| l.from == *id || l.to == *id)
-                        .cloned()
-                        .collect(),
-                )
-            })
-            .unwrap_or_default();
-        let out = doc.apply(Command::PlaceTuplet {
-            loc: caret.loc.clone(),
-            at,
-            unit,
-            ratio,
-        })?;
-        self.last_ratio = Some(ratio);
-        let mut next = at;
-        if !pitches.is_empty() {
-            // Put the typed note back as the first member.
-            let each = Fraction::new(
-                unit.num() * i64::from(ratio[1]),
-                unit.den() * i64::from(ratio[0]),
-            );
-            let o = doc.apply_amend(Command::PlaceEvent {
-                loc: caret.loc.clone(),
-                at,
-                dur: each,
-                pitches,
-                mode: EntryMode::Overwrite,
-            })?;
-            self.selected = o.event.clone();
-            next = at + each;
-            if let (Some((section, old)), Some((_, new))) = (&old, &o.event) {
-                self.carry_lines(doc, section, old, new, lines)?;
-            }
-        }
-        if let Some(c) = &mut self.caret {
-            c.at = next;
-        }
-        Ok(Effect::Edited(out))
-    }
-
-    /// Puts back lines that ended on an event a command replaced, on the
-    /// event that took its place, keeping open lines open.
-    fn carry_lines(
-        &mut self,
-        doc: &mut Document,
-        section: &str,
-        old: &str,
-        new: &str,
-        lines: Vec<notare_model::Line>,
-    ) -> Result<(), EditError> {
-        for l in lines {
-            let still = doc
-                .score()
-                .sections
-                .get(section)
-                .is_some_and(|s| s.lines.iter().any(|x| x.id == l.id));
-            if still {
-                continue;
-            }
-            let swap = |id: &str| {
-                if id == old {
-                    new.to_owned()
-                } else {
-                    id.to_owned()
-                }
-            };
-            let out = doc.apply_amend(Command::AddLine {
-                section: section.to_owned(),
-                kind: l.line_type.clone(),
-                from: swap(&l.from),
-                to: swap(&l.to),
-            })?;
-            if let Some(id) = out.id {
-                for open in &mut self.open_lines {
-                    if open.0 == section && open.1 == l.id {
-                        open.1 = id.clone();
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
     fn delete(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
         if self.range.is_some() && !self.active {
             return self.clear_passage(doc);
@@ -1203,6 +971,222 @@ impl NoteInput {
         }
         Ok(Effect::Unhandled)
     }
+
+    /// Where an added object goes: the caret during input, else the start
+    /// of the selection.
+    fn position(&self, score: &Score) -> Option<(Loc, Fraction)> {
+        if self.active
+            && let Some(c) = &self.caret
+        {
+            return Some((c.loc.clone(), c.at));
+        }
+        if let Some(r) = &self.range {
+            return Some((
+                Loc {
+                    section: r.section.clone(),
+                    staff: r.staves.first()?.clone(),
+                    voice: 0,
+                },
+                r.from,
+            ));
+        }
+        if let Some((section, event)) = &self.selected {
+            return locate(score, section, event).ok();
+        }
+        self.caret.as_ref().map(|c| (c.loc.clone(), c.at))
+    }
+
+    /// Retypes the pitch of the next note at or after the caret, keeping its
+    /// rhythm. Rests are skipped.
+    fn reinput_letter(&mut self, doc: &mut Document, letter: char) -> Result<Effect, EditError> {
+        let Some(caret) = self.caret.clone() else {
+            return Ok(Effect::Unhandled);
+        };
+        let step = step_of(letter).expect("a to g");
+        let score = doc.score();
+        let section = score
+            .sections
+            .get(&caret.loc.section)
+            .ok_or_else(|| EditError::NoSection(caret.loc.section.clone()))?;
+        let Some(e) = section
+            .staves
+            .get(&caret.loc.staff)
+            .and_then(|c| c.voices.get(caret.loc.voice))
+            .and_then(|v| {
+                v.iter()
+                    .find(|e| e.grace.is_none() && !e.notes.is_empty() && e.at >= caret.at)
+            })
+            .cloned()
+        else {
+            return Ok(Effect::Status("No more notes to re-input".into()));
+        };
+        let reference = self.last.unwrap_or_else(|| {
+            e.notes.last().map_or_else(
+                || self.middle(score, &caret.loc.staff),
+                |n| self.to_shown(score, &caret.loc.staff, n.pitch),
+            )
+        });
+        let mut pitch = nearest(step, reference);
+        let fifths = self.shown_key(score, section, &caret.loc.staff, e.at);
+        pitch.alter = self.accidental.take().unwrap_or(key_alter(fifths, step));
+        let stored = self.to_stored(score, &caret.loc.staff, pitch);
+        let out = if e.notes.len() == 1 {
+            // One note keeps its tie.
+            doc.apply(Command::SetPitches {
+                section: caret.loc.section.clone(),
+                event: e.id.clone(),
+                pitches: vec![stored],
+            })?
+        } else {
+            doc.apply(Command::PlaceEvent {
+                loc: caret.loc.clone(),
+                at: e.at,
+                dur: e.dur,
+                pitches: vec![stored],
+                mode: EntryMode::Overwrite,
+            })?
+        };
+        self.last = Some(pitch);
+        self.selected = Some((caret.loc.section.clone(), e.id.clone()));
+        if let Some(c) = &mut self.caret {
+            c.at = e.at + e.dur;
+        }
+        Ok(Effect::Edited(out))
+    }
+
+    fn double_dot(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
+        self.dots = if self.dots == 2 { 0 } else { 2 };
+        if self.active {
+            return Ok(Effect::State);
+        }
+        let Some((section, event)) = self.selected.clone() else {
+            return Ok(Effect::State);
+        };
+        let dur = event_ref(doc.score(), &section, &event)?.dur;
+        let Some((base, dots)) = base_value(dur) else {
+            return Ok(Effect::Status("This note's value can't take dots".into()));
+        };
+        let new = if dots == 2 {
+            base
+        } else {
+            base + Fraction::new(base.num() * 3, base.den() * 4)
+        };
+        let out = doc.apply(Command::SetDuration {
+            section,
+            event,
+            dur: new,
+        })?;
+        if out.event.is_some() {
+            self.selected = out.event.clone();
+        }
+        Ok(Effect::Edited(out))
+    }
+
+    /// A rest filling the whole bar at the caret (or the selection's bar).
+    fn bar_rest(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
+        let Some((loc, at)) = self.position(doc.score()) else {
+            return Ok(Effect::Unhandled);
+        };
+        let section = doc
+            .score()
+            .sections
+            .get(&loc.section)
+            .ok_or_else(|| EditError::NoSection(loc.section.clone()))?;
+        let (mut start, mut end) = edit::bar_at(section, at);
+        // Typing mid-bar, the bar rest goes in the next bar.
+        if self.active && start != at {
+            (start, end) = edit::bar_at(section, end);
+        }
+        let out = doc.apply(Command::PlaceEvent {
+            loc: loc.clone(),
+            at: start,
+            dur: end - start,
+            pitches: Vec::new(),
+            mode: EntryMode::Overwrite,
+        })?;
+        if self.active
+            && let Some(c) = &mut self.caret
+        {
+            c.at = end;
+        }
+        self.selected = out.event.clone();
+        self.close_lines(doc)?;
+        Ok(Effect::Edited(out))
+    }
+
+    /// Adds the sticky articulations to a note just typed.
+    fn stick_articulations(
+        &mut self,
+        doc: &mut Document,
+        section: &str,
+        event: &str,
+    ) -> Result<(), EditError> {
+        for a in self.sticky_articulations.clone() {
+            if !event_ref(doc.score(), section, event)?
+                .articulations
+                .contains(&a)
+            {
+                doc.apply_amend(Command::ToggleArticulation {
+                    section: section.to_owned(),
+                    event: event.to_owned(),
+                    articulation: a,
+                })?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The plain value a duration is written from, and its dots (0 to 2).
+fn base_value(dur: Fraction) -> Option<(Fraction, u8)> {
+    let mut v = Fraction::new(4, 1);
+    while v >= Fraction::new(1, 128) {
+        let half = Fraction::new(v.num(), v.den() * 2);
+        let quarter = Fraction::new(v.num(), v.den() * 4);
+        if dur == v {
+            return Some((v, 0));
+        }
+        if dur == v + half {
+            return Some((v, 1));
+        }
+        if dur == v + half + quarter {
+            return Some((v, 2));
+        }
+        v = half;
+    }
+    None
+}
+
+/// The next spelling of the same sound, stepping up through the letters
+/// and preferring single sharps and flats (C♯, D♭, B♯…).
+fn respell(p: Pitch) -> Pitch {
+    let midi = p.midi();
+    for limit in [1, 2] {
+        for k in 1..7 {
+            let step = STEPS[(p.step.index() + k).rem_euclid(7) as usize];
+            for octave in [p.octave - 1, p.octave, p.octave + 1] {
+                let natural = (i32::from(octave) + 1) * 12 + step.semitones();
+                let alter = midi - natural;
+                if alter.abs() <= limit {
+                    return Pitch {
+                        step,
+                        alter: alter as i8,
+                        octave,
+                    };
+                }
+            }
+        }
+    }
+    p
+}
+
+/// Every staff of the score, top to bottom.
+fn all_staves(score: &Score) -> Vec<String> {
+    score
+        .instruments
+        .iter()
+        .flat_map(|i| i.staves.iter().map(|s| s.id.clone()))
+        .collect()
 }
 
 fn event_ref<'a>(
@@ -2108,9 +2092,9 @@ mod tests {
             alter,
             octave,
         };
-        assert_eq!(sibelius::respell(p(Step::B, 0, 4)), p(Step::C, -1, 5));
-        assert_eq!(sibelius::respell(p(Step::C, -1, 5)), p(Step::B, 0, 4));
-        assert_eq!(sibelius::respell(p(Step::E, 1, 4)), p(Step::F, 0, 4));
+        assert_eq!(respell(p(Step::B, 0, 4)), p(Step::C, -1, 5));
+        assert_eq!(respell(p(Step::C, -1, 5)), p(Step::B, 0, 4));
+        assert_eq!(respell(p(Step::E, 1, 4)), p(Step::F, 0, 4));
     }
 
     #[test]

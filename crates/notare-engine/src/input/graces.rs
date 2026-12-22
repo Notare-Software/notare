@@ -1,0 +1,113 @@
+//! Grace notes: before an existing note, and typed ahead of the note they
+//! lead into.
+
+use super::*;
+
+impl NoteInput {
+    pub(super) fn toggle_grace(
+        &mut self,
+        doc: &mut Document,
+        kind: Grace,
+    ) -> Result<Effect, EditError> {
+        if !self.active {
+            return self.grace_before(doc, kind);
+        }
+        self.grace = if self.grace == Some(kind) {
+            None
+        } else {
+            Some(kind)
+        };
+        Ok(Effect::State)
+    }
+
+    /// Types a grace note at the caret, before the note there (or before the
+    /// next note typed, when there is none yet).
+    pub(super) fn type_grace(
+        &mut self,
+        doc: &mut Document,
+        caret: &Caret,
+        shown: Pitch,
+        kind: Grace,
+    ) -> Result<Effect, EditError> {
+        let pitch = self.to_stored(doc.score(), &caret.loc.staff, shown);
+        self.last = Some(shown);
+        let target = doc
+            .score()
+            .sections
+            .get(&caret.loc.section)
+            .and_then(|s| s.staves.get(&caret.loc.staff))
+            .and_then(|c| c.voices.get(caret.loc.voice))
+            .and_then(|v| v.iter().find(|e| e.grace.is_none() && e.at == caret.at))
+            .map(|e| e.id.clone());
+        let Some(event) = target else {
+            self.pending_graces.push((pitch, kind));
+            return Ok(Effect::State);
+        };
+        let out = doc.apply(Command::AddGrace {
+            section: caret.loc.section.clone(),
+            event,
+            pitch,
+            dur: Fraction::new(1, 8),
+            kind,
+        })?;
+        Ok(Effect::Edited(out))
+    }
+
+    /// Writes grace notes typed before there was a note to lead into.
+    pub(super) fn flush_graces(
+        &mut self,
+        doc: &mut Document,
+        section: &str,
+        event: &str,
+    ) -> Result<(), EditError> {
+        for (pitch, kind) in std::mem::take(&mut self.pending_graces) {
+            doc.apply_amend(Command::AddGrace {
+                section: section.to_owned(),
+                event: event.to_owned(),
+                pitch,
+                dur: Fraction::new(1, 8),
+                kind,
+            })?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn grace_before(
+        &mut self,
+        doc: &mut Document,
+        kind: Grace,
+    ) -> Result<Effect, EditError> {
+        // A grace note goes before the selected note, a step above it.
+        let Some((section, event)) = self.selected.clone() else {
+            return Ok(Effect::Status(
+                "Select the note the grace note leads into".into(),
+            ));
+        };
+        let score = doc.score();
+        let (loc, at) = locate(score, &section, &event)?;
+        let e = event_ref(score, &section, &event)?;
+        let Some(top) = e.notes.last() else {
+            return Ok(Effect::Status("A grace note leads into a note".into()));
+        };
+        let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
+        let shown = diatonic_shift(self.to_shown(score, &loc.staff, top.pitch), 1, fifths);
+        let pitch = self.to_stored(score, &loc.staff, shown);
+        let out = doc.apply(Command::AddGrace {
+            section,
+            event,
+            pitch,
+            dur: Fraction::new(1, 8),
+            kind,
+        })?;
+        if out.event.is_some() {
+            self.selected = out.event.clone();
+        }
+        Ok(Effect::Edited(out))
+    }
+
+    /// Forgets grace notes waiting for the note they lead into (after Undo
+    /// brings back the note they were made from).
+    pub fn forget_graces(&mut self) {
+        self.pending_graces.clear();
+    }
+}

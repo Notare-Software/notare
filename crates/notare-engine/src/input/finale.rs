@@ -6,7 +6,6 @@
 
 use notare_model::{Articulation, BeamMode, Fraction, Grace, Section};
 
-use super::sibelius::{all_staves, respell, tuplet_ratio};
 use super::*;
 use crate::bars;
 
@@ -36,20 +35,6 @@ fn metatool(letter: char) -> Option<Articulation> {
         't' => Some(Articulation::Tenuto),
         _ => None,
     }
-}
-
-/// A tuplet ratio as typed: `5:4`, or `5` for the usual five in the time of
-/// four.
-pub fn parse_ratio(text: &str) -> Option<[u32; 2]> {
-    let (actual, normal) = match text.split_once(':') {
-        Some((a, b)) => (a.trim().parse().ok()?, Some(b.trim().parse().ok()?)),
-        None => (text.trim().parse().ok()?, None),
-    };
-    if !(2..=64).contains(&actual) {
-        return None;
-    }
-    let normal: u32 = normal.unwrap_or_else(|| tuplet_ratio(actual as u8)[1]);
-    ((1..=64).contains(&normal) && normal != actual).then_some([actual, normal])
 }
 
 /// Whether an event is beamed to the one before it, and that one's id.
@@ -111,6 +96,10 @@ impl NoteInput {
         key: KeyPress,
     ) -> Result<Effect, EditError> {
         use KeyCode::*;
+        // The letter after the articulation key.
+        if let Some(sticky) = self.articulation_key.take() {
+            return self.pick_articulation(doc, key, sticky);
+        }
         let m = key.mods;
         let laptop = self.profile == Profile::FinaleLaptop;
         let plain = !m.command && !m.alt && !m.shift;
@@ -119,6 +108,7 @@ impl NoteInput {
         let command = m.command && !m.alt && !m.shift;
         let all = m.command && m.alt && m.shift;
         match key.code {
+            Escape => self.escape(doc),
             // ---- Durations and rests
             Digit(d @ 0..=8) if all => self.pick_duration(doc, d),
             Digit(d @ 0..=8) if alt => {
@@ -152,6 +142,9 @@ impl NoteInput {
             Letter('g') if alt => self.make_grace(doc),
             Letter('g') if m.command && m.alt => self.grace_before(doc, Grace::Appoggiatura),
             Letter('g') if command => self.grace_before(doc, Grace::Acciaccatura),
+            // Layers are Notare's voices.
+            Digit(v @ 1..=4) if m.shift && m.alt && !m.command => Ok(self.choose_voice(v)),
+            Delete | Backspace if !m.command => self.delete(doc),
             // ---- The note just typed
             Symbol('.') if plain => self.dot(doc),
             Pad(PadKey::Dot) if plain && !laptop => self.dot(doc),
@@ -189,6 +182,11 @@ impl NoteInput {
             Symbol('`' | '~') if m.shift && m.alt && !m.command && laptop => {
                 Ok(self.ask_articulation(ArticulationKey::Sticky))
             }
+            Letter('l') if command => Ok(Effect::Request(TextRequest::Lyric)),
+            Letter('k') if command => Ok(Effect::Request(TextRequest::ChordSymbol)),
+            Letter('e') if command => Ok(Effect::Request(TextRequest::Expression)),
+            Letter('t') if command => Ok(Effect::Request(TextRequest::Technique)),
+            Letter('r') if command => Ok(Effect::Request(TextRequest::RehearsalMark)),
             Letter('c') if alt => Ok(Effect::Gallery(Gallery::Clefs)),
             Letter('k') if alt => Ok(Effect::Gallery(Gallery::Keys)),
             Letter('t') if alt => Ok(Effect::Gallery(Gallery::Times)),
@@ -200,9 +198,11 @@ impl NoteInput {
             Up | Down if command => self.chord_or_staff(doc, key.code == Up),
             Up | Down if shift && !self.active => self.extend_staff(doc, key.code == Up),
             Up | Down if !m.command => self.move_height(doc, key.code == Up, m.shift),
-            Left | Right if m.shift && !m.alt && !self.active => {
+            Left | Right if m.alt => Ok(Effect::Unhandled),
+            Left | Right if m.shift && !self.active => {
                 self.extend(doc, key.code == Right, m.command)
             }
+            Left | Right => self.step_selection(doc, key.code == Right, m.command),
             _ => Ok(Effect::Unhandled),
         }
     }
@@ -266,7 +266,7 @@ impl NoteInput {
 
     /// `.` dots the note just typed (or undots it). Before a note is typed it
     /// dots the next one.
-    fn dot(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
+    pub(super) fn dot(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
         if !self.active {
             return self.toggle_dot(doc);
         }
@@ -281,31 +281,6 @@ impl NoteInput {
             dur + Fraction::new(dur.num(), dur.den() * 2)
         };
         self.change_duration(doc, new)
-    }
-
-    /// Starts a tuplet with the note just typed, or the selected note.
-    fn start_tuplet(&mut self, doc: &mut Document, ratio: [u32; 2]) -> Result<Effect, EditError> {
-        if !self.active {
-            let Some((section, event)) = self.selected.clone() else {
-                return Ok(Effect::Status(
-                    "Select the note the tuplet starts on".into(),
-                ));
-            };
-            let (loc, at) = locate(doc.score(), &section, &event)?;
-            let dur = event_ref(doc.score(), &section, &event)?.dur;
-            self.start(Caret {
-                loc,
-                at: at + dur,
-                pitch: None,
-            });
-        }
-        self.make_tuplet(doc, ratio)
-    }
-
-    /// Makes a tuplet of the ratio typed into the box Alt+9 opens.
-    pub fn custom_tuplet(&mut self, doc: &mut Document, ratio: [u32; 2]) -> Effect {
-        self.start_tuplet(doc, ratio)
-            .unwrap_or_else(|e| Effect::Status(e.to_string()))
     }
 
     /// An interval above or below the note just typed.
@@ -542,12 +517,6 @@ impl NoteInput {
         Ok(Effect::Edited(out))
     }
 
-    /// Forgets grace notes waiting for the note they lead into (after Undo
-    /// brings back the note they were made from).
-    pub fn forget_graces(&mut self) {
-        self.pending_graces.clear();
-    }
-
     // ---- Stems and beams ----
 
     /// The selected events: a passage's, or the one selected.
@@ -662,27 +631,5 @@ impl NoteInput {
             }
         }
         self.articulation(doc, a)
-    }
-
-    /// Adds the sticky articulations to a note just typed.
-    pub(super) fn stick_articulations(
-        &mut self,
-        doc: &mut Document,
-        section: &str,
-        event: &str,
-    ) -> Result<(), EditError> {
-        for a in self.sticky_articulations.clone() {
-            if !event_ref(doc.score(), section, event)?
-                .articulations
-                .contains(&a)
-            {
-                doc.apply_amend(Command::ToggleArticulation {
-                    section: section.to_owned(),
-                    event: event.to_owned(),
-                    articulation: a,
-                })?;
-            }
-        }
-        Ok(())
     }
 }

@@ -13,7 +13,8 @@ use notare_model::Fraction;
 
 use KeyCode::*;
 
-use crate::commands::{Cmd, app_wide, display, press, profile_keys};
+use crate::commands::{Cmd, app_wide, display, press};
+use crate::keymaps::window_keys;
 
 /// One action and its keys.
 type Row = (&'static str, Vec<KeyPress>);
@@ -364,7 +365,7 @@ fn sheet() -> String {
     }
     out += "\n## Window\n\n| | Both |\n| --- | --- |\n";
     let mut seen = Vec::new();
-    for (key, cmd) in profile_keys(Profile::FinaleSimple)
+    for (key, cmd) in window_keys(Profile::FinaleSimple)
         .into_iter()
         .chain(app_wide())
     {
@@ -484,7 +485,7 @@ fn the_sheet_lists_exactly_the_keys_that_work() {
             listed
                 .iter()
                 .copied()
-                .chain(profile_keys(profile).into_iter().map(|(k, _)| k))
+                .chain(window_keys(profile).into_iter().map(|(k, _)| k))
                 .chain(app_wide().into_iter().map(|(k, _)| k))
                 .any(|k| display(k) == s)
         };
@@ -512,7 +513,7 @@ fn keys_waiting_for_the_backlog_do_nothing() {
             k(With::CtrlShift, Letter('v')),
         ] {
             assert!(!works(profile, key), "{} in {profile:?}", display(key));
-            assert!(profile_keys(profile).iter().all(|(k, _)| *k != key));
+            assert!(window_keys(profile).iter().all(|(k, _)| *k != key));
         }
     }
 }

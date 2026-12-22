@@ -1,0 +1,554 @@
+# Three eighth notes are typed (C, D, then E with a G above).
+# "on": note input is on, the caret after them. "off": the last is selected.
+A (on): edit: Note; caret s-voice voice 1 at 1/2; selected A5 1/8 at 3/8
+A (off): edit: Note; input on; selected A5 1/8 at 1/4
+Shift+A (on): edit: Add note to chord; selected E5 G5 A5 1/8 at 1/4
+Shift+A (off): edit: Add note to chord; selected E5 G5 A5 1/8 at 1/4
+B (on): edit: Note; caret s-voice voice 1 at 1/2; selected B4 1/8 at 3/8
+B (off): edit: Note; input on; selected B5 1/8 at 1/4
+Shift+B (on): edit: Add note to chord; selected E5 G5 B5 1/8 at 1/4
+Shift+B (off): edit: Add note to chord; selected E5 G5 B5 1/8 at 1/4
+Ctrl+B (on): edit: Add bar
+Ctrl+B (off): edit: Add bar
+Ctrl+Shift+B (on): edit: Add bar; selected E5 G5 1/8 at 5/4
+Ctrl+Shift+B (off): edit: Add bar; selected E5 G5 1/8 at 5/4
+C (on): edit: Note; caret s-voice voice 1 at 1/2; selected C5 1/8 at 3/8
+C (off): edit: Note; input on; selected C6 1/8 at 1/4
+Shift+C (on): edit: Add note to chord; selected E5 G5 C6 1/8 at 1/4
+Shift+C (off): edit: Add note to chord; selected E5 G5 C6 1/8 at 1/4
+D (on): edit: Note; caret s-voice voice 1 at 1/2; selected D5 1/8 at 3/8
+D (off): edit: Note; input on; selected D5 1/8 at 1/4
+Shift+D (on): edit: Add note to chord; selected D5 E5 G5 1/8 at 1/4
+Shift+D (off): edit: Add note to chord; selected D5 E5 G5 1/8 at 1/4
+E (on): edit: Note; caret s-voice voice 1 at 1/2; selected E5 1/8 at 3/8
+E (off): edit: Note; input on; selected E5 1/8 at 1/4
+Shift+E (on): edit: Add note to chord
+Shift+E (off): edit: Add note to chord
+Ctrl+E (on): text: Expression
+Ctrl+E (off): text: Expression
+Ctrl+Shift+E (on): text: Expression
+Ctrl+Shift+E (off): text: Expression
+Ctrl+Alt+E (on): text: Expression
+Ctrl+Alt+E (off): text: Expression
+Ctrl+Shift+Alt+E (on): text: Expression
+Ctrl+Shift+Alt+E (off): text: Expression
+F (on): edit: Note; caret s-voice voice 1 at 1/2; selected F5 1/8 at 3/8
+F (off): edit: Note; input on; selected F5 1/8 at 1/4
+Shift+F (on): edit: Add note to chord; selected E5 F5 G5 1/8 at 1/4
+Shift+F (off): edit: Add note to chord; selected E5 F5 G5 1/8 at 1/4
+G (on): edit: Note; caret s-voice voice 1 at 1/2; selected G5 1/8 at 3/8
+G (off): edit: Note; input on; selected G5 1/8 at 1/4
+Shift+G (on): edit: Add note to chord
+Shift+G (off): edit: Add note to chord
+H (on): edit: Line; open lines 1
+H (off): edit: Line
+Shift+H (on): edit: Line; open lines 1
+Shift+H (off): edit: Line
+I (on): list: Instruments
+I (off): list: Instruments
+K (on): list: Keys
+K (off): list: Keys
+Ctrl+K (on): text: ChordSymbol
+Ctrl+K (off): text: ChordSymbol
+Ctrl+Shift+K (on): text: ChordSymbol
+Ctrl+Shift+K (off): text: ChordSymbol
+Shift+Alt+K (on): says: Sticky tuplets on: each tuplet starts the next
+Shift+Alt+K (off): says: Sticky tuplets on: each tuplet starts the next
+Ctrl+Alt+K (on): text: ChordSymbol
+Ctrl+Alt+K (off): text: ChordSymbol
+Ctrl+Shift+Alt+K (on): text: ChordSymbol
+Ctrl+Shift+Alt+K (off): text: ChordSymbol
+L (on): list: Lines
+L (off): list: Lines
+Shift+L (on): state
+Shift+L (off): state
+Ctrl+L (on): text: Lyric
+Ctrl+L (off): text: Lyric
+Ctrl+Shift+L (on): text: Lyric
+Ctrl+Shift+L (off): text: Lyric
+Ctrl+Alt+L (on): text: Lyric
+Ctrl+Alt+L (off): text: Lyric
+Ctrl+Shift+Alt+L (on): text: Lyric
+Ctrl+Shift+Alt+L (off): text: Lyric
+N (on): state; input off
+N (off): state; input on; caret s-voice voice 1 at 1/4
+Q (on): list: Clefs
+Q (off): list: Clefs
+R (on): edit: Copy; caret s-voice voice 1 at 1/2; selected E5 G5 1/8 at 3/8
+R (off): edit: Copy; selected E5 G5 1/8 at 3/8
+Ctrl+R (on): text: RehearsalMark
+Ctrl+R (off): text: RehearsalMark
+Ctrl+Shift+R (on): text: RehearsalMark
+Ctrl+Shift+R (off): text: RehearsalMark
+Ctrl+Alt+R (on): text: RehearsalMark
+Ctrl+Alt+R (off): text: RehearsalMark
+Ctrl+Shift+Alt+R (on): text: RehearsalMark
+Ctrl+Shift+Alt+R (off): text: RehearsalMark
+S (on): edit: Line; open lines 1
+S (off): edit: Line
+Shift+S (on): state
+Shift+S (off): state
+T (on): list: Times
+T (off): list: Times
+Ctrl+T (on): text: Technique
+Ctrl+T (off): text: Technique
+Ctrl+Shift+T (on): text: Technique
+Ctrl+Shift+T (off): text: Technique
+Ctrl+Alt+T (on): text: Technique
+Ctrl+Alt+T (off): text: Technique
+Ctrl+Shift+Alt+T (on): text: Technique
+Ctrl+Shift+Alt+T (off): text: Technique
+Shift+V (on): edit: Swap voices; caret s-voice voice 2 at 3/8
+Shift+V (off): edit: Swap voices; caret s-voice voice 2 at 3/8
+X (on): edit: Flip
+X (off): edit: Flip
+1 (on): edit: Add note to chord
+1 (off): edit: Add note to chord
+Shift+1 (on): edit: Add note to chord
+Shift+1 (off): edit: Add note to chord
+Alt+1 (on): state
+Alt+1 (off): state
+2 (on): edit: Add note to chord; selected E5 G5 A5 1/8 at 1/4
+2 (off): edit: Add note to chord; selected E5 G5 A5 1/8 at 1/4
+Shift+2 (on): edit: Add note to chord; selected D5 E5 G5 1/8 at 1/4
+Shift+2 (off): edit: Add note to chord; selected D5 E5 G5 1/8 at 1/4
+Ctrl+2 (on): edit: Tuplet; caret s-voice voice 1 at 7/16; selected E5 G5 3/16 at 1/4
+Ctrl+2 (off): edit: Tuplet
+Alt+2 (on): state; caret s-voice voice 2 at 3/8
+Alt+2 (off): state; caret s-voice voice 2 at 3/8
+3 (on): edit: Add note to chord; selected E5 G5 B5 1/8 at 1/4
+3 (off): edit: Add note to chord; selected E5 G5 B5 1/8 at 1/4
+Shift+3 (on): edit: Add note to chord; selected C5 E5 G5 1/8 at 1/4
+Shift+3 (off): edit: Add note to chord; selected C5 E5 G5 1/8 at 1/4
+Ctrl+3 (on): edit: Tuplet; caret s-voice voice 1 at 1/3; selected E5 G5 1/12 at 1/4
+Ctrl+3 (off): edit: Tuplet
+Alt+3 (on): state; caret s-voice voice 3 at 3/8
+Alt+3 (off): state; caret s-voice voice 3 at 3/8
+4 (on): edit: Add note to chord; selected E5 G5 C6 1/8 at 1/4
+4 (off): edit: Add note to chord; selected E5 G5 C6 1/8 at 1/4
+Shift+4 (on): edit: Add note to chord; selected B4 E5 G5 1/8 at 1/4
+Shift+4 (off): edit: Add note to chord; selected B4 E5 G5 1/8 at 1/4
+Ctrl+4 (on): edit: Tuplet; caret s-voice voice 1 at 11/32; selected E5 G5 3/32 at 1/4
+Ctrl+4 (off): edit: Tuplet
+Alt+4 (on): state; caret s-voice voice 4 at 3/8
+Alt+4 (off): state; caret s-voice voice 4 at 3/8
+5 (on): edit: Add note to chord; selected E5 G5 D6 1/8 at 1/4
+5 (off): edit: Add note to chord; selected E5 G5 D6 1/8 at 1/4
+Shift+5 (on): edit: Add note to chord; selected A4 E5 G5 1/8 at 1/4
+Shift+5 (off): edit: Add note to chord; selected A4 E5 G5 1/8 at 1/4
+Ctrl+5 (on): edit: Tuplet; caret s-voice voice 1 at 7/20; selected E5 G5 1/10 at 1/4
+Ctrl+5 (off): edit: Tuplet
+6 (on): edit: Add note to chord; selected E5 G5 E6 1/8 at 1/4
+6 (off): edit: Add note to chord; selected E5 G5 E6 1/8 at 1/4
+Shift+6 (on): edit: Add note to chord; selected G4 E5 G5 1/8 at 1/4
+Shift+6 (off): edit: Add note to chord; selected G4 E5 G5 1/8 at 1/4
+Ctrl+6 (on): edit: Tuplet; caret s-voice voice 1 at 1/3; selected E5 G5 1/12 at 1/4
+Ctrl+6 (off): edit: Tuplet
+7 (on): edit: Add note to chord; selected E5 G5 F6 1/8 at 1/4
+7 (off): edit: Add note to chord; selected E5 G5 F6 1/8 at 1/4
+Shift+7 (on): edit: Add note to chord; selected F4 E5 G5 1/8 at 1/4
+Shift+7 (off): edit: Add note to chord; selected F4 E5 G5 1/8 at 1/4
+Ctrl+7 (on): edit: Tuplet; caret s-voice voice 1 at 9/28; selected E5 G5 1/14 at 1/4
+Ctrl+7 (off): edit: Tuplet
+8 (on): edit: Add note to chord; selected E5 G5 G6 1/8 at 1/4
+8 (off): edit: Add note to chord; selected E5 G5 G6 1/8 at 1/4
+Shift+8 (on): edit: Add note to chord; selected E4 E5 G5 1/8 at 1/4
+Shift+8 (off): edit: Add note to chord; selected E4 E5 G5 1/8 at 1/4
+Ctrl+8 (on): edit: Tuplet; caret s-voice voice 1 at 11/32; selected E5 G5 3/32 at 1/4
+Ctrl+8 (off): edit: Tuplet
+9 (on): edit: Add note to chord; selected E5 G5 A6 1/8 at 1/4
+9 (off): edit: Add note to chord; selected E5 G5 A6 1/8 at 1/4
+Shift+9 (on): edit: Add note to chord; selected D4 E5 G5 1/8 at 1/4
+Shift+9 (off): edit: Add note to chord; selected D4 E5 G5 1/8 at 1/4
+Ctrl+9 (on): edit: Tuplet; caret s-voice voice 1 at 13/36; selected E5 G5 1/9 at 1/4
+Ctrl+9 (off): edit: Tuplet
+Keypad 0 (on): edit: Rest; caret s-voice voice 1 at 1/2; selected rest 1/8 at 3/8
+Keypad 0 (off): edit: Rest; selected rest 1/8 at 1/4
+Shift+Keypad 0 (on): edit: Rest; caret s-voice voice 1 at 1/2; selected rest 1/8 at 3/8
+Shift+Keypad 0 (off): edit: Rest; selected rest 1/8 at 1/4
+Ctrl+Keypad 0 (on): edit: Rest; caret s-voice voice 1 at 1/2; selected rest 1/8 at 3/8
+Ctrl+Keypad 0 (off): edit: Rest; selected rest 1/8 at 1/4
+Ctrl+Shift+Keypad 0 (on): edit: Rest; caret s-voice voice 1 at 1/2; selected rest 1/8 at 3/8
+Ctrl+Shift+Keypad 0 (off): edit: Rest; selected rest 1/8 at 1/4
+Alt+Keypad 0 (on): edit: Rest; caret s-voice voice 1 at 1/2; selected rest 1/8 at 3/8
+Alt+Keypad 0 (off): edit: Rest; selected rest 1/8 at 1/4
+Shift+Alt+Keypad 0 (on): edit: Rest; caret s-voice voice 1 at 1/2; selected rest 1/8 at 3/8
+Shift+Alt+Keypad 0 (off): edit: Rest; selected rest 1/8 at 1/4
+Ctrl+Alt+Keypad 0 (on): edit: Rest; caret s-voice voice 1 at 1/2; selected rest 1/8 at 3/8
+Ctrl+Alt+Keypad 0 (off): edit: Rest; selected rest 1/8 at 1/4
+Ctrl+Shift+Alt+Keypad 0 (on): edit: Rest; caret s-voice voice 1 at 1/2; selected rest 1/8 at 3/8
+Ctrl+Shift+Alt+Keypad 0 (off): edit: Rest; selected rest 1/8 at 1/4
+Keypad 1 (on): state; duration 1/32 dots 0
+Keypad 1 (off): edit: Change duration; selected E5 G5 1/32 at 1/4; duration 1/32 dots 0
+Shift+Keypad 1 (on): state; duration 1/32 dots 0
+Shift+Keypad 1 (off): edit: Change duration; selected E5 G5 1/32 at 1/4; duration 1/32 dots 0
+Ctrl+Keypad 1 (on): state; duration 1/32 dots 0
+Ctrl+Keypad 1 (off): edit: Change duration; selected E5 G5 1/32 at 1/4; duration 1/32 dots 0
+Ctrl+Shift+Keypad 1 (on): state; duration 1/32 dots 0
+Ctrl+Shift+Keypad 1 (off): edit: Change duration; selected E5 G5 1/32 at 1/4; duration 1/32 dots 0
+Alt+Keypad 1 (on): state; duration 1/32 dots 0
+Alt+Keypad 1 (off): edit: Change duration; selected E5 G5 1/32 at 1/4; duration 1/32 dots 0
+Shift+Alt+Keypad 1 (on): state; duration 1/32 dots 0
+Shift+Alt+Keypad 1 (off): edit: Change duration; selected E5 G5 1/32 at 1/4; duration 1/32 dots 0
+Ctrl+Alt+Keypad 1 (on): state; duration 1/32 dots 0
+Ctrl+Alt+Keypad 1 (off): edit: Change duration; selected E5 G5 1/32 at 1/4; duration 1/32 dots 0
+Ctrl+Shift+Alt+Keypad 1 (on): state; duration 1/32 dots 0
+Ctrl+Shift+Alt+Keypad 1 (off): edit: Change duration; selected E5 G5 1/32 at 1/4; duration 1/32 dots 0
+Keypad 2 (on): state; duration 1/16 dots 0
+Keypad 2 (off): edit: Change duration; selected E5 G5 1/16 at 1/4; duration 1/16 dots 0
+Shift+Keypad 2 (on): state; duration 1/16 dots 0
+Shift+Keypad 2 (off): edit: Change duration; selected E5 G5 1/16 at 1/4; duration 1/16 dots 0
+Ctrl+Keypad 2 (on): state; duration 1/16 dots 0
+Ctrl+Keypad 2 (off): edit: Change duration; selected E5 G5 1/16 at 1/4; duration 1/16 dots 0
+Ctrl+Shift+Keypad 2 (on): state; duration 1/16 dots 0
+Ctrl+Shift+Keypad 2 (off): edit: Change duration; selected E5 G5 1/16 at 1/4; duration 1/16 dots 0
+Alt+Keypad 2 (on): state; duration 1/16 dots 0
+Alt+Keypad 2 (off): edit: Change duration; selected E5 G5 1/16 at 1/4; duration 1/16 dots 0
+Shift+Alt+Keypad 2 (on): state; duration 1/16 dots 0
+Shift+Alt+Keypad 2 (off): edit: Change duration; selected E5 G5 1/16 at 1/4; duration 1/16 dots 0
+Ctrl+Alt+Keypad 2 (on): state; duration 1/16 dots 0
+Ctrl+Alt+Keypad 2 (off): edit: Change duration; selected E5 G5 1/16 at 1/4; duration 1/16 dots 0
+Ctrl+Shift+Alt+Keypad 2 (on): state; duration 1/16 dots 0
+Ctrl+Shift+Alt+Keypad 2 (off): edit: Change duration; selected E5 G5 1/16 at 1/4; duration 1/16 dots 0
+Keypad 3 (on): state
+Keypad 3 (off): edit: Add note to chord
+Shift+Keypad 3 (on): state
+Shift+Keypad 3 (off): edit: Add note to chord
+Ctrl+Keypad 3 (on): state
+Ctrl+Keypad 3 (off): edit: Add note to chord
+Ctrl+Shift+Keypad 3 (on): state
+Ctrl+Shift+Keypad 3 (off): edit: Add note to chord
+Alt+Keypad 3 (on): state
+Alt+Keypad 3 (off): edit: Add note to chord
+Shift+Alt+Keypad 3 (on): state
+Shift+Alt+Keypad 3 (off): edit: Add note to chord
+Ctrl+Alt+Keypad 3 (on): state
+Ctrl+Alt+Keypad 3 (off): edit: Add note to chord
+Ctrl+Shift+Alt+Keypad 3 (on): state
+Ctrl+Shift+Alt+Keypad 3 (off): edit: Add note to chord
+Keypad 4 (on): state; duration 1/4 dots 0
+Keypad 4 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/4 dots 0
+Shift+Keypad 4 (on): state; duration 1/4 dots 0
+Shift+Keypad 4 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/4 dots 0
+Ctrl+Keypad 4 (on): state; duration 1/4 dots 0
+Ctrl+Keypad 4 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/4 dots 0
+Ctrl+Shift+Keypad 4 (on): state; duration 1/4 dots 0
+Ctrl+Shift+Keypad 4 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/4 dots 0
+Alt+Keypad 4 (on): state; duration 1/4 dots 0
+Alt+Keypad 4 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/4 dots 0
+Shift+Alt+Keypad 4 (on): state; duration 1/4 dots 0
+Shift+Alt+Keypad 4 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/4 dots 0
+Ctrl+Alt+Keypad 4 (on): state; duration 1/4 dots 0
+Ctrl+Alt+Keypad 4 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/4 dots 0
+Ctrl+Shift+Alt+Keypad 4 (on): state; duration 1/4 dots 0
+Ctrl+Shift+Alt+Keypad 4 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/4 dots 0
+Keypad 5 (on): state; duration 1/2 dots 0
+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Shift+Keypad 5 (on): state; duration 1/2 dots 0
+Shift+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Ctrl+Keypad 5 (on): state; duration 1/2 dots 0
+Ctrl+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Ctrl+Shift+Keypad 5 (on): state; duration 1/2 dots 0
+Ctrl+Shift+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Alt+Keypad 5 (on): state; duration 1/2 dots 0
+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Shift+Alt+Keypad 5 (on): state; duration 1/2 dots 0
+Shift+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Ctrl+Alt+Keypad 5 (on): state; duration 1/2 dots 0
+Ctrl+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Ctrl+Shift+Alt+Keypad 5 (on): state; duration 1/2 dots 0
+Ctrl+Shift+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Keypad 6 (on): state; duration 1/1 dots 0
+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Shift+Keypad 6 (on): state; duration 1/1 dots 0
+Shift+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Ctrl+Keypad 6 (on): state; duration 1/1 dots 0
+Ctrl+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Ctrl+Shift+Keypad 6 (on): state; duration 1/1 dots 0
+Ctrl+Shift+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Alt+Keypad 6 (on): state; duration 1/1 dots 0
+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Shift+Alt+Keypad 6 (on): state; duration 1/1 dots 0
+Shift+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Ctrl+Alt+Keypad 6 (on): state; duration 1/1 dots 0
+Ctrl+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Ctrl+Shift+Alt+Keypad 6 (on): state; duration 1/1 dots 0
+Ctrl+Shift+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Keypad 7 (on): state; accidental 0
+Keypad 7 (off): edit: Add note to chord
+Shift+Keypad 7 (on): state; accidental 0
+Shift+Keypad 7 (off): edit: Add note to chord
+Ctrl+Keypad 7 (on): state; accidental 0
+Ctrl+Keypad 7 (off): edit: Add note to chord
+Ctrl+Shift+Keypad 7 (on): state; accidental 0
+Ctrl+Shift+Keypad 7 (off): edit: Add note to chord
+Alt+Keypad 7 (on): state; accidental 0
+Alt+Keypad 7 (off): edit: Add note to chord
+Shift+Alt+Keypad 7 (on): state; accidental 0
+Shift+Alt+Keypad 7 (off): edit: Add note to chord
+Ctrl+Alt+Keypad 7 (on): state; accidental 0
+Ctrl+Alt+Keypad 7 (off): edit: Add note to chord
+Ctrl+Shift+Alt+Keypad 7 (on): state; accidental 0
+Ctrl+Shift+Alt+Keypad 7 (off): edit: Add note to chord
+Keypad 8 (on): state; accidental 1
+Keypad 8 (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Shift+Keypad 8 (on): state; accidental 1
+Shift+Keypad 8 (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Ctrl+Keypad 8 (on): state; accidental 1
+Ctrl+Keypad 8 (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Ctrl+Shift+Keypad 8 (on): state; accidental 1
+Ctrl+Shift+Keypad 8 (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Alt+Keypad 8 (on): state; accidental 1
+Alt+Keypad 8 (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Shift+Alt+Keypad 8 (on): state; accidental 1
+Shift+Alt+Keypad 8 (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Ctrl+Alt+Keypad 8 (on): state; accidental 1
+Ctrl+Alt+Keypad 8 (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Ctrl+Shift+Alt+Keypad 8 (on): state; accidental 1
+Ctrl+Shift+Alt+Keypad 8 (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Keypad 9 (on): state; accidental -1
+Keypad 9 (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Shift+Keypad 9 (on): state; accidental -1
+Shift+Keypad 9 (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Ctrl+Keypad 9 (on): state; accidental -1
+Ctrl+Keypad 9 (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Ctrl+Shift+Keypad 9 (on): state; accidental -1
+Ctrl+Shift+Keypad 9 (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Alt+Keypad 9 (on): state; accidental -1
+Alt+Keypad 9 (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Shift+Alt+Keypad 9 (on): state; accidental -1
+Shift+Alt+Keypad 9 (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Ctrl+Alt+Keypad 9 (on): state; accidental -1
+Ctrl+Alt+Keypad 9 (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Ctrl+Shift+Alt+Keypad 9 (on): state; accidental -1
+Ctrl+Shift+Alt+Keypad 9 (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Keypad Dot (on): state; duration 1/8 dots 1
+Keypad Dot (off): edit: Change duration; selected E5 G5 3/16 at 1/4; duration 1/8 dots 1
+Shift+Keypad Dot (on): state; duration 1/8 dots 1
+Shift+Keypad Dot (off): edit: Change duration; selected E5 G5 3/16 at 1/4; duration 1/8 dots 1
+Ctrl+Keypad Dot (on): state; duration 1/8 dots 1
+Ctrl+Keypad Dot (off): edit: Change duration; selected E5 G5 3/16 at 1/4; duration 1/8 dots 1
+Ctrl+Shift+Keypad Dot (on): state; duration 1/8 dots 1
+Ctrl+Shift+Keypad Dot (off): edit: Change duration; selected E5 G5 3/16 at 1/4; duration 1/8 dots 1
+Alt+Keypad Dot (on): state; duration 1/8 dots 1
+Alt+Keypad Dot (off): edit: Change duration; selected E5 G5 3/16 at 1/4; duration 1/8 dots 1
+Shift+Alt+Keypad Dot (on): state; duration 1/8 dots 1
+Shift+Alt+Keypad Dot (off): edit: Change duration; selected E5 G5 3/16 at 1/4; duration 1/8 dots 1
+Ctrl+Alt+Keypad Dot (on): state; duration 1/8 dots 1
+Ctrl+Alt+Keypad Dot (off): edit: Change duration; selected E5 G5 3/16 at 1/4; duration 1/8 dots 1
+Ctrl+Shift+Alt+Keypad Dot (on): state; duration 1/8 dots 1
+Ctrl+Shift+Alt+Keypad Dot (off): edit: Change duration; selected E5 G5 3/16 at 1/4; duration 1/8 dots 1
+Keypad Enter (on): edit: Tie
+Keypad Enter (off): edit: Tie
+Shift+Keypad Enter (on): edit: Tie
+Shift+Keypad Enter (off): edit: Tie
+Ctrl+Keypad Enter (on): edit: Tie
+Ctrl+Keypad Enter (off): edit: Tie
+Ctrl+Shift+Keypad Enter (on): edit: Tie
+Ctrl+Shift+Keypad Enter (off): edit: Tie
+Alt+Keypad Enter (on): edit: Tie
+Alt+Keypad Enter (off): edit: Tie
+Shift+Alt+Keypad Enter (on): edit: Tie
+Shift+Alt+Keypad Enter (off): edit: Tie
+Ctrl+Alt+Keypad Enter (on): edit: Tie
+Ctrl+Alt+Keypad Enter (off): edit: Tie
+Ctrl+Shift+Alt+Keypad Enter (on): edit: Tie
+Ctrl+Shift+Alt+Keypad Enter (off): edit: Tie
+Keypad Plus (on): state; layout More
+Keypad Plus (off): state; layout More
+Shift+Keypad Plus (on): state; layout More
+Shift+Keypad Plus (off): state; layout More
+Ctrl+Keypad Plus (on): state; layout More
+Ctrl+Keypad Plus (off): state; layout More
+Ctrl+Shift+Keypad Plus (on): state; layout More
+Ctrl+Shift+Keypad Plus (off): state; layout More
+Alt+Keypad Plus (on): state; layout More
+Alt+Keypad Plus (off): state; layout More
+Shift+Alt+Keypad Plus (on): state; layout More
+Shift+Alt+Keypad Plus (off): state; layout More
+Ctrl+Alt+Keypad Plus (on): state; layout More
+Ctrl+Alt+Keypad Plus (off): state; layout More
+Ctrl+Shift+Alt+Keypad Plus (on): state; layout More
+Ctrl+Shift+Alt+Keypad Plus (off): state; layout More
+Keypad Minus (on): edit: Articulation
+Keypad Minus (off): edit: Articulation
+Shift+Keypad Minus (on): edit: Articulation
+Shift+Keypad Minus (off): edit: Articulation
+Ctrl+Keypad Minus (on): edit: Articulation
+Ctrl+Keypad Minus (off): edit: Articulation
+Ctrl+Shift+Keypad Minus (on): edit: Articulation
+Ctrl+Shift+Keypad Minus (off): edit: Articulation
+Alt+Keypad Minus (on): edit: Articulation
+Alt+Keypad Minus (off): edit: Articulation
+Shift+Alt+Keypad Minus (on): edit: Articulation
+Shift+Alt+Keypad Minus (off): edit: Articulation
+Ctrl+Alt+Keypad Minus (on): edit: Articulation
+Ctrl+Alt+Keypad Minus (off): edit: Articulation
+Ctrl+Shift+Alt+Keypad Minus (on): edit: Articulation
+Ctrl+Shift+Alt+Keypad Minus (off): edit: Articulation
+Keypad Slash (on): edit: Articulation
+Keypad Slash (off): edit: Articulation
+Shift+Keypad Slash (on): edit: Articulation
+Shift+Keypad Slash (off): edit: Articulation
+Ctrl+Keypad Slash (on): edit: Articulation
+Ctrl+Keypad Slash (off): edit: Articulation
+Ctrl+Shift+Keypad Slash (on): edit: Articulation
+Ctrl+Shift+Keypad Slash (off): edit: Articulation
+Alt+Keypad Slash (on): edit: Articulation
+Alt+Keypad Slash (off): edit: Articulation
+Shift+Alt+Keypad Slash (on): edit: Articulation
+Shift+Alt+Keypad Slash (off): edit: Articulation
+Ctrl+Alt+Keypad Slash (on): edit: Articulation
+Ctrl+Alt+Keypad Slash (off): edit: Articulation
+Ctrl+Shift+Alt+Keypad Slash (on): edit: Articulation
+Ctrl+Shift+Alt+Keypad Slash (off): edit: Articulation
+Keypad Star (on): edit: Articulation
+Keypad Star (off): edit: Articulation
+Shift+Keypad Star (on): edit: Articulation
+Shift+Keypad Star (off): edit: Articulation
+Ctrl+Keypad Star (on): edit: Articulation
+Ctrl+Keypad Star (off): edit: Articulation
+Ctrl+Shift+Keypad Star (on): edit: Articulation
+Ctrl+Shift+Keypad Star (off): edit: Articulation
+Alt+Keypad Star (on): edit: Articulation
+Alt+Keypad Star (off): edit: Articulation
+Shift+Alt+Keypad Star (on): edit: Articulation
+Shift+Alt+Keypad Star (off): edit: Articulation
+Ctrl+Alt+Keypad Star (on): edit: Articulation
+Ctrl+Alt+Keypad Star (off): edit: Articulation
+Ctrl+Shift+Alt+Keypad Star (on): edit: Articulation
+Ctrl+Shift+Alt+Keypad Star (off): edit: Articulation
+F7 (on): state
+F7 (off): state
+F8 (on): state; layout More
+F8 (off): state; layout More
+F10 (on): state; layout Articulations
+F10 (off): state; layout Articulations
+; (on): state; grace Acciaccatura
+; (off): edit: Grace note; selected A5 1/8 at 1/4
+Shift+; (on): state; grace Acciaccatura
+Shift+; (off): edit: Grace note; selected A5 1/8 at 1/4
+Alt+; (on): state; grace Acciaccatura
+Alt+; (off): edit: Grace note; selected A5 1/8 at 1/4
+Shift+Alt+; (on): state; grace Acciaccatura
+Shift+Alt+; (off): edit: Grace note; selected A5 1/8 at 1/4
+Up (on): edit: Change pitch; selected F5 A5 1/8 at 1/4
+Up (off): edit: Change pitch; selected F5 A5 1/8 at 1/4
+Shift+Up (on): state; range s-voice from 1/4 to 3/8
+Shift+Up (off): state; range s-voice from 1/4 to 3/8
+Ctrl+Up (on): edit: Change pitch; selected E6 G6 1/8 at 1/4
+Ctrl+Up (off): edit: Change pitch; selected E6 G6 1/8 at 1/4
+Ctrl+Shift+Up (on): says: There is no staff above
+Ctrl+Shift+Up (off): says: There is no staff above
+Alt+Up (on): state; chord note 0
+Alt+Up (off): state; chord note 0
+Shift+Alt+Up (on): edit: Change pitch; selected F5 A5 1/8 at 1/4
+Shift+Alt+Up (off): edit: Change pitch; selected F5 A5 1/8 at 1/4
+Ctrl+Alt+Up (on): edit: Change pitch; selected E6 G6 1/8 at 1/4
+Ctrl+Alt+Up (off): edit: Change pitch; selected E6 G6 1/8 at 1/4
+Ctrl+Shift+Alt+Up (on): edit: Change pitch; selected E6 G6 1/8 at 1/4
+Ctrl+Shift+Alt+Up (off): edit: Change pitch; selected E6 G6 1/8 at 1/4
+Down (on): edit: Change pitch; selected D5 F5 1/8 at 1/4
+Down (off): edit: Change pitch; selected D5 F5 1/8 at 1/4
+Shift+Down (on): state; range s-voice from 1/4 to 3/8
+Shift+Down (off): state; range s-voice from 1/4 to 3/8
+Ctrl+Down (on): edit: Change pitch; selected E4 G4 1/8 at 1/4
+Ctrl+Down (off): edit: Change pitch; selected E4 G4 1/8 at 1/4
+Ctrl+Shift+Down (on): says: There is no staff below
+Ctrl+Shift+Down (off): says: There is no staff below
+Alt+Down (on): state; chord note 1
+Alt+Down (off): state; chord note 1
+Shift+Alt+Down (on): edit: Change pitch; selected D5 F5 1/8 at 1/4
+Shift+Alt+Down (off): edit: Change pitch; selected D5 F5 1/8 at 1/4
+Ctrl+Alt+Down (on): edit: Change pitch; selected E4 G4 1/8 at 1/4
+Ctrl+Alt+Down (off): edit: Change pitch; selected E4 G4 1/8 at 1/4
+Ctrl+Shift+Alt+Down (on): edit: Change pitch; selected E4 G4 1/8 at 1/4
+Ctrl+Shift+Alt+Down (off): edit: Change pitch; selected E4 G4 1/8 at 1/4
+Left (on): state; caret s-voice voice 1 at 1/8; selected D5 1/8 at 1/8
+Left (off): state; caret s-voice voice 1 at 1/8; selected D5 1/8 at 1/8
+Shift+Left (on): state; range s-voice from 1/8 to 3/8
+Shift+Left (off): state; range s-voice from 1/8 to 3/8
+Ctrl+Left (on): state; caret s-voice voice 1 at 0/1; selected C5 1/8 at 0/1
+Ctrl+Left (off): state; caret s-voice voice 1 at 0/1; selected C5 1/8 at 0/1
+Ctrl+Shift+Left (on): state; range s-voice from 0/1 to 3/8
+Ctrl+Shift+Left (off): state; range s-voice from 0/1 to 3/8
+Right (on): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
+Right (off): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
+Shift+Right (on): state; range s-voice from 1/4 to 4/1
+Shift+Right (off): state; range s-voice from 1/4 to 4/1
+Ctrl+Right (on): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
+Ctrl+Right (off): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
+Ctrl+Shift+Right (on): state; range s-voice from 1/4 to 1/1
+Ctrl+Shift+Right (off): state; range s-voice from 1/4 to 1/1
+Shift+PageUp (on): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Shift+PageUp (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Ctrl+Shift+PageUp (on): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Ctrl+Shift+PageUp (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Shift+Alt+PageUp (on): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Shift+Alt+PageUp (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Ctrl+Shift+Alt+PageUp (on): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Ctrl+Shift+Alt+PageUp (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
+Shift+PageDown (on): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Shift+PageDown (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Ctrl+Shift+PageDown (on): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Ctrl+Shift+PageDown (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Shift+Alt+PageDown (on): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Shift+Alt+PageDown (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Ctrl+Shift+Alt+PageDown (on): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Ctrl+Shift+Alt+PageDown (off): edit: Change pitch; selected Eb5 Gb5 1/8 at 1/4
+Enter (on): edit: Change pitch; selected Fb5 Abb5 1/8 at 1/4
+Enter (off): edit: Change pitch; selected Fb5 Abb5 1/8 at 1/4
+Shift+Enter (on): edit: Change pitch; selected Fb5 Abb5 1/8 at 1/4
+Shift+Enter (off): edit: Change pitch; selected Fb5 Abb5 1/8 at 1/4
+Escape (on): state; input off
+Escape (off): state; selected none
+Shift+Escape (on): state; input off
+Shift+Escape (off): state; selected none
+Ctrl+Escape (on): state; input off
+Ctrl+Escape (off): state; selected none
+Ctrl+Shift+Escape (on): state; input off
+Ctrl+Shift+Escape (off): state; selected none
+Alt+Escape (on): state; input off
+Alt+Escape (off): state; selected none
+Shift+Alt+Escape (on): state; input off
+Shift+Alt+Escape (off): state; selected none
+Ctrl+Alt+Escape (on): state; input off
+Ctrl+Alt+Escape (off): state; selected none
+Ctrl+Shift+Alt+Escape (on): state; input off
+Ctrl+Shift+Alt+Escape (off): state; selected none
+Delete (on): edit: Delete; caret s-voice voice 1 at 1/4; selected D5 1/8 at 1/8
+Delete (off): edit: Delete; selected D5 1/8 at 1/8
+Shift+Delete (on): edit: Delete; caret s-voice voice 1 at 1/4; selected D5 1/8 at 1/8
+Shift+Delete (off): edit: Delete; selected D5 1/8 at 1/8
+Ctrl+Delete (on): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Delete (off): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Shift+Delete (on): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Shift+Delete (off): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Alt+Delete (on): edit: Delete; caret s-voice voice 1 at 1/4; selected D5 1/8 at 1/8
+Alt+Delete (off): edit: Delete; selected D5 1/8 at 1/8
+Shift+Alt+Delete (on): edit: Delete; caret s-voice voice 1 at 1/4; selected D5 1/8 at 1/8
+Shift+Alt+Delete (off): edit: Delete; selected D5 1/8 at 1/8
+Ctrl+Alt+Delete (on): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Alt+Delete (off): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Shift+Alt+Delete (on): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Shift+Alt+Delete (off): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Backspace (on): edit: Delete; caret s-voice voice 1 at 1/4; selected D5 1/8 at 1/8
+Backspace (off): edit: Delete; selected D5 1/8 at 1/8
+Shift+Backspace (on): edit: Delete; caret s-voice voice 1 at 1/4; selected D5 1/8 at 1/8
+Shift+Backspace (off): edit: Delete; selected D5 1/8 at 1/8
+Ctrl+Backspace (on): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Backspace (off): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Shift+Backspace (on): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Shift+Backspace (off): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Alt+Backspace (on): edit: Delete; caret s-voice voice 1 at 1/4; selected D5 1/8 at 1/8
+Alt+Backspace (off): edit: Delete; selected D5 1/8 at 1/8
+Shift+Alt+Backspace (on): edit: Delete; caret s-voice voice 1 at 1/4; selected D5 1/8 at 1/8
+Shift+Alt+Backspace (off): edit: Delete; selected D5 1/8 at 1/8
+Ctrl+Alt+Backspace (on): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Alt+Backspace (off): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Shift+Alt+Backspace (on): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Ctrl+Shift+Alt+Backspace (off): edit: Delete bars; caret s-voice voice 1 at 0/1; selected none
+Tab (on): state; selected rest 1/1 at 3/1
+Tab (off): state; selected rest 1/1 at 3/1
+Shift+Tab (on): state; selected D5 1/8 at 1/8
+Shift+Tab (off): state; selected D5 1/8 at 1/8
