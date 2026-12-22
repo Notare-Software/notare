@@ -24,6 +24,7 @@ pub mod backend;
 pub mod compare;
 pub mod cpu;
 pub mod frame;
+pub mod glyph;
 pub mod offscreen;
 mod prims;
 

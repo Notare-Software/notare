@@ -174,7 +174,7 @@ fn a_lead_sheet_with_the_ribbon() {
     let _ = ed.update(Message::TempoText("Moderato".into()));
     let _ = ed.update(Message::TempoBpm("92".into()));
     let _ = ed.update(Message::SubmitTempo);
-    let _ = ed.update(Message::SectionPickup(1));
+    let _ = ed.update(Message::SectionPickup(1, 4));
 
     // Pick-up: a quarter C, then F G A C, D C (halves), B flat A G, F E
     // (eighths), and a whole F.
@@ -309,9 +309,8 @@ fn a_lead_sheet_with_the_ribbon() {
     // Both take the key's B flat.
     assert_eq!(first[0].pitch.alter, -1, "{first:?}");
 
-    // Two endings on the verse from Sections › Alternate ending.
-    let _ = ed.update(Message::SelectEntry(0));
-    ribbon(&mut ed, Cmd::AlternateEnding);
+    // Two endings on the verse from Sections › Alternate ending: endings
+    // come two at a time.
     let _ = ed.update(Message::SelectEntry(0));
     ribbon(&mut ed, Cmd::AlternateEnding);
     let arrangement: Vec<_> = ed

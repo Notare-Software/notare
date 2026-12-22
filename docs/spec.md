@@ -119,11 +119,12 @@ The editor edits music data, not pages. Bars are computed from the time signatur
 
 - Sections are stacked top to bottom on one canvas, in arrangement order. Each section is a horizontal Panorama strip that grows as music is added.
 - Navigation works like Illustrator: middle-drag, or Space-drag while a mouse button is held, to pan; Ctrl or Cmd-scroll to zoom; a minimap; and Fit section and Fit width commands, whose keys come from the keyboard profile.
-- Instrument names stay pinned in a left gutter while the strip scrolls.
+- Once a strip scrolls past its instrument names, each staff shows its name
+  small under its bottom left corner, pinned to the window's left edge.
 - Each section has a header: name, pick-up length, key, time signature, tempo, transpose up and down buttons, a collapse toggle, and a Hide empty instruments toggle that shrinks unused staves to a slim line.
 - An Arrangement panel lists every entry. Drag to reorder (the canvas follows), and right-click for Linked repeat, Duplicate, Make independent, Rename, Delete.
 - A linked repeat draws as a slim placeholder row (“Verse 2, linked to Verse”); clicking the name scrolls to the source, and edits to the source show up everywhere it is linked. Expanding the row shows the source’s notes greyed out with its own lyric line ready to type, which is how verses 2, 3 and onward are entered. Changing a note or the key there asks to Make independent, which turns the entry into its own section and keeps its lyrics.
-- Alternate endings (1st, 2nd and later) are their own sections. On the canvas they sit to the right of their shared section on the same row, with a small gap, so the shared part and its endings read together. In the arrangement each pass is the shared section (or a linked repeat of it) followed by its ending, for example Verse, Ending 1, Verse (linked), Ending 2. Right-click and Add alternate ending creates the next one.
+- Alternate endings (1st, 2nd and later) are their own sections. On the canvas they sit to the right of their shared section on the same row, with a small gap, so the shared part and its endings read together. In the arrangement each pass is the shared section (or a linked repeat of it) followed by its ending, for example Verse, Ending 1, Verse (linked), Ending 2. Endings come at least two at a time, since one ending would play like an ordinary section: Add alternate ending on a section without endings creates the 1st and 2nd, later ones add the next, and selecting a section's last bars and choosing Make alternate endings from bars turns them into two or more endings. Deleting one of two endings merges the other back into its section or deletes both.
 - An Inspector panel (Sibelius calls it Properties) edits the selected object.
 - An Instrument Pitch toggle in the toolbar switches the view between each instrument’s reading pitch and Concert Pitch. It is a view setting only; Transpose is the action that moves notes.
 

@@ -30,6 +30,11 @@ pub struct Preferences {
     pub inspector_panel: bool,
     /// The Keypad is showing.
     pub keypad: bool,
+    /// Sibelius laptop keys: the number row acts as the Keypad.
+    pub laptop_keys: bool,
+    /// A section may end in a short bar; otherwise the rest of a last bar
+    /// left short is filled with rests.
+    pub short_last_bars: bool,
     /// The Arrangement panel's width.
     pub arrangement_width: f32,
     /// The Inspector's width.
@@ -53,6 +58,8 @@ impl Default for Preferences {
             arrangement_panel: true,
             inspector_panel: true,
             keypad: true,
+            laptop_keys: false,
+            short_last_bars: false,
             arrangement_width: notare_theme::tokens::size::PANEL_ARRANGEMENT,
             inspector_width: notare_theme::tokens::size::PANEL_INSPECTOR,
             recent: Vec::new(),

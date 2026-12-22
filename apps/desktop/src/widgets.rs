@@ -55,16 +55,7 @@ pub fn icon<'a>(i: Icon, size: f32, tint: Rgba) -> Element<'a, Message> {
 pub fn face<'a>(f: Face, size: f32, tint: Rgba) -> Element<'a, Message> {
     let inner: Element<'a, Message> = match f {
         Face::Icon(i) => icon(i, size, tint),
-        Face::Glyph(g) => text(g.text())
-            .font(style::MUSIC)
-            .size((size * g.scale()).round())
-            // Bravura's glyphs sit on the baseline with tall ascenders;
-            // a fixed line box keeps them centred in the button.
-            .line_height(LineHeight::Absolute(size.into()))
-            .color(style::color(tint))
-            .align_x(Horizontal::Center)
-            .align_y(Vertical::Center)
-            .into(),
+        Face::Glyph(g) => glyph(g, size * g.scale(), size, tint),
         Face::Text(t) => text(t)
             .font(style::UI_SEMIBOLD)
             .size((size * 0.62).round())
@@ -79,6 +70,90 @@ pub fn face<'a>(f: Face, size: f32, tint: Rgba) -> Element<'a, Message> {
         .center_x(size)
         .center_y(size)
         .into()
+}
+
+/// A Bravura glyph drawn from its outline and centred by its ink in a
+/// `box_size` square. Set as text, a music glyph sits on the font's baseline
+/// inside a line box sized by Bravura's tall ascent and descent, so a note
+/// with a stem drew high and a rest or tie drew low; centring the outline's
+/// own bounds puts every glyph in the middle of its button.
+pub fn glyph<'a>(
+    g: crate::icons::Glyph,
+    px: f32,
+    box_size: f32,
+    tint: Rgba,
+) -> Element<'a, Message> {
+    iced::widget::canvas(GlyphArt {
+        c: g.0,
+        px,
+        color: style::color(tint),
+    })
+    .width(box_size)
+    .height(box_size)
+    .into()
+}
+
+struct GlyphArt {
+    c: char,
+    px: f32,
+    color: iced::Color,
+}
+
+thread_local! {
+    static OUTLINES: std::cell::RefCell<std::collections::HashMap<char, Option<std::rc::Rc<notare_vello::glyph::Outline>>>> =
+        Default::default();
+}
+
+fn outline(c: char) -> Option<std::rc::Rc<notare_vello::glyph::Outline>> {
+    OUTLINES.with(|m| {
+        m.borrow_mut()
+            .entry(c)
+            .or_insert_with(|| notare_vello::glyph::music_outline(c).map(std::rc::Rc::new))
+            .clone()
+    })
+}
+
+impl<M> iced::widget::canvas::Program<M> for GlyphArt {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<iced::widget::canvas::Geometry> {
+        use iced::Point;
+        use notare_vello::glyph::Segment;
+        let mut frame = iced::widget::canvas::Frame::new(renderer, bounds.size());
+        if let Some(o) = outline(self.c) {
+            let [l, t, r, b] = o.bounds;
+            // A tall glyph (a 32nd or 64th note) shrinks to fit its box.
+            let fit = (bounds.height * 0.96 / (b - t))
+                .min(bounds.width * 0.96 / (r - l))
+                .min(self.px);
+            let px = fit;
+            let ox = bounds.width / 2.0 - px * (l + r) / 2.0;
+            let oy = bounds.height / 2.0 - px * (t + b) / 2.0;
+            let p = |x: f32, y: f32| Point::new(ox + x * px, oy + y * px);
+            let path = iced::widget::canvas::Path::new(|path| {
+                for s in &o.segments {
+                    match *s {
+                        Segment::MoveTo(x, y) => path.move_to(p(x, y)),
+                        Segment::LineTo(x, y) => path.line_to(p(x, y)),
+                        Segment::QuadTo(a, b, x, y) => path.quadratic_curve_to(p(a, b), p(x, y)),
+                        Segment::CurveTo(a, b, c, d, x, y) => {
+                            path.bezier_curve_to(p(a, b), p(c, d), p(x, y));
+                        }
+                        Segment::Close => path.close(),
+                    }
+                }
+            });
+            frame.fill(&path, self.color);
+        }
+        vec![frame.into_geometry()]
+    }
 }
 
 /// The tint a command's face takes: accent when on, muted when disabled.
@@ -197,23 +272,42 @@ pub fn small_height(look: Look) -> f32 {
 
 /// A square button with only its face: glyph rows in the ribbon and Keypad.
 pub fn square<'a>(editor: &Editor, cmd: Cmd, size: f32) -> Element<'a, Message> {
+    key(editor, cmd, size, size)
+}
+
+/// A command button `w` by `h`, such as a tall or wide Keypad key. The face
+/// is sized by the shorter side and centred.
+pub fn key<'a>(editor: &Editor, cmd: Cmd, w: f32, h: f32) -> Element<'a, Message> {
+    let size = w.min(h);
     let look = editor.look();
     let enabled = editor.can(cmd);
     let on = editor.is_on(cmd);
-    let glyph = match cmd.face() {
+    let glyph_px = match cmd.face() {
         Face::Glyph(_) => size * 0.62,
         _ => size * 0.58,
     };
-    let b = button(face(cmd.face(), glyph.round(), tint(look, enabled, on)))
-        .width(size)
-        .height(size)
-        .padding(0)
-        .style(style::button(
-            look,
-            if on { Btn::Active } else { Btn::Ghost },
-        ))
-        .on_press_maybe(enabled.then_some(Message::Run(cmd)));
-    tip(editor, cmd, container(b).center_x(size).center_y(size))
+    // A button puts its content at the top left; centre the face in it.
+    let tint = tint(look, enabled, on);
+    // A music glyph gets the whole button to draw in, so a tall one (a 32nd
+    // note) is not cut off by a box the size of its font.
+    let content = match cmd.face() {
+        Face::Glyph(g) => glyph(g, glyph_px.round() * g.scale(), size, tint),
+        f => face(f, glyph_px.round(), tint),
+    };
+    let b = button(
+        container(content)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill),
+    )
+    .width(w)
+    .height(h)
+    .padding(0)
+    .style(style::button(
+        look,
+        if on { Btn::Active } else { Btn::Ghost },
+    ))
+    .on_press_maybe(enabled.then_some(Message::Run(cmd)));
+    tip(editor, cmd, container(b).center_x(w).center_y(h))
 }
 
 /// A field at the density's control height.

@@ -7,7 +7,7 @@ use iced::keyboard::Modifiers;
 use iced::{Point, Size, mouse};
 use notare_engine::input::{KeyCode, KeyPress, Mods, PadKey, Profile, TextRequest};
 use notare_engine::templates::{Template, new_score};
-use notare_model::Score;
+use notare_model::{Fraction, Score};
 use notare_vello::backend::{Backend, Decision};
 
 use crate::app::{Editor, EntryAction, Message, Mode};
@@ -109,15 +109,19 @@ pub(crate) fn block_of_section(ed: &Editor, section: &str) -> usize {
 
 /// Clicks the start of a bar on a staff of a block, away from any note.
 pub(crate) fn click_bar(ed: &mut Editor, block: usize, staff: usize, bar: usize) {
+    let (x, y) = bar_point(ed, block, staff, bar);
+    click_board(ed, x, y, false);
+}
+
+/// A board point at the start of a bar on a staff, away from any note.
+pub(crate) fn bar_point(ed: &Editor, block: usize, staff: usize, bar: usize) -> (f32, f32) {
     let b = &ed.board.blocks[block];
     let strip = b.strip.as_ref().expect("expanded");
     let (ox, oy) = b.strip_origin();
     let staff_box = &strip.map.staves[staff];
     let bar_box = &strip.map.bars[bar];
     // Above the staff's top line, between the barline and the first note.
-    let x = ox + bar_box.left + 0.3;
-    let y = oy + staff_box.top - 0.5;
-    click_board(ed, x, y, false);
+    (ox + bar_box.left + 0.3, oy + staff_box.top - 0.5)
 }
 
 /// Clicks an event's notehead area in a block.
@@ -232,7 +236,7 @@ fn a_lead_sheet_end_to_end() {
     let _ = ed.update(Message::TempoText("Moderato".into()));
     let _ = ed.update(Message::TempoBpm("92".into()));
     let _ = ed.update(Message::SubmitTempo);
-    let _ = ed.update(Message::SectionPickup(1));
+    let _ = ed.update(Message::SectionPickup(1, 4));
 
     // Sibelius: N starts note input at the section's start.
     plain(&mut ed, KeyCode::Letter('n'));
@@ -324,7 +328,7 @@ fn a_lead_sheet_end_to_end() {
     // A grace note before bar 2's D, and a tie on the last two notes' pitch.
     let block = block_of_section(&ed, &verse);
     click_event(&mut ed, block, &ids[5]);
-    cmd(&mut ed, 'g');
+    plain(&mut ed, KeyCode::Symbol(';'));
     let graces = voice(ed.doc.score(), &verse, staff, 0)
         .iter()
         .filter(|e| e.grace.is_some())
@@ -389,9 +393,7 @@ fn a_lead_sheet_end_to_end() {
 
     // Arrangement: Verse, 1st ending, the Verse again (a linked repeat with
     // its own lyrics), 2nd ending, Chorus. Adding endings repeats the
-    // section they end.
-    let _ = ed.update(Message::SelectEntry(0));
-    let _ = ed.update(Message::Entry(EntryAction::AddEnding));
+    // section they end. Endings come two at a time.
     let _ = ed.update(Message::SelectEntry(0));
     let _ = ed.update(Message::Entry(EntryAction::AddEnding));
     let arrangement: Vec<_> = ed
@@ -593,6 +595,189 @@ fn a_four_part_choir_score_end_to_end() {
     assert!(ink(&preview, 900, 900, "choir-preview") > 2000);
 }
 
+fn keys(ed: &mut Editor, code: KeyCode, shift: bool, command: bool, alt: bool) {
+    send(
+        ed,
+        KeyPress::with(
+            code,
+            Mods {
+                shift,
+                command,
+                alt,
+            },
+        ),
+    );
+}
+
+/// The Phase 2.6 gate's second half: the choir score with Sibelius's
+/// default keys only (the lead sheet above already uses them).
+#[test]
+fn a_four_part_choir_score_with_sibelius_keys() {
+    let mut ed = editor(Template::ChoirSatb);
+    assert_eq!(ed.input.profile, Profile::Sibelius);
+    let verse = ed.selected_section().unwrap().to_owned();
+    let staves: Vec<String> = ed
+        .doc
+        .score()
+        .instruments
+        .iter()
+        .flat_map(|i| i.staves.iter().map(|s| s.id.clone()))
+        .collect();
+    // Soprano: N, half notes E G, a whole C; a slur over the first bar
+    // (S starts it, it grows with each note).
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 5);
+    letters(&mut ed, "e");
+    plain(&mut ed, KeyCode::Letter('s'));
+    letters(&mut ed, "g");
+    keys(&mut ed, KeyCode::Letter('s'), true, false, false);
+    pad(&mut ed, 6);
+    letters(&mut ed, "c");
+    plain(&mut ed, KeyCode::Escape);
+    plain(&mut ed, KeyCode::Escape);
+    assert_eq!(notes(ed.doc.score(), &verse, &staves[0]).len(), 3);
+    assert_eq!(ed.doc.score().sections[&verse].lines.len(), 1);
+    // Alto: the same rhythm typed once, then R repeats the whole note.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 1, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 5);
+    letters(&mut ed, "c d");
+    pad(&mut ed, 6);
+    letters(&mut ed, "c");
+    plain(&mut ed, KeyCode::Letter('r'));
+    plain(&mut ed, KeyCode::Escape);
+    assert_eq!(notes(ed.doc.score(), &verse, &staves[1]).len(), 4);
+    // Ctrl+Backspace takes the repeated bar away again.
+    keys(&mut ed, KeyCode::Backspace, false, true, false);
+    assert_eq!(notes(ed.doc.score(), &verse, &staves[1]).len(), 3);
+    // Tenor and bass, with a flat from the Keypad and an octave down.
+    for (i, (bar1, bar2)) in [(2, ("g b", "e")), (3, ("c g", "c"))] {
+        let b = block_of_section(&ed, &verse);
+        click_bar(&mut ed, b, i, 0);
+        plain(&mut ed, KeyCode::Letter('n'));
+        pad(&mut ed, 5);
+        letters(&mut ed, bar1);
+        pad(&mut ed, 6);
+        letters(&mut ed, bar2);
+        plain(&mut ed, KeyCode::Escape);
+        assert_eq!(
+            notes(ed.doc.score(), &verse, &staves[i]).len(),
+            3,
+            "staff {i}"
+        );
+    }
+    // A second voice in the alto: Alt+2, two quarters and a half.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 1, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    alt(&mut ed, 2);
+    pad(&mut ed, 4);
+    letters(&mut ed, "a b");
+    pad(&mut ed, 5);
+    letters(&mut ed, "c");
+    plain(&mut ed, KeyCode::Escape);
+    let v2 = voice(ed.doc.score(), &verse, &staves[1], 1);
+    assert_eq!(
+        v2.iter().filter(|e| !e.notes.is_empty()).count(),
+        3,
+        "{v2:?}"
+    );
+    // Lyrics under the soprano and the bass.
+    for staff in [&staves[0], &staves[3]] {
+        let ids = notes(ed.doc.score(), &verse, staff);
+        let b = block_of_section(&ed, &verse);
+        click_event(&mut ed, b, &ids[0]);
+        cmd(&mut ed, 'l');
+        type_text(&mut ed, &["Now ", "the ", "day"]);
+        let _ = ed.update(Message::TextSubmit);
+    }
+    assert_eq!(ed.doc.score().sections[&verse].lyrics.len(), 6);
+    // A Rehearsal Mark, a key change from the K gallery and an
+    // articulation from the F10 layout.
+    let ids = notes(ed.doc.score(), &verse, &staves[0]);
+    let b = block_of_section(&ed, &verse);
+    click_event(&mut ed, b, &ids[2]);
+    plain(&mut ed, KeyCode::Letter('k'));
+    assert!(ed.shell.list.is_some(), "the key gallery is open");
+    let _ = ed.update(Message::ListPick(8));
+    assert_eq!(ed.doc.score().sections[&verse].key_changes.len(), 1);
+    plain(&mut ed, KeyCode::F(10));
+    pad(&mut ed, 6);
+    plain(&mut ed, KeyCode::F(7));
+    assert_eq!(
+        voice(ed.doc.score(), &verse, &staves[0], 0)
+            .iter()
+            .find(|e| e.id == ids[2])
+            .unwrap()
+            .articulations,
+        [notare_model::Articulation::Fermata]
+    );
+    let score = round_trip(&mut ed, "evening-hymn-sibelius.notare.json");
+    assert_eq!(score.instruments.len(), 4);
+    let _ = ed.update(Message::FitWidth);
+    assert!(ink(&board_painter(&ed), 1200, 900, "choir-sibelius-board") > 3000);
+}
+
+/// Sibelius's window keys, and the keys that no longer do what they did.
+#[test]
+fn sibelius_window_keys() {
+    let mut ed = editor(Template::LeadSheet);
+    ed.prefs.arrangement_panel = true;
+    // Comma opens the Command palette; Ctrl+Shift+K no longer does.
+    keys(&mut ed, KeyCode::Letter('k'), true, true, false);
+    assert!(ed.shell.palette.is_none());
+    plain(&mut ed, KeyCode::Symbol(','));
+    assert!(ed.shell.palette.is_some());
+    plain(&mut ed, KeyCode::Escape);
+    // F9 is free; Ctrl+Alt+N is the Arrangement panel.
+    let before = ed.prefs.arrangement_panel;
+    plain(&mut ed, KeyCode::F(9));
+    assert_eq!(ed.prefs.arrangement_panel, before);
+    keys(&mut ed, KeyCode::Letter('n'), false, true, true);
+    assert_eq!(ed.prefs.arrangement_panel, !before);
+    keys(&mut ed, KeyCode::Letter('n'), false, true, true);
+    // Ctrl+Shift+P has no meaning here.
+    keys(&mut ed, KeyCode::Letter('p'), true, true, false);
+    assert_eq!(ed.mode, Mode::Edit);
+    // Type three notes; Ctrl+Shift+Z lists them, newest first.
+    plain(&mut ed, KeyCode::Letter('n'));
+    letters(&mut ed, "c d e");
+    plain(&mut ed, KeyCode::Escape);
+    keys(&mut ed, KeyCode::Letter('z'), true, true, false);
+    let list = ed.shell.list.clone().expect("undo history");
+    assert_eq!(list.items.len(), 3);
+    // Choosing the second undoes back to it.
+    let _ = ed.update(Message::ListMove(1));
+    let _ = ed.update(Message::ListSubmit);
+    let verse = ed.selected_section().unwrap().to_owned();
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 1);
+    // Ctrl+Y still redoes.
+    cmd(&mut ed, 'y');
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 2);
+    // Ctrl+F finds a section by name; Ctrl+G finds the next.
+    cmd(&mut ed, 'f');
+    assert!(ed.shell.find.is_some());
+    let _ = ed.update(Message::FindQuery("verse".into()));
+    let _ = ed.update(Message::FindSubmit);
+    assert!(ed.status.contains("Section"), "{}", ed.status);
+    plain(&mut ed, KeyCode::Escape);
+    assert!(ed.shell.find.is_none());
+    cmd(&mut ed, 'g');
+    assert!(ed.status.contains("1 of 1"), "{}", ed.status);
+    // Ctrl+1 is 100%; Ctrl+0 fits the section.
+    keys(&mut ed, KeyCode::Digit(1), false, true, false);
+    assert!((ed.camera.zoom - 1.0).abs() < 1e-6);
+    keys(&mut ed, KeyCode::Digit(0), false, true, false);
+    assert!((ed.camera.zoom - 1.0).abs() > 1e-6);
+    // Ctrl+A selects the section as a passage.
+    cmd(&mut ed, 'a');
+    assert!(ed.input.range.is_some());
+    assert!(!ed.marks().ranges.is_empty());
+}
+
 #[test]
 fn fast_typing_in_the_lyrics_box_keeps_syllables_apart() {
     let mut ed = editor(Template::LeadSheet);
@@ -620,4 +805,349 @@ fn fast_typing_in_the_lyrics_box_keeps_syllables_apart() {
         lyrics,
         [("la", Some(Begin)), ("la", Some(End)), ("t", Some(Single))]
     );
+}
+
+/// The entry fixes from trying Phase 2.6 with Sibelius keys: new sections
+/// have four bars and take the caret, N starts in the selected section, a
+/// pick-up moves the caret to it, the last bar stays full, and bars can be
+/// selected, copied, pasted and cleared.
+#[test]
+fn sections_bars_and_the_clipboard() {
+    use notare_engine::bars::section_bars;
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    assert_eq!(section_bars(&ed.doc.score().sections[&verse]).len(), 4);
+
+    // Type into the verse, then add a chorus: it has four bars, and N
+    // starts there rather than where the verse left off.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    letters(&mut ed, "c d");
+    plain(&mut ed, KeyCode::Escape);
+    plain(&mut ed, KeyCode::Escape);
+    let _ = ed.update(Message::NewSectionName("Chorus".into()));
+    let _ = ed.update(Message::AddSection);
+    let chorus = ed.selected_section().unwrap().to_owned();
+    assert_ne!(chorus, verse);
+    assert_eq!(section_bars(&ed.doc.score().sections[&chorus]).len(), 4);
+    plain(&mut ed, KeyCode::Letter('n'));
+    assert!(ed.input.active);
+    assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, chorus);
+    plain(&mut ed, KeyCode::Escape);
+
+    // Selecting the verse again: N starts in the verse.
+    let b = block_of_section(&ed, &verse);
+    let _ = ed.update(Message::SelectBlock(b));
+    plain(&mut ed, KeyCode::Escape);
+    plain(&mut ed, KeyCode::Letter('n'));
+    assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, verse);
+    plain(&mut ed, KeyCode::Escape);
+
+    // An eighth-note pick-up in the chorus moves the caret to its start.
+    let b = block_of_section(&ed, &chorus);
+    let _ = ed.update(Message::SelectBlock(b));
+    let _ = ed.update(Message::SectionPickup(1, 8));
+    let s = &ed.doc.score().sections[&chorus];
+    assert_eq!(s.pickup, Some(Fraction::new(1, 8)));
+    let bars = section_bars(s);
+    assert_eq!(bars.len(), 5, "the pick-up and four full bars");
+    let caret = ed.input.caret.clone().unwrap();
+    assert_eq!(
+        (caret.loc.section.as_str(), caret.at),
+        (chorus.as_str(), Fraction::ZERO)
+    );
+
+    // The last bar stays full: a quarter typed into bar 4 leaves rests.
+    let b = block_of_section(&ed, &chorus);
+    click_bar(&mut ed, b, 0, 4);
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 4);
+    letters(&mut ed, "e");
+    plain(&mut ed, KeyCode::Escape);
+    plain(&mut ed, KeyCode::Escape);
+    let bars = section_bars(&ed.doc.score().sections[&chorus]);
+    assert_eq!(bars.len(), 5);
+    assert!(!bars[4].is_short(), "{bars:?}");
+
+    // Click bar 1 of the verse to select it; copy it into bar 3; Delete
+    // clears bar 3 again.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    let range = ed.input.range.clone().expect("the bar is selected");
+    assert_eq!(
+        (range.from, range.to),
+        (Fraction::ZERO, Fraction::new(1, 1))
+    );
+    cmd(&mut ed, 'c');
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 2);
+    cmd(&mut ed, 'v');
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 4);
+    let range = ed.input.range.clone().expect("the pasted bar is selected");
+    assert_eq!(range.from, Fraction::new(2, 1));
+    plain(&mut ed, KeyCode::Delete);
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 2);
+    assert_eq!(section_bars(&ed.doc.score().sections[&verse]).len(), 4);
+    assert!(notare_model::validate(ed.doc.score()).is_empty());
+}
+
+/// Select the last two bars, press Alt+E, ask for two endings: the bars
+/// become two alternate endings that each start with a copy of them.
+#[test]
+fn last_bars_become_alternate_endings() {
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 6);
+    letters(&mut ed, "c d e f");
+    plain(&mut ed, KeyCode::Escape);
+    plain(&mut ed, KeyCode::Escape);
+    // Bars 3 and 4: a click, then a Shift-click.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 2);
+    let (x, y) = bar_point(&ed, b, 0, 3);
+    click_board(&mut ed, x, y, true);
+    let range = ed.input.range.clone().expect("two bars");
+    assert_eq!(
+        (range.from, range.to),
+        (Fraction::new(2, 1), Fraction::new(4, 1))
+    );
+    // A right-click on one of them keeps both selected.
+    let (x, y) = bar_point(&ed, b, 0, 2);
+    let (sx, sy) = ed.camera.to_screen(x, y);
+    let _ = ed.update(Message::Surface(SurfaceEvent::Pressed {
+        at: Point::new(sx, sy),
+        button: mouse::Button::Right,
+        modifiers: Modifiers::empty(),
+    }));
+    assert_eq!(ed.input.range, Some(range));
+    let _ = ed.update(Message::Dismiss);
+    assert!(ed.can(crate::commands::Cmd::MakeEndings));
+    keys(&mut ed, KeyCode::Letter('e'), false, false, true);
+    assert!(ed.shell.find.as_ref().is_some_and(|f| f.endings));
+    let _ = ed.update(Message::FindQuery("2".into()));
+    let _ = ed.update(Message::FindSubmit);
+    let score = ed.doc.score();
+    let endings: Vec<_> = score
+        .sections
+        .values()
+        .filter(|s| s.ending_of.as_deref() == Some(verse.as_str()))
+        .collect();
+    assert_eq!(endings.len(), 2);
+    for e in endings {
+        let v = &e.staves["s-voice"].voices[0];
+        assert_eq!(v.iter().filter(|e| !e.notes.is_empty()).count(), 2);
+    }
+    assert_eq!(notes(score, &verse, "s-voice").len(), 2);
+    assert_eq!(score.arrangement.len(), 4);
+    assert!(notare_model::validate(score).is_empty());
+    // The first ending is selected, with the caret at its start.
+    let first = ed.selected_section().unwrap();
+    assert_eq!(score.sections[first].ending_number, Some(1));
+    // Duplicate on an ending adds a third ending to the verse.
+    let _ = ed.run(crate::commands::Cmd::Duplicate);
+    let score = ed.doc.score();
+    let endings = score
+        .sections
+        .values()
+        .filter(|s| s.ending_of.as_deref() == Some(verse.as_str()))
+        .count();
+    assert_eq!(endings, 3);
+    assert_eq!(score.arrangement.len(), 6);
+    // The menu for a section's empty space offers Delete section.
+    assert!(
+        ed.context_commands(false, false)
+            .contains(&Some(crate::commands::Cmd::DeleteSection))
+    );
+    let endings_of = |ed: &Editor| {
+        ed.doc
+            .score()
+            .sections
+            .values()
+            .filter(|s| s.ending_of.as_deref() == Some(verse.as_str()))
+            .count()
+    };
+    // Deleting one of three endings just deletes it.
+    let _ = ed.run(crate::commands::Cmd::DeleteSection);
+    assert_eq!(endings_of(&ed), 2);
+    // Deleting one of two asks; merging leaves the verse with its four
+    // bars again and no endings.
+    let ending = ed
+        .doc
+        .score()
+        .sections
+        .iter()
+        .find(|(_, s)| s.ending_of.as_deref() == Some(verse.as_str()))
+        .map(|(id, _)| id.clone())
+        .unwrap();
+    let b = block_of_section(&ed, &ending);
+    let _ = ed.update(Message::SelectBlock(b));
+    let _ = ed.run(crate::commands::Cmd::DeleteSection);
+    assert!(
+        ed.shell.list.is_some(),
+        "asks what to do with the other ending"
+    );
+    assert_eq!(endings_of(&ed), 2);
+    let _ = ed.update(Message::ListPick(0));
+    assert_eq!(endings_of(&ed), 0);
+    assert_eq!(ed.doc.score().arrangement.len(), 1);
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 4);
+    assert!(notare_model::validate(ed.doc.score()).is_empty());
+}
+
+/// A triplet made with Ctrl+3 after a slur fills its three places, typed
+/// or clicked.
+#[test]
+fn a_triplet_after_a_slur() {
+    triplet_after_a_slur(false);
+    triplet_after_a_slur(true);
+}
+
+fn triplet_after_a_slur(mouse_entry: bool) {
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 4);
+    letters(&mut ed, "c");
+    plain(&mut ed, KeyCode::Letter('s'));
+    pad(&mut ed, 3);
+    letters(&mut ed, "d");
+    keys(&mut ed, KeyCode::Digit(3), false, true, false);
+    if mouse_entry {
+        // Two clicks at the caret, as mouse entry places notes.
+        for _ in 0..2 {
+            let b = block_of_section(&ed, &verse);
+            let blk = &ed.board.blocks[b];
+            let strip = blk.strip.as_ref().unwrap();
+            let (ox, oy) = blk.strip_origin();
+            let at = ed.input.caret.as_ref().unwrap().at;
+            let x = crate::board::x_of(&strip.map, at).unwrap() + 0.2;
+            let y = strip.map.staves[0].top + 1.0;
+            click_board(&mut ed, ox + x, oy + y, false);
+        }
+    } else {
+        letters(&mut ed, "e");
+        letters(&mut ed, "f");
+    }
+    let got: Vec<_> = voice(ed.doc.score(), &verse, "s-voice", 0)
+        .iter()
+        .map(|e| (e.at, e.dur, e.notes.len()))
+        .collect();
+    assert_eq!(
+        got[..4],
+        [
+            (Fraction::new(0, 1), Fraction::new(1, 4), 1),
+            (Fraction::new(1, 4), Fraction::new(1, 12), 1),
+            (Fraction::new(1, 3), Fraction::new(1, 12), 1),
+            (Fraction::new(5, 12), Fraction::new(1, 12), 1),
+        ],
+        "mouse: {mouse_entry} {got:?}"
+    );
+}
+
+/// Undo and redo take the caret with them, and selecting a section takes
+/// the caret there.
+#[test]
+fn the_caret_follows_undo_redo_and_the_selected_section() {
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Letter('n'));
+    letters(&mut ed, "c d e");
+    cmd(&mut ed, 'z');
+    assert_eq!(ed.input.caret.as_ref().unwrap().at, Fraction::new(1, 2));
+    cmd(&mut ed, 'y');
+    assert_eq!(ed.input.caret.as_ref().unwrap().at, Fraction::new(3, 4));
+    cmd(&mut ed, 'z');
+    // The corrected third note goes straight after the second.
+    letters(&mut ed, "f");
+    let got: Vec<_> = voice(ed.doc.score(), &verse, "s-voice", 0)
+        .iter()
+        .filter(|e| !e.notes.is_empty())
+        .map(|e| e.at)
+        .collect();
+    assert_eq!(
+        got,
+        [
+            Fraction::new(0, 1),
+            Fraction::new(1, 4),
+            Fraction::new(1, 2)
+        ]
+    );
+    // A new chorus, then the verse again: the caret goes with the section,
+    // even in note input.
+    plain(&mut ed, KeyCode::Escape);
+    let _ = ed.update(Message::NewSectionName("Chorus".into()));
+    let _ = ed.update(Message::AddSection);
+    let chorus = ed.selected_section().unwrap().to_owned();
+    plain(&mut ed, KeyCode::Letter('n'));
+    assert!(ed.input.active);
+    let b = block_of_section(&ed, &verse);
+    let _ = ed.update(Message::SelectBlock(b));
+    let caret = ed.input.caret.clone().unwrap();
+    assert_eq!(
+        (caret.loc.section.as_str(), caret.at),
+        (verse.as_str(), Fraction::ZERO)
+    );
+    assert!(ed.input.active);
+    let b = block_of_section(&ed, &chorus);
+    let _ = ed.update(Message::SelectBlock(b));
+    assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, chorus);
+}
+
+/// A triplet after a pick-up and a slur keeps its three notes as one
+/// triplet.
+#[test]
+fn a_triplet_after_a_pickup_and_a_slur() {
+    let mut ed = editor(Template::LeadSheet);
+    let verse = ed.selected_section().unwrap().to_owned();
+    let _ = ed.update(Message::SectionPickup(1, 8));
+    plain(&mut ed, KeyCode::Letter('n'));
+    pad(&mut ed, 3);
+    letters(&mut ed, "c");
+    pad(&mut ed, 4);
+    letters(&mut ed, "d");
+    pad(&mut ed, 3);
+    plain(&mut ed, KeyCode::Letter('s'));
+    letters(&mut ed, "e");
+    keys(&mut ed, KeyCode::Digit(3), false, true, false);
+    letters(&mut ed, "f");
+    letters(&mut ed, "g");
+    plain(&mut ed, KeyCode::Escape);
+    let s = &ed.doc.score().sections[&verse];
+    let staff = &s.staves["s-voice"];
+    assert_eq!(staff.tuplets.len(), 1, "one triplet");
+    let t = &staff.tuplets[0];
+    let v = &staff.voices[0];
+    let start = v.iter().position(|e| e.id == t.from).unwrap();
+    let end = v.iter().position(|e| e.id == t.to).unwrap();
+    assert_eq!(end - start, 2, "three notes in the triplet");
+    assert!(
+        v[start..=end]
+            .iter()
+            .all(|e| e.dur == Fraction::new(1, 12) && !e.notes.is_empty())
+    );
+    assert_eq!(s.lines.len(), 1, "the slur stays");
+    ink(&board_painter(&ed), 1200, 600, "triplet-pickup-slur");
+}
+
+/// The pick-up offers plain values with a dot, and the Keypad leaves the
+/// keys under its wide 0 and tall + and Enter empty.
+#[test]
+fn pickup_parts_and_keypad_spans() {
+    use crate::ui::pickup_parts;
+    assert_eq!(pickup_parts(Fraction::new(1, 4)), Some((4, false)));
+    assert_eq!(pickup_parts(Fraction::new(3, 8)), Some((4, true)));
+    assert_eq!(pickup_parts(Fraction::new(3, 32)), Some((16, true)));
+    assert_eq!(pickup_parts(Fraction::new(5, 8)), None);
+    for layout in notare_engine::input::PadLayout::ALL {
+        let g = crate::overlays::keypad_grid(layout);
+        assert!(g[2][3].is_none() && g[4][3].is_none() && g[4][1].is_none());
+    }
 }

@@ -271,6 +271,24 @@ impl Glyph {
     pub const BARLINE: Glyph = Glyph('\u{E030}');
     /// mf.
     pub const MEZZO_FORTE: Glyph = Glyph('\u{E52D}');
+    /// 64th note.
+    pub const SIXTY_FOURTH: Glyph = Glyph('\u{E1DD}');
+    /// Breve.
+    pub const BREVE: Glyph = Glyph('\u{E1D0}');
+    /// Whole (bar) rest.
+    pub const BAR_REST: Glyph = Glyph('\u{E4E3}');
+    /// Appoggiatura (unslashed grace note).
+    pub const APPOGGIATURA: Glyph = Glyph('\u{E562}');
+    /// Marcato.
+    pub const MARCATO: Glyph = Glyph('\u{E4AC}');
+    /// Staccatissimo.
+    pub const STACCATISSIMO: Glyph = Glyph('\u{E4A6}');
+    /// Fermata.
+    pub const FERMATA: Glyph = Glyph('\u{E4C0}');
+    /// Breath mark.
+    pub const BREATH: Glyph = Glyph('\u{E4CE}');
+    /// Caesura.
+    pub const CAESURA: Glyph = Glyph('\u{E4D1}');
 
     /// How large the glyph is drawn relative to a button face, so that
     /// small marks (dots, articulations) read and tall ones (clefs, barlines)
@@ -278,7 +296,8 @@ impl Glyph {
     pub fn scale(self) -> f32 {
         match self {
             Glyph::DOT | Glyph::STACCATO => 2.2,
-            Glyph::ACCENT | Glyph::TENUTO => 1.5,
+            Glyph::ACCENT | Glyph::TENUTO | Glyph::STACCATISSIMO | Glyph::MARCATO => 1.5,
+            Glyph::BREATH | Glyph::CAESURA => 1.2,
             Glyph::TIE => 1.4,
             Glyph::TREBLE => 0.5,
             Glyph::BARLINE => 0.55,
@@ -287,11 +306,6 @@ impl Glyph {
             Glyph::WHOLE => 1.3,
             _ => 1.0,
         }
-    }
-
-    /// The glyph as a string.
-    pub fn text(self) -> String {
-        self.0.to_string()
     }
 }
 

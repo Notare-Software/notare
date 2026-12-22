@@ -1,4 +1,4 @@
-# Phase 2.6: Sibelius experience (planned)
+# Phase 2.6: Sibelius experience
 
 From the roadmap: close the gaps a Sibelius user hits first. Notare's
 Sibelius key map already covers the core typing loop (N, the Keypad, A to G,
@@ -78,9 +78,11 @@ hides them all.
     Right by a bar, Shift+Up and Down by a staff; Tab cycles objects;
     Alt+Up and Down select notes within a chord; Alt+click copies to where
     you click.
-11. **Ctrl+Shift+Up and Down** move notes to the staff above or below;
-    **Ctrl+Shift+H** hides or shows. Sibelius's W (score or part) has no
-    Notare counterpart, so W stays unbound.
+11. **Ctrl+Shift+Up and Down** move notes to the staff above or below.
+    Sibelius's **Ctrl+Shift+H** (hide or show) needs a hidden flag that
+    file format v1 doesn't have, so it moved to the [backlog](backlog.md)
+    and stays unbound. Sibelius's W (score or part) has no Notare
+    counterpart, so W stays unbound too.
 12. **A laptop key set** in Preferences that maps the main number row to
     the Keypad and moves intervals to Shift+1 to 9. It is off by default.
 13. **Undo history.** Ctrl+Shift+Z opens a list of the edits that can be
@@ -102,3 +104,93 @@ move the playback line) arrive with playback in Phase 3.
   this profile.
 - Every command can be found by name in the Command palette, and every key
   can be remapped.
+
+## Fixes from trying it
+
+Entering music with the Sibelius keys turned up these, which apply in every
+key map:
+
+- **Pick-up as a note value.** The Inspector offers the pick-up as a row of
+  notes (16th, 8th, dotted 8th, quarter, dotted quarter, half), each shorter
+  than a bar, instead of a list of beats.
+- **The caret follows the section.** N starts note input in the selected
+  section; a caret left in another section is dropped when you select a
+  section. A new section, and a new pick-up, put the caret at the section's
+  start.
+- **New sections have four bars**, with a bar rest in the fourth.
+- **The last bar stays full.** When an edit leaves a section's last bar short,
+  the rest of the bar fills with rests. Preferences › Allow a short last bar
+  turns this off (it is off by default). The file format is unchanged: the
+  rests are ordinary rests.
+- **Bars can be selected.** A click in a bar's empty space selects the bar,
+  and Shift-click extends the selection to another bar or staff. Delete clears
+  the selection to rests and keeps the bars; Ctrl+C, Ctrl+X and Ctrl+V copy,
+  cut and paste notes and bars.
+- **Endings come in twos.** A single alternate ending plays like an ordinary
+  section, so there are always at least two: Alternate ending on a section
+  without endings adds endings 1 and 2, Make alternate endings asks for 2 or
+  more, and deleting one of two endings asks whether to merge the other onto
+  the end of its section or delete both. Deleting an ending renumbers the
+  rest and removes the repeat of the section that led into it.
+- **Duplicating endings.** Duplicate on an alternate ending adds the next
+  ending of the same section, a copy of the one duplicated. Duplicate on a
+  section with endings copies it together with its endings, after its last
+  ending.
+- **Context menus** offer Delete section in a section's empty space too, and
+  open upward or leftward when they would run off the window, so the last
+  items (Delete section on the header menu) stay in reach.
+- **A blank score** gets its four bars when its first instrument is added.
+- **Alternate endings from bars.** With a section's last bars selected,
+  Make alternate endings from bars (Alt+E, on the right-click menu, the
+  Sections menu and the ribbon) asks how many endings to make, then moves
+  those bars into that many endings, each with its own copy to change.
+  Sibelius leaves Alt+E free. Endings sit closer to their section.
+- **Keypad tabs** are icons; the tooltip gives the layout's name and key.
+- **Centred music glyphs.** Set as text, a Bravura glyph sits on the font's
+  baseline in a line box sized by Bravura's tall ascent and descent, so notes
+  with stems drew high and rests and ties drew low on every glyph button.
+  Buttons now draw the glyph's outline centred by its own ink bounds
+  (`notare_vello::glyph`), and fixed-size buttons centre their content. The
+  ribbon's durations fit in two rows.
+- **Irregular bars** (Sibelius's Alt+B) wait for file format v2 and are in
+  the [backlog](backlog.md): v1 can hold a short bar only as the pick-up, as
+  a short last bar, or next to a visible time signature change.
+
+## How the gate was met
+
+`apps/desktop/src/gate.rs` enters both Phase 2 scores with the Sibelius
+profile and only Sibelius default keys, pressed through the editor's own key
+handler.
+
+- **Lead sheet.** The Phase 2 lead sheet test now enters its grace note with
+  `;` instead of Ctrl+G, which is Find next in Sibelius.
+- **Choir.** `a_four_part_choir_score_with_sibelius_keys` types four parts
+  with N, the Keypad and A to G; starts a slur with S and stops it with
+  Shift+S; repeats a bar with R and takes it away with Ctrl+Backspace; adds a
+  second alto voice with Alt+2; adds lyrics; picks a key change from the K
+  gallery; and adds a fermata from the F10 layout before going back with F7.
+  The score is saved, opened again, validated and painted.
+- **Window keys.** `sibelius_window_keys` checks that comma opens the Command
+  palette, F9 is free, Ctrl+Alt+N toggles the Arrangement panel, Ctrl+Shift+P
+  does nothing, and Ctrl+Shift+Z opens the undo history and undoes back to the
+  chosen edit.
+
+The Finale choir test still passes unchanged. In `commands.rs`, a test fails
+if any profile binds an app-wide key to a different command, or if note input
+handles an app-wide key itself. The engine tests in `input.rs` cover each item
+in section 3: repeat, tuplets and sticky tuplets, lines during entry,
+respelling and chord notes, the three Keypad layouts and the Mac keypad row,
+the laptop keys, the galleries, the bar keys, passages, flip, swap voices,
+move to staff, re-input pitches and the undo history.
+
+## Known limits
+
+- Ctrl+Shift+H (hide or show) and Alt+B (irregular bars) are in the
+  [backlog](backlog.md) until file format v2.
+- The clipboard is Notare's own; copying to other apps arrives with MusicXML
+  in Phase 3. Paste as a linked repeat also waits for Phase 3.
+- The F9, F11 and F12 Keypad layouts are in the backlog; keypad `+` cycles
+  through F7, F8 and F10.
+- The line gallery offers only slurs, hairpins and ottavas, the lines the
+  model holds.
+- Ctrl+Shift+Up and Down don't move notes that are part of a tuplet.

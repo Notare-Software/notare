@@ -72,17 +72,46 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                     S(vec![RemoveInstrument, InstrumentUp, InstrumentDown]),
                 ],
             ),
-            group("Select", vec![S(vec![SelectSection, SelectNone])]),
-            group("Undo history", vec![L(Undo), L(Redo)]),
+            group(
+                "Select",
+                vec![S(vec![SelectAll, SelectSection, SelectNone])],
+            ),
+            group("Find", vec![S(vec![Find, FindNext, GoToBar])]),
+            group(
+                "Undo history",
+                vec![L(Undo), L(Redo), S(vec![UndoHistory, RedoHistory])],
+            ),
             group("Score", vec![L(ScoreInfo), L(Palette)]),
         ],
         Tab::NoteInput => vec![
-            group("Input", vec![L(NoteInput), S(vec![Insert, Keypad])]),
+            group(
+                "Input",
+                vec![
+                    L(NoteInput),
+                    S(vec![Insert, Keypad, ReinputPitches]),
+                    S(vec![LaptopKeys]),
+                ],
+            ),
             group(
                 "Durations",
+                // Two rows: a third did not fit the ribbon's height.
                 vec![Q(vec![
-                    vec![Duration(0), Duration(1), Duration(2), Dot],
-                    vec![Duration(3), Duration(4), Duration(5), Rest],
+                    vec![
+                        Duration(7),
+                        Duration(0),
+                        Duration(1),
+                        Duration(2),
+                        Dot,
+                        DoubleDot,
+                    ],
+                    vec![
+                        Duration(3),
+                        Duration(4),
+                        Duration(5),
+                        Duration(6),
+                        Rest,
+                        BarRest,
+                    ],
                 ])],
             ),
             group(
@@ -93,21 +122,50 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                 "Voice",
                 vec![Q(vec![vec![Voice(0), Voice(1)], vec![Voice(2), Voice(3)]])],
             ),
-            group("Tuplets", vec![L(Triplet)]),
-            group("Grace notes", vec![L(Grace)]),
+            group(
+                "Tuplets",
+                vec![
+                    L(Triplet),
+                    Q(vec![
+                        vec![Tuplet(2), Tuplet(4), Tuplet(5)],
+                        vec![Tuplet(6), Tuplet(7), StickyTuplets],
+                    ]),
+                ],
+            ),
+            group(
+                "Grace notes",
+                vec![Q(vec![vec![Grace], vec![Appoggiatura]])],
+            ),
             group("Ties", vec![L(Tie)]),
+            group(
+                "Edit",
+                vec![
+                    L(Repeat),
+                    S(vec![Respell, Flip, SwapVoices]),
+                    S(vec![MoveStaffUp, MoveStaffDown]),
+                ],
+            ),
             group("Keyboard", vec![P(Picker::Profile)]),
         ],
         Tab::Notations => vec![
             group("Clefs", vec![L(Clef)]),
-            group("Key signature", vec![P(Picker::Key)]),
-            group("Time signature", vec![P(Picker::Time)]),
-            group("Barlines", vec![L(Barline)]),
+            group("Key signature", vec![P(Picker::Key), S(vec![KeySignature])]),
+            group(
+                "Time signature",
+                vec![P(Picker::Time), S(vec![TimeSignature])],
+            ),
+            group(
+                "Bars",
+                vec![S(vec![AddBar, InsertBar, DeleteBars]), L(Barline)],
+            ),
             group(
                 "Articulations",
-                vec![Q(vec![vec![Accent, Staccato, Tenuto]])],
+                vec![Q(vec![
+                    vec![Accent, Staccato, Tenuto, Marcato],
+                    vec![Staccatissimo, Fermata, BreathMark, Caesura],
+                ])],
             ),
-            group("Slurs and hairpins", vec![L(Slur), L(Hairpin)]),
+            group("Lines", vec![L(Slur), S(vec![Hairpin, Diminuendo, Lines])]),
             group("Dynamics", vec![L(Dynamic)]),
         ],
         Tab::Text => vec![
@@ -131,7 +189,7 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                 "Repeats",
                 vec![L(LinkedRepeat), L(Duplicate), L(MakeIndependent)],
             ),
-            group("Endings", vec![L(AlternateEnding)]),
+            group("Endings", vec![L(AlternateEnding), S(vec![MakeEndings])]),
             group("Order", vec![S(vec![SectionUp, SectionDown])]),
             group(
                 "Transpose section",
@@ -155,10 +213,16 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                 vec![S(vec![Device(0), Device(1), Device(2)])],
             ),
             group("Pitch", vec![L(ConcertPitch)]),
-            group("Zoom", vec![S(vec![ZoomIn, ZoomOut, Fit])]),
+            group(
+                "Zoom",
+                vec![S(vec![ZoomIn, ZoomOut]), S(vec![Fit, Zoom100])],
+            ),
             group(
                 "Panels",
-                vec![S(vec![ArrangementPanel, InspectorPanel, Keypad])],
+                vec![
+                    S(vec![ArrangementPanel, InspectorPanel, Keypad]),
+                    S(vec![HidePanels]),
+                ],
             ),
             group("Theme", vec![S(vec![ThemeSystem, ThemeLight, ThemeDark])]),
             group("Page", vec![S(vec![PageWhite, PageDark, PageSepia])]),

@@ -14,8 +14,6 @@ use crate::surface::Painter;
 
 /// Pixels per staff space at zoom 1.
 pub const BASE_STAFF_SPACE: f32 = 9.0;
-/// Width of the pinned instrument-name gutter, in logical pixels.
-pub const GUTTER: f32 = 92.0;
 
 /// The canvas's colors, from the design tokens: the desk and headers follow
 /// the chrome (light or dark), the strips follow the page (white, dark or
@@ -146,6 +144,10 @@ pub struct Marks {
     pub input_block: Option<usize>,
     /// The note input caret: (block, x in the strip, staff top).
     pub caret: Option<(usize, f32, f32)>,
+    /// Re-input pitches: the caret is drawn dotted.
+    pub caret_dotted: bool,
+    /// A selected passage: (block, left, top, right, bottom) in the strip.
+    pub ranges: Vec<(usize, f32, f32, f32, f32)>,
     /// The shadow note under the mouse: (block, x, y) in the strip, centre
     /// of the notehead.
     pub shadow: Option<(usize, f32, f32)>,
@@ -319,16 +321,50 @@ impl Painter for BoardPainter {
                 width: f64::from(scale),
             });
         }
+        // A selected passage: an accent box over its staves.
+        for &(bi, l, t, r, b) in &self.marks.ranges {
+            let Some(block) = self.board.blocks.get(bi) else {
+                continue;
+            };
+            let (sx, sy) = block.strip_origin();
+            let (l, t) = px(sx + l, sy + t);
+            let (r, b) = px(sx + r, sy + b);
+            frame.push(Layer::RoundRect {
+                rect: (l, t, r, b),
+                radius: 2.0 * f64::from(scale),
+                color: colors.accent.with_alpha(0.10),
+            });
+            frame.push(Layer::RoundOutline {
+                rect: (l, t, r, b),
+                radius: 2.0 * f64::from(scale),
+                color: colors.accent,
+                width: f64::from(scale),
+            });
+        }
         if let Some((bi, x, top)) = self.marks.caret
             && let Some(block) = self.board.blocks.get(bi)
         {
             let (sx, sy) = block.strip_origin();
             let (cx, t) = px(sx + x - 0.4, sy + top - 1.5);
             let (_, b) = px(0.0, sy + top + 5.5);
-            frame.push(Layer::Rect {
-                rect: (cx, t, cx + 2.0 * f64::from(scale), b),
-                color: colors.accent,
-            });
+            let w = 2.0 * f64::from(scale);
+            if self.marks.caret_dotted {
+                // Re-input pitches: a dotted caret over the existing rhythm.
+                let dash = 3.0 * f64::from(scale);
+                let mut y = t;
+                while y < b {
+                    frame.push(Layer::Rect {
+                        rect: (cx, y, cx + w, (y + dash).min(b)),
+                        color: colors.accent,
+                    });
+                    y += dash * 2.0;
+                }
+            } else {
+                frame.push(Layer::Rect {
+                    rect: (cx, t, cx + w, b),
+                    color: colors.accent,
+                });
+            }
         }
         if let Some((bi, x, y)) = self.marks.shadow
             && let Some(block) = self.board.blocks.get(bi)
@@ -353,39 +389,52 @@ impl Painter for BoardPainter {
             });
         }
 
-        // Pinned instrument names once the strips' own names scroll away.
-        if self.camera.offset.x > 4.0 * self.camera.staff_space() {
-            let gw = f64::from(GUTTER * scale);
-            frame.push(Layer::Rect {
-                rect: (0.0, 0.0, gw, h),
-                color: colors.paper.with_alpha(0.94),
-            });
-            frame.push(Layer::Line {
-                from: (gw, 0.0),
-                to: (gw, h),
-                color: colors.border,
-                width: f64::from(scale),
-            });
-            for block in self.board.blocks.iter().filter(|b| visible(b)) {
-                let Some(strip) = &block.strip else { continue };
-                let (_, sy) = block.strip_origin();
-                for staff in &strip.map.staves {
-                    let name = self
-                        .board
-                        .names
-                        .get(&staff.instrument)
-                        .cloned()
-                        .unwrap_or_default();
-                    let (_, y) = px(0.0, sy + staff.top + 2.5);
-                    frame.push(Layer::Text {
-                        text: name,
-                        at: (gw - 8.0 * f64::from(scale), y),
-                        size: small,
-                        color: colors.ink,
-                        bold: false,
-                        align: Align::End,
-                    });
+        // Once a section's own instrument names scroll off to the left, each
+        // staff shows its name small under its bottom left corner, pinned to
+        // the window's left edge while the section is in view.
+        let pad = 6.0 * f64::from(scale);
+        let chip = f64::from(small) * 0.42;
+        for block in self.board.blocks.iter().filter(|b| visible(b)) {
+            let Some(strip) = &block.strip else { continue };
+            let (sx, sy) = block.strip_origin();
+            let Some(first) = strip.map.bars.first() else {
+                continue;
+            };
+            // Half the name column gone means the names can't be read.
+            if px(sx + first.left * 0.5, 0.0).0 >= 0.0 {
+                continue;
+            }
+            let left = px(block.x, 0.0).0.max(0.0) + pad;
+            let right = px(block.x + block.width, 0.0).0;
+            for staff in &strip.map.staves {
+                let name = self
+                    .board
+                    .names
+                    .get(&staff.instrument)
+                    .cloned()
+                    .unwrap_or_default();
+                let wide = name.chars().count() as f64 * f64::from(small) * 0.56 + 2.0 * chip;
+                if left + wide > right {
+                    continue;
                 }
+                let (_, y) = px(0.0, sy + staff.top + 4.0 + 1.9);
+                frame.push(Layer::Rect {
+                    rect: (
+                        left - chip,
+                        y - f64::from(small) * 0.95,
+                        left - chip + wide,
+                        y + f64::from(small) * 0.35,
+                    ),
+                    color: colors.paper.with_alpha(0.9),
+                });
+                frame.push(Layer::Text {
+                    text: name,
+                    at: (left, y),
+                    size: small,
+                    color: colors.ink,
+                    bold: false,
+                    align: Align::Start,
+                });
             }
         }
         frame

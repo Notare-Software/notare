@@ -26,7 +26,7 @@ pub const SLIM: f32 = 3.5;
 /// Space between rows.
 pub const ROW_GAP: f32 = 2.5;
 /// Space between a section and its endings on one row.
-pub const ENDING_GAP: f32 = 3.0;
+pub const ENDING_GAP: f32 = 1.0;
 /// Left margin of the board.
 pub const MARGIN: f32 = 1.0;
 /// Room past a strip's end that still clicks into it, staff spaces.
@@ -112,7 +112,7 @@ pub struct Board {
     pub width: f32,
     /// Total height.
     pub height: f32,
-    /// Short instrument names by instrument id, for the pinned gutter.
+    /// Instrument names by instrument id, pinned once a section scrolls left.
     pub names: std::collections::HashMap<String, String>,
 }
 
@@ -323,12 +323,7 @@ impl Board {
             names: score
                 .instruments
                 .iter()
-                .map(|i| {
-                    (
-                        i.id.clone(),
-                        i.short_name.clone().unwrap_or_else(|| i.name.clone()),
-                    )
-                })
+                .map(|i| (i.id.clone(), i.name.clone()))
                 .collect(),
             ..Board::default()
         };

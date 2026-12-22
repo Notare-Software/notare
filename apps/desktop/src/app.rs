@@ -20,7 +20,7 @@ use crate::commands::Cmd;
 use crate::files;
 use crate::painter::{Camera, Marks, PreviewPainter};
 use crate::prefs::Preferences;
-use crate::shell::{Drag, KeypadLayout, PANEL_MAX, PANEL_MIN, Shell, Tab};
+use crate::shell::{Drag, FindBar, ListKind, ListOverlay, PANEL_MAX, PANEL_MIN, Shell, Tab};
 use crate::surface::SurfaceEvent;
 
 /// Editing the board or previewing what the viewer draws.
@@ -121,8 +121,6 @@ pub enum Message {
     ScaleFactor(f32),
     /// A key the canvas did not take.
     Key(KeyPress),
-    /// Space held (pans with the mouse).
-    Space(bool),
     /// A Keypad button in the toolbar, as if its key were pressed.
     Keypad(KeyPress),
     /// Undo.
@@ -173,8 +171,8 @@ pub enum Message {
     TempoText(String),
     /// Apply the tempo fields.
     SubmitTempo,
-    /// Section pick-up, in quarter notes (0 for none).
-    SectionPickup(u32),
+    /// Section pick-up as a fraction of a whole note (0 for none).
+    SectionPickup(i64, i64),
     /// Transpose the selected section.
     TransposeSection(i32),
     /// Show or hide an instrument in the selected section.
@@ -238,7 +236,19 @@ pub enum Message {
     /// Close the palette, a dialog, the Start page or a context menu.
     Dismiss,
     /// The Keypad's layout.
-    KeypadLayout(KeypadLayout),
+    KeypadLayout(notare_engine::input::PadLayout),
+    /// Move the list overlay's highlight.
+    ListMove(i32),
+    /// Pick a row of the list overlay.
+    ListPick(usize),
+    /// Pick the highlighted row.
+    ListSubmit,
+    /// The Find bar's field.
+    FindQuery(String),
+    /// Enter in the Find bar.
+    FindSubmit,
+    /// Fit the selected section.
+    FitSection,
     /// Start dragging the Keypad or a panel edge.
     DragStart(DragTarget),
     /// The pointer moved, window coordinates.
@@ -272,6 +282,8 @@ pub enum DragTarget {
 pub struct Editor {
     /// The score being edited.
     pub doc: Document,
+    /// Music copied with Copy or Cut.
+    pub clipboard: Option<notare_engine::input::Clip>,
     /// The file, if saved.
     pub path: Option<PathBuf>,
     /// The file is newer than this build.
@@ -290,7 +302,6 @@ pub struct Editor {
     pub scale: f32,
     hover: Option<Point>,
     drag: Option<(Point, Vector)>,
-    space: bool,
     /// The selected arrangement entry or shelf block.
     pub selected_block: Option<usize>,
     /// Edit or Preview.
@@ -330,12 +341,18 @@ impl Editor {
             Profile::Sibelius
         };
         let mut editor = Editor {
-            doc: Document::new(score),
+            clipboard: None,
+            doc: {
+                let mut doc = Document::new(score);
+                doc.short_last_bars = prefs.short_last_bars;
+                doc
+            },
             path,
             read_only: false,
             input: {
                 let mut input = NoteInput::default();
                 input.profile = profile;
+                input.laptop = prefs.laptop_keys;
                 input
             },
             board: Arc::new(Board::default()),
@@ -349,7 +366,6 @@ impl Editor {
             scale: 1.0,
             hover: None,
             drag: None,
-            space: false,
             selected_block: None,
             mode: Mode::Edit,
             panel: Panel::Arrangement,
@@ -432,7 +448,14 @@ impl Editor {
     }
 
     fn select_block(&mut self, block: Option<usize>) {
+        let before = self.selected_section().map(str::to_owned);
         self.selected_block = block.filter(|b| *b < self.board.blocks.len());
+        // Selecting another section takes the caret (and note input) to its
+        // start, so N and typing go where you are looking.
+        let now = self.selected_section().map(str::to_owned);
+        if now.is_some() && now != before {
+            self.caret_to_section_start();
+        }
         if let Some(section) = self
             .selected_section()
             .and_then(|id| self.doc.score().sections.get(id))
@@ -481,10 +504,40 @@ impl Editor {
                 marks.events.push((bi, ev.clone(), voice));
             }
         }
+        if let Some(r) = &self.input.range
+            && let Some(bi) = self
+                .selected_block
+                .filter(|b| self.board.blocks[*b].section == r.section)
+                .or_else(|| self.board.block_of_section(&r.section))
+            && let Some(strip) = &self.board.blocks[bi].strip
+        {
+            let tops: Vec<f32> = strip
+                .map
+                .staves
+                .iter()
+                .filter(|s| r.staves.contains(&s.staff))
+                .map(|s| s.top)
+                .collect();
+            if let (Some(top), Some(bottom), Some(left), Some(right)) = (
+                tops.iter().copied().reduce(f32::min),
+                tops.iter().copied().reduce(f32::max),
+                board::x_of(&strip.map, r.from),
+                board::x_of(&strip.map, r.to),
+            ) {
+                marks.ranges.push((
+                    bi,
+                    left - 0.5,
+                    top - 1.0,
+                    right.max(left + 1.0) - 0.3,
+                    bottom + 5.0,
+                ));
+            }
+        }
         if let Some(p) = self.hover {
             let (bx, by) = self.camera.to_board(p.x, p.y);
             marks.hover = self.board.hit(bx, by).map(|h| h.block);
         }
+        marks.caret_dotted = self.input.reinput;
         if self.input.active {
             marks.input_block = self
                 .input
@@ -539,15 +592,22 @@ impl Editor {
         let bar = &strip.map.bars[hit.bar?];
         let step = self.input.value().min(bar.end - bar.start);
         // Past the end of the section's last bar: the note goes after it.
-        let at = if hit.local.0 >= bar.right && hit.bar? + 1 == strip.map.bars.len() {
+        let voice = self.input.caret.as_ref().map_or(0, |c| c.loc.voice);
+        let mut at = if hit.local.0 >= bar.right && hit.bar? + 1 == strip.map.bars.len() {
             bar.end
         } else {
             board::snap(bar, hit.local.0, step)
         };
+        // Over a tuplet, notes go on its members' places (a triplet's thirds
+        // are not on the plain grid).
+        if let Some(member) =
+            self.tuplet_place(&block.section, &staff.staff, voice, bar, hit.local.0)
+        {
+            at = member;
+        }
         let x = board::x_of(&strip.map, at)?;
         let pitch = board::pitch_at(staff.clef, hit.local.1 - staff.top);
         let y = staff.top + board::y_of(staff.clef, pitch);
-        let voice = self.input.caret.as_ref().map_or(0, |c| c.loc.voice);
         let caret = Caret {
             loc: Loc {
                 section: block.section.clone(),
@@ -558,6 +618,83 @@ impl Editor {
             pitch: Some(pitch),
         };
         Some((hit.block, x, y, caret, pitch, staff.clef))
+    }
+
+    /// Moves the caret with an undo or redo on its staff and voice: after
+    /// an undo, to where the undone music started (so a note typed next
+    /// replaces it); after a redo, to where the redone music ends.
+    fn follow_edit(&mut self, before: &notare_model::Score, redo: bool) {
+        let Some(caret) = &self.input.caret else {
+            return;
+        };
+        let voice_of = |score: &notare_model::Score| -> Vec<notare_model::Event> {
+            score
+                .sections
+                .get(&caret.loc.section)
+                .and_then(|s| s.staves.get(&caret.loc.staff))
+                .and_then(|c| c.voices.get(caret.loc.voice))
+                .cloned()
+                .unwrap_or_default()
+        };
+        let (old, new) = (voice_of(before), voice_of(self.doc.score()));
+        let at = if redo {
+            // The end of the last event that differs, counting from the end.
+            let same_tail = old
+                .iter()
+                .rev()
+                .zip(new.iter().rev())
+                .take_while(|(a, b)| a == b)
+                .count();
+            if same_tail == new.len() {
+                return;
+            }
+            let e = &new[new.len() - same_tail - 1];
+            e.at + e.dur
+        } else {
+            let same_head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+            let first = [old.get(same_head), new.get(same_head)]
+                .into_iter()
+                .flatten()
+                .map(|e| e.at)
+                .min();
+            match first {
+                Some(at) => at,
+                None => return,
+            }
+        };
+        if let Some(c) = &mut self.input.caret {
+            c.at = at;
+        }
+    }
+
+    /// The tuplet member place nearest `x`, when `x` is over a tuplet in
+    /// this bar on the staff and voice.
+    fn tuplet_place(
+        &self,
+        section: &str,
+        staff: &str,
+        voice: usize,
+        bar: &notare_layout::BarBox,
+        x: f32,
+    ) -> Option<Fraction> {
+        let content = self.doc.score().sections.get(section)?.staves.get(staff)?;
+        let events = content.voices.get(voice)?;
+        content.tuplets.iter().find_map(|t| {
+            let a = events.iter().position(|e| e.id == t.from)?;
+            let b = events.iter().position(|e| e.id == t.to)?;
+            let members: Vec<Fraction> = events[a..=b]
+                .iter()
+                .filter(|e| e.grace.is_none())
+                .map(|e| e.at)
+                .collect();
+            let (start, end) = (events[a].at, events[b].at + events[b].dur);
+            if start < bar.start || end > bar.end || x < bar.x(start) || x >= bar.x(end) {
+                return None;
+            }
+            members
+                .into_iter()
+                .min_by(|p, q| (bar.x(*p) - x).abs().total_cmp(&(bar.x(*q) - x).abs()))
+        })
     }
 
     /// Handles a message.
@@ -591,16 +728,19 @@ impl Editor {
             Message::Surface(event) => return self.surface(event),
             Message::ScaleFactor(s) => self.scale = s,
             Message::Key(key) | Message::Keypad(key) => return self.key(key),
-            Message::Space(down) => self.space = down,
             Message::Undo => {
+                let before = self.doc.score().clone();
                 if let Some(label) = self.doc.undo() {
                     self.status = format!("Undid {label}");
+                    self.follow_edit(&before, false);
                     self.fix_selection();
                 }
             }
             Message::Redo => {
+                let before = self.doc.score().clone();
                 if let Some(label) = self.doc.redo() {
                     self.status = format!("Redid {label}");
+                    self.follow_edit(&before, true);
                     self.fix_selection();
                 }
             }
@@ -682,6 +822,7 @@ impl Editor {
                     if let Some(b) = out.entry.and_then(|e| self.board.block_of_entry(e)) {
                         self.select_block(Some(b));
                         self.scroll_to_block(b);
+                        self.caret_to_section_start();
                     }
                 }
             }
@@ -727,10 +868,13 @@ impl Editor {
                     self.apply(Command::SetTempo { section, tempo });
                 }
             }
-            Message::SectionPickup(quarters) => {
+            Message::SectionPickup(num, den) => {
                 if let Some(section) = self.selected_section().map(str::to_owned) {
-                    let pickup = (quarters > 0).then(|| Fraction::new(i64::from(quarters), 4));
-                    self.apply(Command::SetPickup { section, pickup });
+                    let pickup = (num > 0).then(|| Fraction::new(num, den));
+                    if self.apply(Command::SetPickup { section, pickup }).is_some() {
+                        self.refresh_board();
+                        self.caret_to_section_start();
+                    }
                 }
             }
             Message::TransposeSection(semitones) => {
@@ -884,7 +1028,9 @@ impl Editor {
                 return self.run(cmd);
             }
             Message::Dismiss => {
-                if self.shell.context.take().is_none()
+                if self.shell.list.take().is_none()
+                    && self.shell.find.take().is_none()
+                    && self.shell.context.take().is_none()
                     && self.shell.palette.take().is_none()
                     && !std::mem::take(&mut self.shell.preferences)
                     && !std::mem::take(&mut self.about)
@@ -892,7 +1038,75 @@ impl Editor {
                     self.shell.start = false;
                 }
             }
-            Message::KeypadLayout(layout) => self.shell.keypad_layout = layout,
+            Message::KeypadLayout(layout) => self.input.layout = layout,
+            Message::ListMove(d) => {
+                if let Some(l) = &mut self.shell.list
+                    && !l.items.is_empty()
+                {
+                    let n = l.items.len() as i64;
+                    l.selected = (l.selected as i64 + i64::from(d)).rem_euclid(n) as usize;
+                }
+            }
+            Message::ListSubmit => {
+                if let Some(i) = self.shell.list.as_ref().map(|l| l.selected) {
+                    return self.update(Message::ListPick(i));
+                }
+            }
+            Message::ListPick(i) => {
+                let Some(list) = self.shell.list.take() else {
+                    return Task::none();
+                };
+                match list.kind {
+                    ListKind::Gallery(g) => {
+                        let effect = self.input.pick(&mut self.doc, g, i);
+                        return self.effect(effect);
+                    }
+                    ListKind::Undo => {
+                        let before = self.doc.score().clone();
+                        let n = self.doc.undo_many(i + 1);
+                        self.follow_edit(&before, false);
+                        self.status = format!("Undid {n} edits");
+                        self.fix_selection();
+                    }
+                    ListKind::Redo => {
+                        let before = self.doc.score().clone();
+                        let n = self.doc.redo_many(i + 1);
+                        self.follow_edit(&before, true);
+                        self.status = format!("Redid {n} edits");
+                        self.fix_selection();
+                    }
+                    ListKind::LastEnding(section) => self.delete_ending(section, i == 0),
+                }
+            }
+            Message::FindQuery(q) => {
+                if let Some(f) = &mut self.shell.find {
+                    f.query = q;
+                }
+            }
+            Message::FindSubmit => {
+                let Some(f) = self.shell.find.clone() else {
+                    return Task::none();
+                };
+                if f.endings {
+                    match f.query.trim().parse::<u32>() {
+                        Ok(n) if n >= 2 => {
+                            self.shell.find = None;
+                            self.make_endings(n);
+                        }
+                        _ => self.status = "Endings come in twos or more: type 2 or more".into(),
+                    }
+                } else if f.goto {
+                    self.shell.find = None;
+                    self.go_to_bar(f.query.trim());
+                } else {
+                    if f.query != self.shell.find_query {
+                        self.shell.find_query = f.query.clone();
+                        self.shell.find_index = 0;
+                    }
+                    self.find_next();
+                }
+            }
+            Message::FitSection => self.fit_section(),
             Message::DragStart(target) => {
                 let p = self.shell.pointer;
                 self.shell.drag = Some(match target {
@@ -1067,7 +1281,14 @@ impl Editor {
                     .unwrap_or(section);
                 Command::AddAlternateEnding { section: base }
             }
-            EntryAction::Delete => Command::RemoveEntry { index },
+            EntryAction::Delete => {
+                let ending_of = self.doc.score().sections[&section].ending_of.clone();
+                if let Some(base) = ending_of {
+                    self.ask_delete_ending(&section, &base);
+                    return;
+                }
+                Command::RemoveEntry { index }
+            }
             EntryAction::Up if index > 0 => Command::MoveEntry {
                 from: index,
                 to: index - 1,
@@ -1116,7 +1337,7 @@ impl Editor {
         let margin = 80.0;
         if px > self.size.width - margin {
             self.camera.offset.x += px - self.size.width * 0.5;
-        } else if px < crate::painter::GUTTER + 10.0 && self.camera.offset.x > 0.0 {
+        } else if px < margin && self.camera.offset.x > 0.0 {
             self.camera.offset.x += px - self.size.width * 0.3;
         }
         if py > self.size.height - margin || py < 20.0 {
@@ -1145,74 +1366,60 @@ impl Editor {
                 _ => Task::none(),
             };
         }
+        if self.shell.list.is_some() {
+            return match key.code {
+                KeyCode::Escape => self.update(Message::Dismiss),
+                KeyCode::Up => self.update(Message::ListMove(-1)),
+                KeyCode::Down => self.update(Message::ListMove(1)),
+                KeyCode::Enter | KeyCode::Pad(PadKey::Enter) => self.update(Message::ListSubmit),
+                _ => Task::none(),
+            };
+        }
         if key.code == KeyCode::Escape
             && (self.shell.context.is_some()
+                || self.shell.find.is_some()
                 || self.shell.preferences
                 || self.about
                 || self.shell.start)
         {
             return self.update(Message::Dismiss);
         }
-        // Window shortcuts.
-        let window = match key.code {
-            KeyCode::F(9) if !m.command => Some(Cmd::ArrangementPanel),
-            KeyCode::F(10) if !m.command => Some(Cmd::InspectorPanel),
-            KeyCode::F(1) if m.command => Some(Cmd::Ribbon),
-            KeyCode::Letter('k') if m.command && m.shift => Some(Cmd::Palette),
-            KeyCode::Letter('n') if m.command => Some(Cmd::Start),
-            KeyCode::Letter('q') if m.command => Some(Cmd::Quit),
-            _ => None,
-        };
-        if let Some(cmd) = window {
+        // The profile's keys win. First its window keys (panels, the
+        // palette, Find, Fit)...
+        let profile = self.input.profile;
+        if let Some((_, cmd)) = crate::commands::profile_keys(profile)
+            .into_iter()
+            .find(|(k, _)| *k == key)
+        {
+            // Finale's Ctrl+Shift+P goes between Edit and Preview.
+            if cmd == Cmd::PreviewMode && self.mode == Mode::Preview {
+                return self.run(Cmd::EditMode);
+            }
             return self.run(cmd);
         }
-        // Editor shortcuts first.
-        if m.command {
-            match key.code {
-                KeyCode::Letter('z') if m.shift => return self.update(Message::Redo),
-                KeyCode::Letter('z') => return self.update(Message::Undo),
-                KeyCode::Letter('y') => return self.update(Message::Redo),
-                KeyCode::Letter('s') if m.shift => return self.update(Message::SaveAs),
-                KeyCode::Letter('s') => return self.update(Message::Save),
-                KeyCode::Letter('o') => return self.update(Message::Open),
-                KeyCode::Letter('p') if m.shift => {
-                    let mode = if self.mode == Mode::Edit {
-                        Mode::Preview
-                    } else {
-                        Mode::Edit
-                    };
-                    return self.update(Message::Mode(mode));
-                }
-                KeyCode::Symbol('=' | '+') => return self.update(Message::Zoom(1.25)),
-                KeyCode::Symbol('-') => return self.update(Message::Zoom(0.8)),
-                _ => {}
-            }
+        // ...then the app-wide keys, which no profile's note input takes...
+        if let Some((_, cmd)) = crate::commands::app_wide()
+            .into_iter()
+            .find(|(k, _)| *k == key)
+        {
+            return self.run(cmd);
         }
+        // ...then its note input keys.
         if self.mode == Mode::Preview {
             return Task::none();
         }
-        // In a linked repeat only lyrics can be typed; notes belong to the source.
-        if let Some(block) = self.block()
-            && !block.editable()
-            && self.input.selected.is_some()
-        {
-            let lyric = key.code == KeyCode::Letter('l') && m.command;
-            let navigation = matches!(key.code, KeyCode::Left | KeyCode::Right | KeyCode::Escape);
-            if !lyric && !navigation {
-                self.status = "This is a linked repeat: its notes are the source's. Use Make independent to change them.".into();
-                return Task::none();
-            }
-        }
-        if self.read_only && !matches!(key.code, KeyCode::Left | KeyCode::Right | KeyCode::Escape) {
-            self.status = "This file is from a newer Notare and opens read-only".into();
+        if self.blocked(key) {
             return Task::none();
         }
         // N with nothing selected starts at the selected section.
         if key.code == KeyCode::Letter('n')
             && !m.command
-            && self.input.profile == Profile::Sibelius
+            && !m.shift
+            && !m.alt
+            && profile == Profile::Sibelius
             && !self.input.active
             && self.input.selected.is_none()
+            && self.input.range.is_none()
             && self.input.caret.is_none()
             && let Some(caret) = self.default_caret()
         {
@@ -1220,7 +1427,7 @@ impl Editor {
             return Task::none();
         }
         // Finale's caret is on as soon as a duration is chosen.
-        if self.input.profile == Profile::FinaleSimple
+        if profile == Profile::FinaleSimple
             && !self.input.active
             && matches!(key.code, KeyCode::Digit(1..=7))
             && !m.alt
@@ -1229,7 +1436,37 @@ impl Editor {
         {
             self.input.start(caret);
         }
-        match self.input.key(&mut self.doc, key) {
+        let effect = self.input.key(&mut self.doc, key);
+        self.effect(effect)
+    }
+
+    /// Keys refused where notes can't change: a linked repeat (only its
+    /// lyrics are its own) and a read-only file.
+    fn blocked(&mut self, key: KeyPress) -> bool {
+        let navigation = matches!(
+            key.code,
+            KeyCode::Left | KeyCode::Right | KeyCode::Escape | KeyCode::Tab
+        );
+        if let Some(block) = self.block()
+            && !block.editable()
+            && (self.input.selected.is_some() || self.input.range.is_some())
+        {
+            let lyric = key.code == KeyCode::Letter('l') && key.mods.command;
+            if !lyric && !navigation {
+                self.status = "This is a linked repeat: its notes are the source's. Use Make independent to change them.".into();
+                return true;
+            }
+        }
+        if self.read_only && !navigation {
+            self.status = "This file is from a newer Notare and opens read-only".into();
+            return true;
+        }
+        false
+    }
+
+    /// Acts on what a note input key did.
+    pub(crate) fn effect(&mut self, effect: Effect) -> Task<Message> {
+        match effect {
             Effect::Unhandled => {}
             Effect::State => self.status.clear(),
             Effect::Edited(_) => {
@@ -1244,8 +1481,316 @@ impl Editor {
                 }
             }
             Effect::Status(s) => self.status = s,
+            Effect::Gallery(g) => {
+                self.shell.list = Some(ListOverlay {
+                    kind: ListKind::Gallery(g),
+                    items: notare_engine::input::gallery_items(g),
+                    selected: 0,
+                });
+            }
         }
         Task::none()
+    }
+
+    /// Runs a Sibelius note input key for a command from the ribbon, a menu
+    /// or the palette, in any profile, on the Keypad layout that has it.
+    pub(crate) fn engine_key(
+        &mut self,
+        key: KeyPress,
+        layout: Option<notare_engine::input::PadLayout>,
+    ) -> Task<Message> {
+        if self.mode == Mode::Preview || self.blocked(key) {
+            return Task::none();
+        }
+        let (profile, laptop, before) = (self.input.profile, self.input.laptop, self.input.layout);
+        self.input.profile = Profile::Sibelius;
+        self.input.laptop = false;
+        if let Some(l) = layout {
+            self.input.layout = l;
+        }
+        let effect = self.input.key(&mut self.doc, key);
+        self.input.profile = profile;
+        self.input.laptop = laptop;
+        if layout.is_some() {
+            self.input.layout = before;
+        }
+        self.effect(effect)
+    }
+
+    /// Opens a list overlay of the undo or redo history.
+    pub(crate) fn open_history(&mut self, redo: bool) {
+        let items: Vec<String> = if redo {
+            self.doc.redo_labels()
+        } else {
+            self.doc.undo_labels()
+        }
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        if items.is_empty() {
+            return;
+        }
+        self.shell.list = Some(ListOverlay {
+            kind: if redo { ListKind::Redo } else { ListKind::Undo },
+            items,
+            selected: 0,
+        });
+    }
+
+    /// Opens the Find bar, or the Go to bar box.
+    pub(crate) fn open_find(&mut self, goto: bool) -> Task<Message> {
+        self.shell.find = Some(FindBar {
+            query: if goto {
+                String::new()
+            } else {
+                self.shell.find_query.clone()
+            },
+            goto,
+            endings: false,
+        });
+        iced::widget::operation::focus(crate::overlays::FIND_INPUT)
+    }
+
+    /// Selects the next match of the Find bar's text: section names,
+    /// Rehearsal Marks, text, lyrics and Chord Symbols.
+    pub(crate) fn find_next(&mut self) {
+        let query = self.shell.find_query.trim().to_lowercase();
+        if query.is_empty() {
+            return;
+        }
+        let matches = find_matches(self.doc.score(), &query);
+        if matches.is_empty() {
+            self.status = format!("No match for “{}”", self.shell.find_query.trim());
+            return;
+        }
+        let i = self.shell.find_index % matches.len();
+        self.shell.find_index = i + 1;
+        let (section, event, what) = matches[i].clone();
+        if let Some(b) = self.board.block_of_section(&section) {
+            self.select_block(Some(b));
+            self.scroll_to_block(b);
+        }
+        self.input.range = None;
+        self.input.selected = event.map(|e| (section, e));
+        self.status = format!("{what} ({} of {})", i + 1, matches.len());
+    }
+
+    /// Selects the first note of a bar of the selected section (bar 1 is
+    /// the first full bar; a pick-up is bar 0).
+    /// The bar selection Make alternate endings works on: the section and
+    /// where the endings start, when the selection runs to the section's end
+    /// in a section that can take endings.
+    pub(crate) fn endings_range(&self) -> Option<(String, Fraction)> {
+        let r = self.input.range.as_ref()?;
+        let score = self.doc.score();
+        let s = score.sections.get(&r.section)?;
+        if s.ending_of.is_some()
+            || score
+                .sections
+                .values()
+                .any(|x| x.ending_of.as_deref() == Some(r.section.as_str()))
+        {
+            return None;
+        }
+        let bars = notare_engine::bars::section_bars(s);
+        let last = bars.last()?;
+        // The bar the selection starts in, and never the first bar.
+        let start = bars.iter().rev().find(|b| b.start <= r.from)?.start;
+        (r.to >= last.end() && start > Fraction::ZERO).then(|| (r.section.clone(), start))
+    }
+
+    /// Deleting an ending: with two, asks what becomes of the other one;
+    /// with more, deletes it.
+    fn ask_delete_ending(&mut self, ending: &str, base: &str) {
+        let score = self.doc.score();
+        let count = score
+            .sections
+            .values()
+            .filter(|s| s.ending_of.as_deref() == Some(base))
+            .count();
+        if count != 2 {
+            self.delete_ending(ending.to_owned(), true);
+            return;
+        }
+        let other = score
+            .sections
+            .values()
+            .find(|s| {
+                s.ending_of.as_deref() == Some(base)
+                    && s.ending_number != score.sections[ending].ending_number
+            })
+            .map_or_else(|| "the other ending".to_owned(), |s| s.name.clone());
+        let base_name = score.sections[base].name.clone();
+        self.shell.list = Some(ListOverlay {
+            kind: ListKind::LastEnding(ending.to_owned()),
+            items: vec![
+                format!("Merge {other} into {base_name}"),
+                "Delete both endings".into(),
+            ],
+            selected: 0,
+        });
+    }
+
+    fn delete_ending(&mut self, section: String, merge_last: bool) {
+        if let Some(out) = self.apply(Command::DeleteEnding {
+            section,
+            merge_last,
+        }) {
+            self.refresh_board();
+            if let Some(b) = out.entry.and_then(|e| self.board.block_of_entry(e)) {
+                self.select_block(Some(b));
+                self.scroll_to_block(b);
+            }
+            self.status = "Deleted the ending".into();
+        }
+    }
+
+    /// Asks how many alternate endings to make.
+    pub(crate) fn open_endings_prompt(&mut self) -> Task<Message> {
+        if self.endings_range().is_none() {
+            self.status = "Select the section's last bars first".into();
+            return Task::none();
+        }
+        self.shell.find = Some(FindBar {
+            query: "2".into(),
+            goto: false,
+            endings: true,
+        });
+        iced::widget::operation::focus(crate::overlays::FIND_INPUT)
+    }
+
+    /// Makes `count` alternate endings from the selected last bars.
+    pub(crate) fn make_endings(&mut self, count: u32) {
+        let Some((section, from)) = self.endings_range() else {
+            return;
+        };
+        if let Some(out) = self.apply(Command::EndingsFromBars {
+            section,
+            from,
+            count,
+        }) {
+            self.input.range = None;
+            self.input.selected = None;
+            self.refresh_board();
+            if let Some(b) = out.entry.and_then(|e| self.board.block_of_entry(e)) {
+                self.select_block(Some(b));
+                self.scroll_to_block(b);
+                self.caret_to_section_start();
+            }
+            self.status = format!(
+                "Made {count} alternate ending{}",
+                if count == 1 { "" } else { "s" }
+            );
+        }
+    }
+
+    fn go_to_bar(&mut self, number: &str) {
+        let Ok(n) = number.parse::<usize>() else {
+            self.status = "Type a bar number".into();
+            return;
+        };
+        let Some(section_id) = self.selected_section().map(str::to_owned) else {
+            return;
+        };
+        let score = self.doc.score();
+        let section = &score.sections[&section_id];
+        let bars = notare_engine::bars::section_bars(section);
+        let pickup = bars.first().is_some_and(|b| b.pickup);
+        let index = if pickup { n } else { n.saturating_sub(1) };
+        let Some(bar) = bars.get(index) else {
+            self.status = format!("This section has {} bars", bars.len() - usize::from(pickup));
+            return;
+        };
+        let first = section
+            .staves
+            .values()
+            .filter_map(|c| c.voices.first())
+            .flatten()
+            .filter(|e| e.grace.is_none() && e.at >= bar.start && e.at < bar.end())
+            .min_by_key(|e| e.at)
+            .map(|e| e.id.clone());
+        self.input.range = None;
+        self.input.selected = first.map(|e| (section_id.clone(), e));
+        if let Some(b) = self.board.block_of_section(&section_id) {
+            let strip = self.board.blocks[b].strip.as_ref();
+            let x = strip.and_then(|s| board::x_of(&s.map, bar.start));
+            if let Some(x) = x {
+                let (sx, _) = self.board.blocks[b].strip_origin();
+                let (px, _) = self.camera.to_screen(sx + x, 0.0);
+                self.camera.offset.x += px - self.size.width * 0.3;
+            }
+            self.scroll_to_block(b);
+        }
+        self.status = format!("Bar {n}");
+    }
+
+    /// Fits the selected section in the window (Ctrl+0 in Sibelius).
+    fn fit_section(&mut self) {
+        let Some(b) = self.selected_block.or_else(|| {
+            self.selected_section()
+                .and_then(|s| self.board.block_of_section(s))
+        }) else {
+            return self.update_fit_width();
+        };
+        let block = &self.board.blocks[b];
+        let (w, h) = (block.width.max(1.0), block.height.max(1.0));
+        let space = ((self.size.width - 40.0) / w)
+            .min((self.size.height - 40.0) / h)
+            .clamp(3.0, 16.0);
+        self.camera.zoom = space / crate::painter::BASE_STAFF_SPACE;
+        let (bx, by) = (block.x, block.y);
+        let s = self.camera.staff_space();
+        self.camera.offset = Vector::new(bx * s - 20.0, by * s - 20.0);
+        self.clamp_camera();
+    }
+
+    fn update_fit_width(&mut self) {
+        let _ = self.update(Message::FitWidth);
+    }
+
+    /// Selects the whole section as a passage (Ctrl+A).
+    pub(crate) fn select_all(&mut self) {
+        let Some(section) = self
+            .input
+            .caret
+            .as_ref()
+            .map(|c| c.loc.section.clone())
+            .or_else(|| self.input.selected.as_ref().map(|s| s.0.clone()))
+            .or_else(|| self.selected_section().map(str::to_owned))
+        else {
+            return;
+        };
+        let score = self.doc.score();
+        let Some(s) = score.sections.get(&section) else {
+            return;
+        };
+        let staves = score
+            .instruments
+            .iter()
+            .flat_map(|i| i.staves.iter().map(|st| st.id.clone()))
+            .collect();
+        self.input.stop();
+        self.input.range = Some(notare_engine::input::Range {
+            section,
+            staves,
+            from: Fraction::ZERO,
+            to: notare_engine::bars::section_length(s),
+        });
+    }
+
+    /// Points the caret at the start of the selected section (the pick-up,
+    /// if it has one), moving note input there when it is on.
+    fn caret_to_section_start(&mut self) {
+        let Some(caret) = self.default_caret() else {
+            return;
+        };
+        self.input.selected = None;
+        self.input.range = None;
+        if self.input.active {
+            self.input.start(caret);
+        } else {
+            self.input.caret = Some(caret);
+        }
     }
 
     /// The start of the selected section's first staff.
@@ -1315,10 +1860,11 @@ impl Editor {
                 button,
                 modifiers,
             } => {
-                if button == iced::mouse::Button::Middle
-                    || (button == iced::mouse::Button::Left && self.space)
-                {
+                if button == iced::mouse::Button::Middle {
                     self.drag = Some((at, self.camera.offset));
+                } else if button == iced::mouse::Button::Left && modifiers.alt() {
+                    self.shell.context = None;
+                    self.alt_click(at);
                 } else if button == iced::mouse::Button::Left {
                     self.shell.context = None;
                     self.click(at, modifiers.shift());
@@ -1330,7 +1876,9 @@ impl Editor {
                     let hit = self.board.hit(bx, by);
                     let header = hit.as_ref().is_some_and(|h| h.header);
                     let event = hit.as_ref().is_some_and(|h| h.event.is_some());
-                    if !self.input.active {
+                    // A right-click inside the bar selection keeps it, so
+                    // its commands act on every selected bar.
+                    if !self.input.active && !self.in_bar_selection(hit.as_ref()) {
                         self.click(at, false);
                     }
                     let items = self.context_commands(header, event);
@@ -1426,7 +1974,18 @@ impl Editor {
             return;
         }
         // Otherwise select the event, or place the caret for note input.
+        // Shift-click extends the selection to a passage.
         let strip = block.strip.as_ref().expect("not a header");
+        self.input.chord_note = None;
+        if shift
+            && let Some(event) = &hit.event
+            && let Some(range) = self.passage_to(&block.section, event)
+        {
+            self.input.range = Some(range);
+            return;
+        }
+        // What a Shift-click in a bar extends from.
+        let anchor = (self.input.range.take(), self.input.selected.clone());
         if let Some(event) = hit.event {
             self.input.selected = Some((block.section.clone(), event.clone()));
             if let Ok((loc, at)) =
@@ -1440,6 +1999,20 @@ impl Editor {
             }
         } else {
             self.input.selected = None;
+            // A click in a bar's empty space selects the bar; Shift-click
+            // extends a bar selection to it.
+            if let (Some(s), Some(b)) = (hit.staff, hit.bar) {
+                let bar = &strip.map.bars[b];
+                let staff = strip.map.staves[s].staff.clone();
+                self.input.range = Some(self.bar_range(
+                    &anchor,
+                    &block.section,
+                    &staff,
+                    bar.start,
+                    bar.end,
+                    shift,
+                ));
+            }
             if let (Some(s), Some(b)) = (hit.staff, hit.bar) {
                 let bar = &strip.map.bars[b];
                 let at = if hit.local.0 >= bar.right {
@@ -1458,6 +2031,193 @@ impl Editor {
                 });
             }
         }
+    }
+
+    /// True when a hit falls inside the selected bars.
+    fn in_bar_selection(&self, hit: Option<&crate::board::Hit>) -> bool {
+        let (Some(hit), Some(r)) = (hit, &self.input.range) else {
+            return false;
+        };
+        let Some(block) = self.board.blocks.get(hit.block) else {
+            return false;
+        };
+        let (Some(strip), Some(s), Some(b)) = (block.strip.as_ref(), hit.staff, hit.bar) else {
+            return false;
+        };
+        let bar = &strip.map.bars[b];
+        block.section == r.section
+            && r.staves.contains(&strip.map.staves[s].staff)
+            && bar.start >= r.from
+            && bar.start < r.to
+    }
+
+    /// The bar selection a click in a bar makes: the bar, or with Shift the
+    /// passage from the current selection to it.
+    fn bar_range(
+        &self,
+        anchor: &(
+            Option<notare_engine::input::Range>,
+            Option<(String, String)>,
+        ),
+        section: &str,
+        staff: &str,
+        from: Fraction,
+        to: Fraction,
+        shift: bool,
+    ) -> notare_engine::input::Range {
+        let one = notare_engine::input::Range {
+            section: section.to_owned(),
+            staves: vec![staff.to_owned()],
+            from,
+            to,
+        };
+        let anchor = match anchor {
+            (Some(r), _) if shift && r.section == section => (
+                r.staves.first().cloned(),
+                r.staves.last().cloned(),
+                r.from,
+                r.to,
+            ),
+            (_, Some((sec, ev))) if shift && sec == section => {
+                match notare_engine::input::locate(self.doc.score(), sec, ev) {
+                    Ok((loc, at)) => (Some(loc.staff.clone()), Some(loc.staff), at, at),
+                    Err(_) => return one,
+                }
+            }
+            _ => return one,
+        };
+        let order: Vec<String> = self
+            .doc
+            .score()
+            .instruments
+            .iter()
+            .flat_map(|i| i.staves.iter().map(|x| x.id.clone()))
+            .collect();
+        let pos = |id: &Option<String>| {
+            id.as_ref()
+                .and_then(|id| order.iter().position(|x| x == id))
+        };
+        let (Some(a), Some(b), Some(c)) = (
+            pos(&anchor.0),
+            pos(&anchor.1),
+            order.iter().position(|x| x == staff),
+        ) else {
+            return one;
+        };
+        let (top, bottom) = (a.min(c), b.max(c));
+        notare_engine::input::Range {
+            section: section.to_owned(),
+            staves: order[top..=bottom].to_vec(),
+            from: anchor.2.min(from),
+            to: anchor.3.max(to),
+        }
+    }
+
+    /// Copy (and with `cut`, Cut): puts the selection on the clipboard.
+    pub(crate) fn copy_selection(&mut self, cut: bool) {
+        let Some(clip) = self.input.copy(&self.doc) else {
+            self.status = "Select a note or a bar to copy".into();
+            return;
+        };
+        self.clipboard = Some(clip);
+        if cut {
+            if self.input.range.is_some() {
+                let effect = self.input.clear_passage(&mut self.doc);
+                let _ = self.effect(effect.unwrap_or_else(|e| Effect::Status(e.to_string())));
+            } else if let Some((section, event)) = self.input.selected.clone() {
+                self.apply(Command::DeleteEvent { section, event });
+            }
+        }
+    }
+
+    /// Paste: writes the clipboard at the selection or the caret.
+    pub(crate) fn paste(&mut self) {
+        let Some(clip) = self.clipboard.clone() else {
+            return;
+        };
+        let Some(target) = self.input.paste_target(self.doc.score()) else {
+            self.status = "Select a bar or a note to paste at".into();
+            return;
+        };
+        let effect = self.input.paste(&mut self.doc, &clip, &target);
+        let _ = self.effect(effect);
+    }
+
+    /// The passage from the selection (or the current passage) to an event,
+    /// for Shift-click.
+    fn passage_to(&self, section: &str, event: &str) -> Option<notare_engine::input::Range> {
+        let score = self.doc.score();
+        let s = score.sections.get(section)?;
+        let (staff, v, i) = notare_engine::edit::find_event(s, event)?;
+        let e = &s.staves[&staff].voices[v][i];
+        let (anchor_staff, from, to) = match (&self.input.range, &self.input.selected) {
+            (Some(r), _) if r.section == section => (r.staves.first()?.clone(), r.from, r.to),
+            (_, Some((sec, sel))) if sec == section => {
+                let (ast, av, ai) = notare_engine::edit::find_event(s, sel)?;
+                let a = &s.staves[&ast].voices[av][ai];
+                (ast, a.at, a.at + a.dur)
+            }
+            _ => return None,
+        };
+        let order: Vec<String> = score
+            .instruments
+            .iter()
+            .flat_map(|i| i.staves.iter().map(|x| x.id.clone()))
+            .collect();
+        let a = order.iter().position(|x| *x == anchor_staff)?;
+        let b = order.iter().position(|x| *x == staff)?;
+        let staves = order[a.min(b)..=a.max(b)].to_vec();
+        Some(notare_engine::input::Range {
+            section: section.to_owned(),
+            staves,
+            from: from.min(e.at),
+            to: to.max(e.at + e.dur),
+        })
+    }
+
+    /// Alt+click: copies the selection to where the pointer is.
+    fn alt_click(&mut self, at: Point) {
+        if self.mode != Mode::Edit || self.read_only {
+            return;
+        }
+        let (bx, by) = self.camera.to_board(at.x, at.y);
+        let Some(hit) = self.board.hit(bx, by) else {
+            return;
+        };
+        let block = &self.board.blocks[hit.block];
+        if !block.editable() || hit.header {
+            return;
+        }
+        let Some(strip) = block.strip.as_ref() else {
+            return;
+        };
+        let target_at = if let Some(event) = &hit.event {
+            notare_engine::input::locate(self.doc.score(), &block.section, event)
+                .ok()
+                .map(|(_, a)| a)
+        } else {
+            hit.bar.map(|b| strip.map.bars[b].start)
+        };
+        let (Some(s), Some(target_at)) = (hit.staff, target_at) else {
+            return;
+        };
+        let voice = self
+            .input
+            .selected
+            .as_ref()
+            .and_then(|(sec, e)| notare_engine::input::locate(self.doc.score(), sec, e).ok())
+            .map_or(0, |(l, _)| l.voice);
+        let target = Caret {
+            loc: Loc {
+                section: block.section.clone(),
+                staff: strip.map.staves[s].staff.clone(),
+                voice,
+            },
+            at: target_at,
+            pitch: None,
+        };
+        let effect = self.input.copy_to(&mut self.doc, &target);
+        let _ = self.effect(effect);
     }
 
     // ---- Lyrics, Chord Symbols and text ----
@@ -1736,6 +2496,82 @@ fn next_note(score: &Score, section: &str, event: &str) -> Option<String> {
         .iter()
         .find(|e| e.grace.is_none() && !e.notes.is_empty())
         .map(|e| e.id.clone())
+}
+
+/// Matches of a Find: (section id, event to select, what matched), in
+/// arrangement order and then the Shelf. `query` is lower case.
+pub(crate) fn find_matches(score: &Score, query: &str) -> Vec<(String, Option<String>, String)> {
+    let mut order: Vec<String> = Vec::new();
+    for e in &score.arrangement {
+        if !order.contains(&e.section_id) {
+            order.push(e.section_id.clone());
+        }
+    }
+    for id in score.sections.keys() {
+        if !order.contains(id) {
+            order.push(id.clone());
+        }
+    }
+    let hit = |text: &str| text.to_lowercase().contains(query);
+    let mut out = Vec::new();
+    for id in order {
+        let Some(s) = score.sections.get(&id) else {
+            continue;
+        };
+        let event_at = |at: Fraction| {
+            s.staves
+                .values()
+                .filter_map(|c| c.voices.first())
+                .flatten()
+                .filter(|e| e.grace.is_none() && e.at >= at)
+                .min_by_key(|e| e.at)
+                .map(|e| e.id.clone())
+        };
+        let mut found: Vec<(Fraction, Option<String>, String)> = Vec::new();
+        if hit(&s.name) {
+            found.push((Fraction::ZERO, None, format!("Section {}", s.name)));
+        }
+        for m in &s.rehearsal_marks {
+            if hit(&m.text) {
+                found.push((m.at, event_at(m.at), format!("Rehearsal Mark {}", m.text)));
+            }
+        }
+        for c in &s.chord_symbols {
+            let text = notare_engine::edit::chord_text(c);
+            if hit(&text) {
+                found.push((c.at, event_at(c.at), format!("Chord Symbol {text}")));
+            }
+        }
+        let at_of = |event: &str| {
+            notare_engine::edit::find_event(s, event)
+                .map(|(st, v, i)| s.staves[&st].voices[v][i].at)
+                .unwrap_or(Fraction::ZERO)
+        };
+        for t in &s.texts {
+            if hit(&t.text) {
+                let at = t
+                    .event
+                    .as_deref()
+                    .map(at_of)
+                    .or(t.at)
+                    .unwrap_or(Fraction::ZERO);
+                let event = t.event.clone().or_else(|| event_at(at));
+                found.push((at, event, format!("Text “{}”", t.text)));
+            }
+        }
+        for l in &s.lyrics {
+            if hit(&l.text) {
+                found.push((
+                    at_of(&l.event),
+                    Some(l.event.clone()),
+                    format!("Lyric “{}”", l.text),
+                ));
+            }
+        }
+        found.sort_by_key(|f| f.0);
+        out.extend(found.into_iter().map(|(_, e, w)| (id.clone(), e, w)));
+    }
+    out
 }
 
 fn hash_sets(options: &BoardOptions) -> u64 {

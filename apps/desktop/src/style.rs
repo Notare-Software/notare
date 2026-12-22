@@ -21,16 +21,14 @@ pub const UI_SEMIBOLD: Font = Font {
     weight: font::Weight::Semibold,
     ..UI
 };
-/// Bravura, for anything musical.
-pub const MUSIC: Font = Font::with_name("Bravura");
 
-/// The fonts the window loads: Inter in four weights and Bravura.
-pub const FONTS: [&[u8]; 5] = [
+/// The fonts the window loads: Inter in four weights. Music glyphs on
+/// buttons are drawn from Bravura's outlines (`widgets::glyph`).
+pub const FONTS: [&[u8]; 4] = [
     include_bytes!("../../../fonts/inter/Inter-Regular.ttf"),
     include_bytes!("../../../fonts/inter/Inter-Medium.ttf"),
     include_bytes!("../../../fonts/inter/Inter-SemiBold.ttf"),
     include_bytes!("../../../fonts/inter/Inter-Bold.ttf"),
-    include_bytes!("../../../fonts/bravura/Bravura.otf"),
 ];
 
 /// Text sizes, from the type tokens.
@@ -181,6 +179,18 @@ pub fn floating(look: Look) -> impl Fn(&Theme) -> container::Style {
             radius: radius(radius::FLOATING),
         },
         shadow: shadow(look.mode),
+        ..Default::default()
+    }
+}
+
+/// The outline of one Keypad key, so the pad reads like a keyboard's.
+pub fn key_outline(look: Look) -> impl Fn(&Theme) -> container::Style {
+    move |_| container::Style {
+        border: Border {
+            color: color(look.chrome.control_border),
+            width: 1.0,
+            radius: radius(notare_theme::tokens::radius::CONTROL),
+        },
         ..Default::default()
     }
 }

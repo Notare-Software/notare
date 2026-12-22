@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 
 use iced::{Point, Task, Vector};
 use notare_engine::edit::{Command, EntryMode};
-use notare_engine::input::{KeyCode, KeyPress, Mods, PadKey, Profile};
+use notare_engine::input::{
+    Gallery, KeyCode, KeyPress, Mods, PadKey, PadLayout as Layout, Profile,
+};
 use notare_theme::{Mode as ChromeMode, PageTheme};
 
 use crate::app::{Editor, EntryAction, Message, Mode, Panel};
@@ -62,35 +64,6 @@ impl Tab {
     }
 }
 
-/// The Keypad's layouts, as in Sibelius.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum KeypadLayout {
-    /// Durations, rest, dot, tie, accidentals.
-    Common,
-    /// Articulations.
-    Articulations,
-    /// Accidentals, grace notes and tuplets.
-    More,
-}
-
-impl KeypadLayout {
-    /// Every layout.
-    pub const ALL: [KeypadLayout; 3] = [
-        KeypadLayout::Common,
-        KeypadLayout::Articulations,
-        KeypadLayout::More,
-    ];
-
-    /// The tab's name.
-    pub fn name(self) -> &'static str {
-        match self {
-            KeypadLayout::Common => "Notes",
-            KeypadLayout::Articulations => "Articulations",
-            KeypadLayout::More => "More",
-        }
-    }
-}
-
 /// What a drag is moving.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Drag {
@@ -132,6 +105,42 @@ pub struct Toast {
     pub until: Instant,
 }
 
+/// What a list overlay offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ListKind {
+    /// Clefs, lines, keys, time signatures or instruments.
+    Gallery(Gallery),
+    /// Steps Undo can take back.
+    Undo,
+    /// Steps Redo can apply again.
+    Redo,
+    /// Deleting one of two endings: merge the other into its section, or
+    /// delete both.
+    LastEnding(String),
+}
+
+/// A short list to pick from: a gallery or the undo history.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListOverlay {
+    /// What it lists.
+    pub kind: ListKind,
+    /// Its rows.
+    pub items: Vec<String>,
+    /// The highlighted row.
+    pub selected: usize,
+}
+
+/// The Find bar (or the Go to bar box).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FindBar {
+    /// What has been typed.
+    pub query: String,
+    /// Go to bar rather than Find.
+    pub goto: bool,
+    /// How many alternate endings to make, rather than Find.
+    pub endings: bool,
+}
+
 /// The Command palette.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Palette {
@@ -148,8 +157,16 @@ pub struct Shell {
     pub tab: Tab,
     /// Showing the Start page instead of the board.
     pub start: bool,
-    /// The Keypad's layout.
-    pub keypad_layout: KeypadLayout,
+    /// A gallery or the undo history, when open.
+    pub list: Option<ListOverlay>,
+    /// The Find bar, when open.
+    pub find: Option<FindBar>,
+    /// The last text searched for, for Find next.
+    pub find_query: String,
+    /// How many matches Find next has passed.
+    pub find_index: usize,
+    /// Panels hidden by Hide panels: (arrangement, inspector, Keypad).
+    pub hidden_panels: Option<(bool, bool, bool)>,
     /// The Keypad's offset from its home in the canvas's lower right corner.
     pub keypad_at: Vector,
     /// The Command palette, when open.
@@ -176,7 +193,11 @@ impl Default for Shell {
         Shell {
             tab: Tab::NoteInput,
             start: false,
-            keypad_layout: KeypadLayout::Common,
+            list: None,
+            find: None,
+            find_query: String::new(),
+            find_index: 0,
+            hidden_panels: None,
             keypad_at: Vector::ZERO,
             palette: None,
             toasts: Vec::new(),
@@ -196,6 +217,55 @@ pub const TOAST_TIME: Duration = Duration::from_secs(4);
 pub const PANEL_MIN: f32 = notare_theme::tokens::size::PANEL_MIN;
 /// Panel widths.
 pub const PANEL_MAX: f32 = notare_theme::tokens::size::PANEL_MAX;
+
+/// The Sibelius note input key a command runs, and the Keypad layout it
+/// is on. These commands run as that key in every profile.
+fn sibelius_key(cmd: Cmd) -> Option<(KeyPress, Option<Layout>)> {
+    use Cmd::*;
+    let k = |code: KeyCode, shift: bool, command: bool, alt: bool| {
+        KeyPress::with(
+            code,
+            Mods {
+                shift,
+                command,
+                alt,
+            },
+        )
+    };
+    let plain = |code| k(code, false, false, false);
+    let pad = |d: u8, l: Layout| Some((plain(KeyCode::Pad(PadKey::Digit(d))), Some(l)));
+    match cmd {
+        Repeat => Some((plain(KeyCode::Letter('r')), None)),
+        Respell => Some((plain(KeyCode::Enter), None)),
+        Flip => Some((plain(KeyCode::Letter('x')), None)),
+        SwapVoices => Some((k(KeyCode::Letter('v'), true, false, false), None)),
+        MoveStaffUp => Some((k(KeyCode::Up, true, true, false), None)),
+        MoveStaffDown => Some((k(KeyCode::Down, true, true, false), None)),
+        Tuplet(n) => Some((k(KeyCode::Digit(n), false, true, false), None)),
+        StickyTuplets => Some((k(KeyCode::Letter('k'), true, false, true), None)),
+        Slur => Some((plain(KeyCode::Letter('s')), None)),
+        Hairpin => Some((plain(KeyCode::Letter('h')), None)),
+        Diminuendo => Some((k(KeyCode::Letter('h'), true, false, false), None)),
+        Lines => Some((plain(KeyCode::Letter('l')), None)),
+        Clef => Some((plain(KeyCode::Letter('q')), None)),
+        AddBar => Some((k(KeyCode::Letter('b'), false, true, false), None)),
+        InsertBar => Some((k(KeyCode::Letter('b'), true, true, false), None)),
+        DeleteBars => Some((k(KeyCode::Backspace, false, true, false), None)),
+        PadLayout(n) => Some((plain(KeyCode::F(n)), None)),
+        NextPadLayout => Some((plain(KeyCode::Pad(PadKey::Plus)), None)),
+        Duration(6) => pad(1, Layout::More),
+        Duration(7) => pad(6, Layout::More),
+        BarRest => pad(0, Layout::More),
+        Appoggiatura => pad(8, Layout::More),
+        DoubleDot => Some((plain(KeyCode::Pad(PadKey::Dot)), Some(Layout::More))),
+        Marcato => pad(5, Layout::Articulations),
+        Staccatissimo => pad(8, Layout::Articulations),
+        Fermata => pad(6, Layout::Articulations),
+        BreathMark => pad(1, Layout::Articulations),
+        Caesura => pad(2, Layout::Articulations),
+        _ => None,
+    }
+}
 
 fn command_key(code: KeyCode) -> KeyPress {
     KeyPress::with(
@@ -268,6 +338,7 @@ impl Editor {
             Cmd::Accent if sib => KeyCode::Pad(PadKey::Slash),
             Cmd::Staccato if sib => KeyCode::Pad(PadKey::Star),
             Cmd::Tenuto if sib => KeyCode::Pad(PadKey::Minus),
+            Cmd::Grace if sib => KeyCode::Symbol(';'),
             Cmd::Grace => return Some(command_key(KeyCode::Letter('g'))),
             Cmd::Lyrics => return Some(command_key(KeyCode::Letter('l'))),
             Cmd::ChordSymbol => return Some(command_key(KeyCode::Letter('k'))),
@@ -311,12 +382,40 @@ impl Editor {
                     .is_some_and(|i| i + 1 < self.doc.score().instruments.len())
             }
             SelectSection => self.input.caret.is_some() || self.input.selected.is_some(),
-            NoteInput | Insert | Duration(_) | Dot | Rest | Natural | Sharp | Flat | Voice(_)
-            | Triplet | Grace | Tie | Accent | Staccato | Tenuto | Dynamic | Lyrics
-            | ChordSymbol | Expression | Technique | RehearsalMark => edit,
+            MakeEndings => edit && self.endings_range().is_some(),
+            Copy => {
+                self.mode == Mode::Edit
+                    && (self.input.selected.is_some() || self.input.range.is_some())
+            }
+            Cut => edit && (self.input.selected.is_some() || self.input.range.is_some()),
+            Paste => {
+                edit && self.clipboard.is_some()
+                    && (self.input.range.is_some()
+                        || self.input.selected.is_some()
+                        || self.input.caret.is_some())
+            }
+            SelectAll => self.mode == Mode::Edit && section,
+            UndoHistory => self.doc.undo_label().is_some(),
+            RedoHistory => self.doc.redo_label().is_some(),
+            FindNext => !self.shell.find_query.is_empty(),
+            GoToBar => self.mode == Mode::Edit && section,
+            Repeat | Respell | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | DeleteBars => {
+                edit && (self.input.selected.is_some() || self.input.range.is_some())
+            }
+            Slur | Hairpin | Diminuendo | Lines => {
+                edit && (self.input.selected.is_some() || self.input.range.is_some())
+            }
+            AddBar | InsertBar | Clef => edit && (section || self.input.caret.is_some()),
+            Duration(_) | DoubleDot | BarRest | Appoggiatura | Tuplet(_) | StickyTuplets
+            | ReinputPitches | Marcato | Staccatissimo | Fermata | BreathMark | Caesura
+            | PadLayout(_) | NextPadLayout => edit,
+            NoteInput | Insert | Dot | Rest | Natural | Sharp | Flat | Voice(_) | Triplet
+            | Grace | Tie | Accent | Staccato | Tenuto | Dynamic | Lyrics | ChordSymbol
+            | Expression | Technique | RehearsalMark => edit,
             Keypad => self.mode == Mode::Edit,
             AddInstrument | NewSection => edit,
-            KeySignature | TimeSignature | Tempo | RenameSection | Collapse => edit && section,
+            KeySignature | TimeSignature => edit && (section || self.input.caret.is_some()),
+            Tempo | RenameSection | Collapse => edit && section,
             LinkedRepeat | Duplicate | AlternateEnding | DeleteSection => edit && entry,
             SectionUp => edit && self.block().and_then(|b| b.entry).is_some_and(|e| e > 0),
             SectionDown => {
@@ -333,7 +432,7 @@ impl Editor {
             }
             TransposeUp | TransposeDown => edit && section,
             Shelf => self.mode == Mode::Edit && self.board.shelf_y.is_some(),
-            ZoomIn | ZoomOut | Fit => self.mode == Mode::Edit,
+            ZoomIn | ZoomOut | Fit | Zoom100 => self.mode == Mode::Edit,
             _ => true,
         }
     }
@@ -347,7 +446,16 @@ impl Editor {
             Insert => input.mode == EntryMode::Insert,
             Keypad => self.prefs.keypad,
             Duration(d) => input.duration == duration(d).0,
-            Dot => input.dots > 0,
+            Dot => input.dots == 1,
+            DoubleDot => input.dots == 2,
+            Grace => input.grace == Some(notare_model::Grace::Acciaccatura),
+            Appoggiatura => input.grace == Some(notare_model::Grace::Appoggiatura),
+            StickyTuplets => input.sticky_tuplets,
+            ReinputPitches => input.reinput,
+            LaptopKeys => input.laptop,
+            ShortLastBars => self.doc.short_last_bars,
+            PadLayout(n) => input.layout.key() == n,
+            HidePanels => self.shell.hidden_panels.is_some(),
             Natural => input.accidental == Some(0),
             Sharp => input.accidental == Some(1),
             Flat => input.accidental == Some(-1),
@@ -384,6 +492,9 @@ impl Editor {
         }
         if !self.can(cmd) {
             return Task::none();
+        }
+        if let Some((key, layout)) = sibelius_key(cmd) {
+            return self.engine_key(key, layout);
         }
         let message = match cmd {
             Start => {
@@ -423,18 +534,77 @@ impl Editor {
             SelectNone => {
                 self.input.stop();
                 self.input.selected = None;
+                self.input.range = None;
+                return Task::none();
+            }
+            SelectAll => {
+                self.select_all();
+                return Task::none();
+            }
+            Find => return self.open_find(false),
+            GoToBar => return self.open_find(true),
+            MakeEndings => return self.open_endings_prompt(),
+            FindNext => {
+                self.find_next();
+                return Task::none();
+            }
+            UndoHistory | RedoHistory => {
+                self.open_history(cmd == RedoHistory);
+                return Task::none();
+            }
+            ReinputPitches => {
+                self.input.reinput = !self.input.reinput;
+                if self.input.reinput && !self.input.active {
+                    return self.update(Message::ToggleInput);
+                }
+                return Task::none();
+            }
+            LaptopKeys => {
+                self.prefs.laptop_keys = !self.prefs.laptop_keys;
+                self.input.laptop = self.prefs.laptop_keys;
+                self.save_prefs();
+                return Task::none();
+            }
+            ShortLastBars => {
+                self.prefs.short_last_bars = !self.prefs.short_last_bars;
+                self.doc.short_last_bars = self.prefs.short_last_bars;
+                self.save_prefs();
+                return Task::none();
+            }
+            HidePanels => {
+                let prefs = &mut self.prefs;
+                match self.shell.hidden_panels.take() {
+                    Some((a, i, k)) => {
+                        (prefs.arrangement_panel, prefs.inspector_panel, prefs.keypad) = (a, i, k);
+                    }
+                    None => {
+                        self.shell.hidden_panels =
+                            Some((prefs.arrangement_panel, prefs.inspector_panel, prefs.keypad));
+                        (prefs.arrangement_panel, prefs.inspector_panel, prefs.keypad) =
+                            (false, false, false);
+                    }
+                }
+                self.save_prefs();
+                return Task::none();
+            }
+            Zoom100 => {
+                let anchor = Vector::new(self.size.width / 2.0, self.size.height / 2.0);
+                let k = 1.0 / self.camera.zoom;
+                self.camera.zoom = 1.0;
+                self.camera.offset = (self.camera.offset + anchor) * k - anchor;
                 return Task::none();
             }
             Palette | Shortcuts => {
                 self.shell.palette = Some(crate::shell::Palette::default());
                 return iced::widget::operation::focus(crate::overlays::PALETTE_INPUT);
             }
-            AddInstrument => {
-                self.prefs.arrangement_panel = true;
-                self.panel = Panel::Score;
-                self.status =
-                    "Choose the instrument in Home › Instruments or the Score panel".into();
-                return Task::none();
+            AddInstrument | KeySignature | TimeSignature => {
+                let g = match cmd {
+                    AddInstrument => Gallery::Instruments,
+                    KeySignature => Gallery::Keys,
+                    _ => Gallery::Times,
+                };
+                return self.effect(notare_engine::input::Effect::Gallery(g));
             }
             RemoveInstrument => {
                 let Some(i) = self.current_instrument() else {
@@ -493,7 +663,7 @@ impl Editor {
                 Some(key) => Message::Keypad(key),
                 None => return Task::none(),
             },
-            KeySignature | TimeSignature | Tempo | RenameSection => {
+            Tempo | RenameSection => {
                 self.prefs.inspector_panel = true;
                 self.status = format!("Set the {} in the Inspector", cmd.name().to_lowercase());
                 return Task::none();
@@ -529,7 +699,7 @@ impl Editor {
             ConcertPitch => Message::InstrumentPitch(!self.input.instrument_pitch),
             ZoomIn => Message::Zoom(1.25),
             ZoomOut => Message::Zoom(0.8),
-            Fit => Message::FitWidth,
+            Fit => Message::FitSection,
             Panorama | Wrapped | Device(_) => {
                 if self.mode != Mode::Preview {
                     let _ = self.update(Message::Mode(Mode::Preview));
@@ -577,8 +747,21 @@ impl Editor {
                 return Task::none();
             }
             About => Message::About(true),
-            Import | Export | Cut | Copy | Paste | PasteLinked | Clef | Barline | Slur
-            | Hairpin | TextStyles | Play | Rewind | Mixer | MidiInput => return Task::none(),
+            Copy | Cut => {
+                self.copy_selection(cmd == Cut);
+                return Task::none();
+            }
+            Paste => {
+                self.paste();
+                return Task::none();
+            }
+            Import | Export | PasteLinked | Barline | TextStyles | Play | Rewind | Mixer
+            | MidiInput => return Task::none(),
+            // Run as Sibelius keys above.
+            Repeat | Respell | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | Tuplet(_)
+            | StickyTuplets | Appoggiatura | DoubleDot | BarRest | Marcato | Staccatissimo
+            | Fermata | BreathMark | Caesura | PadLayout(_) | NextPadLayout | Slur | Hairpin
+            | Diminuendo | Lines | Clef | AddBar | InsertBar | DeleteBars => return Task::none(),
         };
         self.update(message)
     }
@@ -609,6 +792,18 @@ impl Editor {
             ]);
             return items;
         }
+        let endings = self.can(MakeEndings).then_some(MakeEndings);
+        if endings.is_some() {
+            return vec![
+                endings,
+                None,
+                Some(Copy),
+                Some(Cut),
+                Some(Paste),
+                None,
+                Some(DeleteBars),
+            ];
+        }
         if on_event {
             return vec![
                 Some(Voice(0)),
@@ -627,7 +822,10 @@ impl Editor {
         }
         vec![
             Some(Paste),
+            None,
             Some(NewSection),
+            Some(Duplicate),
+            Some(DeleteSection),
             None,
             Some(Fit),
             Some(ZoomIn),
