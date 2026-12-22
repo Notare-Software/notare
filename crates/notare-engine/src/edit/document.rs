@@ -6,6 +6,8 @@
 
 use notare_model::Score;
 
+use crate::bars;
+
 use super::command::Command;
 use super::place::{ensure_voice, fill_last_bar, insert_sorted, next_event_number, rest_event};
 use super::{EditError, Outcome, apply, time};
@@ -62,7 +64,7 @@ impl Document {
     /// [`Document::release_rest`].
     pub(crate) fn hold_rest(&mut self, section: &str, id: &str) -> Option<HeldRest> {
         let s = self.score.sections.get(section)?;
-        let (staff, at, dur) = crate::input::gap_rest(s, id)?;
+        let (staff, at, dur) = bars::gap_rest(s, id)?;
         let event = format!("e{}", next_event_number(s));
         let before = self.score.clone();
         let content = self

@@ -16,7 +16,8 @@
 //! second lower, at concert pitch, like every other note in the file.
 
 use notare_model::{
-    Articulation, Clef, Fraction, Grace, Pitch, Score, Section, Step, TimeSignature, Transposition,
+    Articulation, Clef, Fraction, Grace, Pitch, STEPS, Score, Section, Step, TimeSignature,
+    Transposition, key_alter,
 };
 
 use crate::bars::{self, SectionBar};
@@ -46,7 +47,7 @@ pub use gallery::{Gallery, gallery_items};
 pub use passage::{Clip, Range};
 pub use popover::{Marking, Popover, next_mark};
 pub use profile::{KeyUse, Profile};
-pub use rests::{extent, gap_rest, gap_rest_id};
+pub use rests::extent;
 pub use sibelius::PadLayout;
 pub use tuplets::{parse_ratio, tuplet_ratio};
 
@@ -307,38 +308,6 @@ fn step_of(letter: char) -> Option<Step> {
     })
 }
 
-const STEPS: [Step; 7] = [
-    Step::C,
-    Step::D,
-    Step::E,
-    Step::F,
-    Step::G,
-    Step::A,
-    Step::B,
-];
-
-/// The alteration a key signature gives a letter.
-pub fn key_alter(fifths: i8, step: Step) -> i8 {
-    // Order of sharps: F C G D A E B.
-    const ORDER: [Step; 7] = [
-        Step::F,
-        Step::C,
-        Step::G,
-        Step::D,
-        Step::A,
-        Step::E,
-        Step::B,
-    ];
-    let pos = ORDER.iter().position(|s| *s == step).expect("a step") as i8;
-    if fifths > 0 && pos < fifths {
-        1
-    } else if fifths < 0 && 6 - pos < -fifths {
-        -1
-    } else {
-        0
-    }
-}
-
 /// The pitch with letter `step` nearest to `reference` (within a fourth).
 pub fn nearest(step: Step, reference: Pitch) -> Pitch {
     let r = reference.diatonic_index();
@@ -372,28 +341,10 @@ fn beyond(step: Step, reference: Pitch, above: bool) -> Pitch {
 
 /// Moves a pitch by letter steps, keeping the key's alteration.
 pub fn diatonic_shift(pitch: Pitch, steps: i32, fifths: i8) -> Pitch {
-    let index = pitch.diatonic_index() + steps;
-    let step = STEPS[index.rem_euclid(7) as usize];
+    let natural = Pitch::from_diatonic_index(pitch.diatonic_index() + steps);
     Pitch {
-        step,
-        alter: key_alter(fifths, step),
-        octave: index.div_euclid(7) as i8,
-    }
-}
-
-/// The middle line of a clef, as a starting point for the octave.
-pub fn clef_middle(clef: Clef) -> Pitch {
-    let (step, octave) = match clef {
-        Clef::Treble | Clef::Percussion | Clef::Tab => (Step::B, 4),
-        Clef::Treble8vb => (Step::B, 3),
-        Clef::Bass => (Step::D, 3),
-        Clef::Alto => (Step::C, 4),
-        Clef::Tenor => (Step::A, 3),
-    };
-    Pitch {
-        step,
-        alter: 0,
-        octave,
+        alter: key_alter(fifths, natural.step),
+        ..natural
     }
 }
 
@@ -420,26 +371,6 @@ fn beats(bar: &SectionBar) -> Vec<Fraction> {
         at = at + beat;
     }
     out
-}
-
-/// The key in force at a position, in fifths, as stored (concert).
-pub fn key_at(section: &Section, at: Fraction) -> i8 {
-    section
-        .key_changes
-        .iter()
-        .filter(|c| c.at <= at)
-        .max_by_key(|c| c.at)
-        .map_or(section.key.fifths, |c| c.key.fifths)
-}
-
-/// The instrument and clef of a staff.
-fn staff_info(score: &Score, staff: &str) -> Option<(Option<Transposition>, Clef)> {
-    score.instruments.iter().find_map(|i| {
-        i.staves
-            .iter()
-            .find(|s| s.id == staff)
-            .map(|s| (i.transposition, s.clef))
-    })
 }
 
 impl NoteInput {
@@ -611,7 +542,7 @@ impl NoteInput {
         if !self.instrument_pitch {
             return None;
         }
-        staff_info(score, staff).and_then(|(t, _)| t)
+        score.staff(staff).and_then(|(i, _)| i.transposition)
     }
 
     /// Converts a stored (concert) pitch to the pitch shown on a staff.
@@ -632,7 +563,7 @@ impl NoteInput {
 
     /// The key shown on a staff at a position.
     pub fn shown_key(&self, score: &Score, section: &Section, staff: &str, at: Fraction) -> i8 {
-        let fifths = key_at(section, at);
+        let fifths = section.key_at(at);
         match self.shown(score, staff) {
             Some(t) => transpose::transposed_key(fifths, transpose::written_interval(t)),
             None => fifths,
@@ -677,7 +608,10 @@ impl NoteInput {
     }
 
     fn middle(&self, score: &Score, staff: &str) -> Pitch {
-        staff_info(score, staff).map_or(clef_middle(Clef::Treble), |(_, c)| clef_middle(c))
+        score
+            .staff(staff)
+            .map_or(Clef::Treble, |(_, s)| s.clef)
+            .middle_line()
     }
 
     /// A caret just after the selected event, or at the start of the first

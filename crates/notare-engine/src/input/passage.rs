@@ -44,7 +44,7 @@ impl NoteInput {
         let (section, event) = self.selected.as_ref()?;
         let (loc, _) = locate(score, section, event).ok()?;
         let s = score.sections.get(section)?;
-        if let Some((staff, at, dur)) = gap_rest(s, event) {
+        if let Some((staff, at, dur)) = bars::gap_rest(s, event) {
             return Some(Passage {
                 section: section.clone(),
                 staves: vec![staff],

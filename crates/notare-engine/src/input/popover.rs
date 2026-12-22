@@ -1408,7 +1408,7 @@ impl NoteInput {
                     .get(staff)
                     .and_then(|c| c.clef_changes.iter().find(|c| c.at == *at))
                     .map(|c| c.clef);
-                let clef = change.or_else(|| staff_info(score, staff).map(|(_, c)| c))?;
+                let clef = change.or_else(|| score.staff(staff).map(|(_, s)| s.clef))?;
                 (Popover::Clef, clef_text(clef).to_owned())
             }
             Marking::RehearsalMark(at) => {

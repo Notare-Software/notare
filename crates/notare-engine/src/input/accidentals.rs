@@ -1,9 +1,9 @@
 //! Accidentals while typing and on a selected note: how a letter reads
 //! without a mark, and the mark a note shows.
 
-use notare_model::{AccidentalDisplay, Event, Fraction, Pitch, Score};
+use notare_model::{AccidentalDisplay, Event, Fraction, Pitch, Score, key_alter};
 
-use super::{Effect, NoteInput, event_ref, key_alter, locate};
+use super::{Effect, NoteInput, event_ref, locate};
 use crate::edit::{self, Command, Document, EditError, EntryMode, Loc};
 
 /// A selected note and its accidental.

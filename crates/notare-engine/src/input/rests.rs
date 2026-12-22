@@ -1,7 +1,7 @@
 //! Rests that are drawn but not stored. A bar with nothing in it shows a
 //! whole rest, and a gap in the first voice shows rests that fill it. They
 //! can be selected like stored rests: the selection holds a
-//! [`gap_rest_id`], and [`NoteInput::on_gap_rest`] stores the rest only when
+//! [`bars::gap_rest_id`], and [`NoteInput::on_gap_rest`] stores the rest only when
 //! a key or button changes the score.
 
 use notare_model::{Event, Fraction, Score, Section};
@@ -9,38 +9,6 @@ use notare_model::{Event, Fraction, Score, Section};
 use super::{Caret, Effect, NoteInput};
 use crate::bars;
 use crate::edit::{Command, Document, EditError, EntryMode, Loc};
-
-const PREFIX: &str = "gap:";
-
-/// The id that stands for a rest filling a gap on a staff.
-pub fn gap_rest_id(staff: &str, at: Fraction, dur: Fraction) -> String {
-    format!(
-        "{PREFIX}{}/{}:{}/{}:{staff}",
-        at.num(),
-        at.den(),
-        dur.num(),
-        dur.den()
-    )
-}
-
-fn fraction(text: &str) -> Option<Fraction> {
-    let (n, d) = text.split_once('/')?;
-    let d = d.parse().ok().filter(|d| *d > 0)?;
-    Some(Fraction::new(n.parse().ok()?, d))
-}
-
-/// The staff, start and length of the rest an id stands for, if that rest is
-/// still there.
-pub fn gap_rest(section: &Section, id: &str) -> Option<(String, Fraction, Fraction)> {
-    let mut parts = id.strip_prefix(PREFIX)?.splitn(3, ':');
-    let at = fraction(parts.next()?)?;
-    let dur = fraction(parts.next()?)?;
-    let staff = parts.next()?;
-    bars::staff_gap_rests(section, staff)
-        .iter()
-        .any(|r| r.at == at && r.dur == dur)
-        .then(|| (staff.to_owned(), at, dur))
-}
 
 /// Everything a voice shows, in order: its notes and stored rests, and in
 /// the first voice the rests that fill its gaps. As (id, start, length).
@@ -62,7 +30,7 @@ pub(super) fn shown_events(
         out.extend(
             bars::staff_gap_rests(section, staff)
                 .into_iter()
-                .map(|r| (gap_rest_id(staff, r.at, r.dur), r.at, r.dur)),
+                .map(|r| (bars::gap_rest_id(staff, r.at, r.dur), r.at, r.dur)),
         );
         out.sort_by_key(|e| e.1);
     }
@@ -77,7 +45,7 @@ pub fn extent(
     event: &str,
 ) -> Option<(String, usize, Fraction, Fraction)> {
     let s = score.sections.get(section)?;
-    if let Some((staff, at, dur)) = gap_rest(s, event) {
+    if let Some((staff, at, dur)) = bars::gap_rest(s, event) {
         return Some((staff, 0, at, dur));
     }
     let (staff, voice, i) = crate::edit::find_event(s, event)?;
@@ -93,7 +61,7 @@ fn is_silent(e: &Event) -> bool {
 
 /// True if an event is a rest, stored or filling a gap.
 pub(super) fn is_rest(section: &Section, id: &str) -> bool {
-    id.starts_with(PREFIX)
+    bars::is_gap_rest_id(id)
         || crate::edit::find_event(section, id)
             .is_some_and(|(staff, v, i)| is_silent(&section.staves[&staff].voices[v][i]))
 }
@@ -184,7 +152,10 @@ impl NoteInput {
         doc: &mut Document,
         f: impl FnOnce(&mut Self, &mut Document) -> T,
     ) -> T {
-        let Some((section, id)) = self.selected.clone().filter(|(_, e)| e.starts_with(PREFIX))
+        let Some((section, id)) = self
+            .selected
+            .clone()
+            .filter(|(_, e)| bars::is_gap_rest_id(e))
         else {
             return f(self, doc);
         };

@@ -12,7 +12,7 @@ use notare_engine::transpose::{
 };
 use notare_model::{
     AccidentalDisplay, BarlineType, Clef, Event, Fraction, Instrument, Pitch, Score, Section,
-    Staff, Step, TimeSignature, Transposition,
+    Staff, TimeSignature, Transposition, key_alter,
 };
 
 use crate::Options;
@@ -28,6 +28,13 @@ pub(crate) struct StaffRef<'a> {
     pub first_of_inst: bool,
     /// Number of staves the instrument has.
     pub inst_staves: usize,
+}
+
+impl StaffRef<'_> {
+    /// The clef in force at a position in a section.
+    pub fn clef_at(&self, section: &Section, at: Fraction) -> Clef {
+        section.clef_at(&self.staff.id, self.staff.clef, at)
+    }
 }
 
 /// One note as written.
@@ -184,63 +191,6 @@ pub(crate) fn chord_interval(
     display_interval(section, inst, options)
 }
 
-/// Diatonic index of the bottom staff line for a clef.
-pub(crate) fn bottom_line(clef: Clef) -> i32 {
-    match clef {
-        Clef::Treble | Clef::Percussion | Clef::Tab => 4 * 7 + 2, // E4
-        Clef::Treble8vb => 3 * 7 + 2,                             // E3
-        Clef::Bass => 2 * 7 + 4,                                  // G2
-        Clef::Alto => 3 * 7 + 3,                                  // F3
-        Clef::Tenor => 3 * 7 + 1,                                 // D3
-    }
-}
-
-/// The alteration the key signature gives a letter name.
-pub(crate) fn key_alter(fifths: i8, step: Step) -> i8 {
-    const SHARP_ORDER: [Step; 7] = [
-        Step::F,
-        Step::C,
-        Step::G,
-        Step::D,
-        Step::A,
-        Step::E,
-        Step::B,
-    ];
-    let n = fifths.unsigned_abs() as usize;
-    if fifths > 0 && SHARP_ORDER[..n].contains(&step) {
-        1
-    } else if fifths < 0 && SHARP_ORDER.iter().rev().take(n).any(|s| *s == step) {
-        -1
-    } else {
-        0
-    }
-}
-
-/// Concert key at a position in a section.
-pub(crate) fn key_at(section: &Section, at: Fraction) -> i8 {
-    section
-        .key_changes
-        .iter()
-        .filter(|c| c.at <= at)
-        .max_by_key(|c| c.at)
-        .map_or(section.key.fifths, |c| c.key.fifths)
-}
-
-/// Clef in force on a staff at a position.
-pub(crate) fn clef_at(section: &Section, staff: &Staff, at: Fraction) -> Clef {
-    section
-        .staves
-        .get(&staff.id)
-        .and_then(|c| {
-            c.clef_changes
-                .iter()
-                .filter(|ch| ch.at <= at)
-                .max_by_key(|ch| ch.at)
-                .map(|ch| ch.clef)
-        })
-        .unwrap_or(staff.clef)
-}
-
 /// Octaves an ottava line moves written notes (8va: -1, 8vb: +1).
 fn ottava_shift(kind: &str) -> Option<i32> {
     match kind {
@@ -303,7 +253,7 @@ pub(crate) fn plan<'a>(
         let performed = &order[pb.entry];
         let section = performed.section;
         let section_start = i == 0 || perf[i - 1].entry != pb.entry;
-        let key = key_at(section, pb.bar.start);
+        let key = section.key_at(pb.bar.start);
         let time = pb.bar.time;
         let key_change_here = section
             .key_changes
@@ -324,7 +274,7 @@ pub(crate) fn plan<'a>(
         let next_changes = perf.get(i + 1).is_some_and(|n| {
             n.entry != pb.entry && {
                 let ns = order[n.entry].section;
-                key_at(ns, n.bar.start) != key_at(section, end) || n.bar.time != time
+                ns.key_at(n.bar.start) != section.key_at(end) || n.bar.time != time
             }
         });
         let end_barline = if is_last {
@@ -498,8 +448,8 @@ impl Builder<'_> {
         state: &mut HashMap<(i32, i8), i8>,
         grace: bool,
     ) -> Ev<'a> {
-        let clef = clef_at(section, staff, event.at);
-        let key = transposed_key(key_at(section, event.at), interval);
+        let clef = section.clef_at(&staff.id, staff.clef, event.at);
+        let key = transposed_key(section.key_at(event.at), interval);
         let octave_shift: i32 = ottavas
             .iter()
             .filter(|o| event.at >= o.0 && event.at < o.1)
@@ -521,7 +471,7 @@ impl Builder<'_> {
                     octave: (i32::from(pitch.octave) + octave_shift) as i8,
                     ..pitch
                 };
-                let pos = shown.diatonic_index() - bottom_line(clef);
+                let pos = shown.diatonic_index() - clef.bottom_line().diatonic_index();
                 let slot = (pitch.step.index(), pitch.octave);
                 let in_force = state
                     .get(&slot)
@@ -949,13 +899,5 @@ mod tests {
         assert_eq!(note_value(f(1, 1)), (f(1, 1), 0));
         assert_eq!(note_value(f(1, 6)), (f(1, 4), 0));
         assert_eq!(note_value(f(1, 12)), (f(1, 8), 0));
-    }
-
-    #[test]
-    fn key_signature_alterations() {
-        assert_eq!(key_alter(-1, Step::B), -1);
-        assert_eq!(key_alter(-1, Step::E), 0);
-        assert_eq!(key_alter(2, Step::C), 1);
-        assert_eq!(key_alter(2, Step::G), 0);
     }
 }

@@ -760,14 +760,7 @@ fn articulations(key: KeyPress) -> Option<&'static [Articulation]> {
 /// The same sound spelled with the letter above or below, when a double
 /// sharp or flat can reach it.
 fn respell_to(p: Pitch, by: i32) -> Pitch {
-    let index = p.diatonic_index() + by;
-    let step = STEPS[index.rem_euclid(7) as usize];
-    let octave = index.div_euclid(7) as i8;
-    let natural = Pitch {
-        step,
-        alter: 0,
-        octave,
-    };
+    let natural = Pitch::from_diatonic_index(p.diatonic_index() + by);
     let alter = p.midi() - natural.midi();
     if alter.abs() > 2 {
         return p;

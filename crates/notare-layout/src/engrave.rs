@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use notare_engine::input::gap_rest_id;
+use notare_engine::bars::gap_rest_id;
 use notare_model::{
     Articulation, BarlineType, BeamMode, Clef, Fraction, StemDirection, TimeSignature,
 };
@@ -226,7 +226,7 @@ pub(crate) fn engrave_staff(
     }
     // Opening header.
     let first = &bars[line.from];
-    let clef = crate::prepare::clef_at(first.section, staff.staff, first.start());
+    let clef = staff.clef_at(first.section, first.start());
     let mut x = line.left + 0.6;
     let entry = first.entry_index;
     out.selectable(entry, MarkRef::Clef(first.start()), |o| {
@@ -251,7 +251,7 @@ pub(crate) fn engrave_staff(
         // Bar-start header (not on the line's first bar, where the line header shows it).
         if b != line.from {
             let mut hx = line.bar_x[b - line.from] + 0.6;
-            let clef_here = crate::prepare::clef_at(bar.section, staff.staff, bar.start());
+            let clef_here = staff.clef_at(bar.section, bar.start());
             if bar.show_key {
                 let k = bar.staff_keys[staff_index];
                 if k != 0 || bars[b - 1].staff_keys[staff_index] != 0 {
@@ -288,7 +288,7 @@ pub(crate) fn engrave_staff(
                     change.key.fifths,
                     crate::prepare::display_interval(bar.section, staff.inst, options),
                 );
-                let clef_here = crate::prepare::clef_at(bar.section, staff.staff, change.at);
+                let clef_here = staff.clef_at(bar.section, change.at);
                 let kx = line.x(bars, b, change.at) - key_width(k) - 1.0;
                 out.selectable(bar.entry_index, MarkRef::Key(change.at), |o| {
                     draw_key(o, k, clef_here, kx);

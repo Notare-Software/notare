@@ -169,6 +169,44 @@ pub fn staff_gap_rests(section: &Section, staff: &str) -> Vec<GapRest> {
         .collect()
 }
 
+/// What the id of a rest that fills a gap starts with.
+const GAP: &str = "gap:";
+
+/// The id that stands for a rest filling a gap on a staff.
+pub fn gap_rest_id(staff: &str, at: Fraction, dur: Fraction) -> String {
+    format!(
+        "{GAP}{}/{}:{}/{}:{staff}",
+        at.num(),
+        at.den(),
+        dur.num(),
+        dur.den()
+    )
+}
+
+fn fraction(text: &str) -> Option<Fraction> {
+    let (n, d) = text.split_once('/')?;
+    let d = d.parse().ok().filter(|d| *d > 0)?;
+    Some(Fraction::new(n.parse().ok()?, d))
+}
+
+/// The staff, start and length of the rest an id stands for, if that rest is
+/// still there.
+pub fn gap_rest(section: &Section, id: &str) -> Option<(String, Fraction, Fraction)> {
+    let mut parts = id.strip_prefix(GAP)?.splitn(3, ':');
+    let at = fraction(parts.next()?)?;
+    let dur = fraction(parts.next()?)?;
+    let staff = parts.next()?;
+    staff_gap_rests(section, staff)
+        .iter()
+        .any(|r| r.at == at && r.dur == dur)
+        .then(|| (staff.to_owned(), at, dur))
+}
+
+/// True for the id of a rest that fills a gap ([`gap_rest_id`]).
+pub fn is_gap_rest_id(id: &str) -> bool {
+    id.starts_with(GAP)
+}
+
 /// Splits a gap into rests of plain values that start on their own beat.
 fn rest_values(from: Fraction, len: Fraction) -> Vec<(Fraction, Fraction)> {
     let mut out = Vec::new();

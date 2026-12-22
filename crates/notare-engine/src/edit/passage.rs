@@ -58,39 +58,6 @@ pub(super) fn delete_bars(section: &mut Section, section_id: &str, from: Fractio
     shift_after(section, to, from - to);
 }
 
-/// The clef in force on a staff at a position.
-fn clef_at(score: &Score, section: &Section, staff: &str, at: Fraction) -> Clef {
-    let start = score
-        .instruments
-        .iter()
-        .flat_map(|i| &i.staves)
-        .find(|s| s.id == staff)
-        .map_or(Clef::Treble, |s| s.clef);
-    section
-        .staves
-        .get(staff)
-        .and_then(|c| {
-            c.clef_changes
-                .iter()
-                .filter(|c| c.at <= at)
-                .max_by_key(|c| c.at)
-                .map(|c| c.clef)
-        })
-        .unwrap_or(start)
-}
-
-/// The middle line of a clef, as a diatonic index.
-fn middle_line(clef: Clef) -> i32 {
-    let (step, octave) = match clef {
-        Clef::Treble | Clef::Percussion | Clef::Tab => (6, 4),
-        Clef::Treble8vb => (6, 3),
-        Clef::Bass => (1, 3),
-        Clef::Alto => (0, 4),
-        Clef::Tenor => (5, 3),
-    };
-    octave * 7 + step
-}
-
 /// The stem direction the layout gives an event when nothing overrides it.
 fn default_stem(score: &Score, section: &Section, id: &str) -> Option<StemDirection> {
     let (staff, voice, i) = find_event(section, id)?;
@@ -111,7 +78,11 @@ fn default_stem(score: &Score, section: &Section, id: &str) -> Option<StemDirect
             StemDirection::Down
         });
     }
-    let middle = middle_line(clef_at(score, section, &staff, e.at));
+    let start = score.staff(&staff).map_or(Clef::Treble, |(_, s)| s.clef);
+    let middle = section
+        .clef_at(&staff, start, e.at)
+        .middle_line()
+        .diatonic_index();
     let high = e.notes.iter().map(|n| n.pitch.diatonic_index()).max()? - middle;
     let low = middle - e.notes.iter().map(|n| n.pitch.diatonic_index()).min()?;
     Some(if high >= low {

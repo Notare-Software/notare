@@ -1,0 +1,169 @@
+//! What the notation means: where each clef puts its lines, what a key
+//! signature does to a letter, and which key or clef is in force somewhere.
+//!
+//! Every crate reads these from here, so a rule is written down once.
+
+use crate::{Clef, Fraction, Instrument, Pitch, Score, Section, Staff, Step};
+
+/// The letters from C to B, in the order of [`Step::index`].
+pub const STEPS: [Step; 7] = [
+    Step::C,
+    Step::D,
+    Step::E,
+    Step::F,
+    Step::G,
+    Step::A,
+    Step::B,
+];
+
+impl Pitch {
+    /// The natural pitch at a [`Pitch::diatonic_index`].
+    pub fn from_diatonic_index(index: i32) -> Pitch {
+        Pitch {
+            step: STEPS[index.rem_euclid(7) as usize],
+            alter: 0,
+            octave: index.div_euclid(7) as i8,
+        }
+    }
+}
+
+impl Clef {
+    /// The pitch on the bottom line of the staff.
+    ///
+    /// A percussion or tab staff has no pitches on its lines. Until those
+    /// staves are drawn their own way, they are placed as in the treble clef.
+    pub fn bottom_line(self) -> Pitch {
+        let (step, octave) = match self {
+            Clef::Treble | Clef::Percussion | Clef::Tab => (Step::E, 4),
+            Clef::Treble8vb => (Step::E, 3),
+            Clef::Bass => (Step::G, 2),
+            Clef::Alto => (Step::F, 3),
+            Clef::Tenor => (Step::D, 3),
+        };
+        Pitch {
+            step,
+            alter: 0,
+            octave,
+        }
+    }
+
+    /// The pitch on the middle line of the staff.
+    pub fn middle_line(self) -> Pitch {
+        Pitch::from_diatonic_index(self.bottom_line().diatonic_index() + 4)
+    }
+}
+
+/// The alteration a key signature gives a letter: 1 sharp, -1 flat, or 0.
+pub fn key_alter(fifths: i8, step: Step) -> i8 {
+    // Order of sharps: F C G D A E B. Flats come in the opposite order.
+    const ORDER: [Step; 7] = [
+        Step::F,
+        Step::C,
+        Step::G,
+        Step::D,
+        Step::A,
+        Step::E,
+        Step::B,
+    ];
+    let pos = ORDER.iter().position(|s| *s == step).expect("a step") as i8;
+    if fifths > 0 && pos < fifths {
+        1
+    } else if fifths < 0 && 6 - pos < -fifths {
+        -1
+    } else {
+        0
+    }
+}
+
+impl Section {
+    /// The key in force at a position, in fifths, as stored (concert).
+    pub fn key_at(&self, at: Fraction) -> i8 {
+        self.key_changes
+            .iter()
+            .filter(|c| c.at <= at)
+            .max_by_key(|c| c.at)
+            .map_or(self.key.fifths, |c| c.key.fifths)
+    }
+
+    /// The clef in force on a staff at a position, given the clef the staff
+    /// starts with.
+    pub fn clef_at(&self, staff: &str, start: Clef, at: Fraction) -> Clef {
+        self.staves
+            .get(staff)
+            .and_then(|c| {
+                c.clef_changes
+                    .iter()
+                    .filter(|c| c.at <= at)
+                    .max_by_key(|c| c.at)
+                    .map(|c| c.clef)
+            })
+            .unwrap_or(start)
+    }
+}
+
+impl Score {
+    /// A staff by id, with the instrument it belongs to.
+    pub fn staff(&self, id: &str) -> Option<(&Instrument, &Staff)> {
+        self.instruments
+            .iter()
+            .find_map(|i| i.staves.iter().find(|s| s.id == id).map(|s| (i, s)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clef_lines() {
+        let lines = |clef: Clef| {
+            [clef.bottom_line(), clef.middle_line()].map(|p| format!("{:?}{}", p.step, p.octave))
+        };
+        assert_eq!(lines(Clef::Treble), ["E4", "B4"]);
+        assert_eq!(lines(Clef::Treble8vb), ["E3", "B3"]);
+        assert_eq!(lines(Clef::Bass), ["G2", "D3"]);
+        assert_eq!(lines(Clef::Alto), ["F3", "C4"]);
+        assert_eq!(lines(Clef::Tenor), ["D3", "A3"]);
+        assert_eq!(lines(Clef::Percussion), ["E4", "B4"]);
+        assert_eq!(lines(Clef::Tab), ["E4", "B4"]);
+    }
+
+    #[test]
+    fn key_alterations() {
+        assert_eq!(key_alter(2, Step::C), 1);
+        assert_eq!(key_alter(2, Step::G), 0);
+        assert_eq!(key_alter(-1, Step::B), -1);
+        assert_eq!(key_alter(-1, Step::E), 0);
+        assert_eq!(key_alter(-3, Step::A), -1);
+        assert_eq!(key_alter(-3, Step::D), 0);
+        for step in STEPS {
+            assert_eq!(key_alter(0, step), 0);
+            assert_eq!(key_alter(7, step), 1);
+            assert_eq!(key_alter(-7, step), -1);
+        }
+    }
+
+    #[test]
+    fn keys_and_clefs_in_force() {
+        let text = include_str!("../../../fixtures/harbor-lights.notare.json");
+        let score = crate::load_str(text).unwrap().score;
+        let bridge = &score.sections["sec-bridge"];
+        assert_eq!(bridge.key_at(Fraction::new(3, 4)), 1);
+        assert_eq!(bridge.key_at(Fraction::new(1, 1)), -2);
+        let (instrument, staff) = score.staff("s-bass").unwrap();
+        assert_eq!(instrument.id, "i-bass");
+        for section in score.sections.values() {
+            for (id, content) in &section.staves {
+                let start = score.staff(id).unwrap().1.clef;
+                for change in &content.clef_changes {
+                    assert_eq!(section.clef_at(id, start, change.at), change.clef);
+                }
+            }
+        }
+        assert_eq!(
+            bridge.clef_at("none", staff.clef, Fraction::ZERO),
+            staff.clef
+        );
+        assert!(score.staff("none").is_none());
+    }
+}

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use notare_layout::{
     BarBox, DisplayList, EditorMap, EventBox, Item, LayoutMode, MarkBox, Options, TextStyle,
 };
-use notare_model::{Clef, Fraction, Pitch, Score, Step};
+use notare_model::{Clef, Fraction, Pitch, Score};
 
 /// Height of a section header.
 pub const HEADER: f32 = 3.5;
@@ -502,32 +502,16 @@ pub struct Hit {
     pub local: (f32, f32),
 }
 
-/// The bottom line of a clef as a pitch.
-pub fn bottom_line(clef: Clef) -> Pitch {
-    let (step, octave) = match clef {
-        Clef::Treble | Clef::Percussion | Clef::Tab => (Step::E, 4),
-        Clef::Treble8vb => (Step::E, 3),
-        Clef::Bass => (Step::G, 2),
-        Clef::Alto => (Step::F, 3),
-        Clef::Tenor => (Step::D, 3),
-    };
-    Pitch {
-        step,
-        alter: 0,
-        octave,
-    }
-}
-
 /// The written pitch at a height on a staff (`y` from the staff's top line,
 /// in sp), snapped to the nearest line or space, natural.
 pub fn pitch_at(clef: Clef, y: f32) -> Pitch {
     let half_spaces = ((4.0 - y) * 2.0).round() as i32;
-    notare_engine::input::diatonic_shift(bottom_line(clef), half_spaces, 0)
+    notare_engine::input::diatonic_shift(clef.bottom_line(), half_spaces, 0)
 }
 
 /// The height (sp from the top line) of a written pitch on a staff.
 pub fn y_of(clef: Clef, pitch: Pitch) -> f32 {
-    let steps = pitch.diatonic_index() - bottom_line(clef).diatonic_index();
+    let steps = pitch.diatonic_index() - clef.bottom_line().diatonic_index();
     4.0 - steps as f32 / 2.0
 }
 
@@ -562,6 +546,7 @@ pub fn x_of(map: &EditorMap, at: Fraction) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use notare_model::Step;
 
     fn fixture(name: &str) -> Score {
         let path = format!(

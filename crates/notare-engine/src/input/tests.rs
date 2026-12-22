@@ -587,11 +587,7 @@ fn editing_outside_note_input() {
 }
 
 #[test]
-fn key_alterations() {
-    assert_eq!(key_alter(2, Step::C), 1);
-    assert_eq!(key_alter(2, Step::G), 0);
-    assert_eq!(key_alter(-3, Step::A), -1);
-    assert_eq!(key_alter(-3, Step::D), 0);
+fn a_diatonic_shift_keeps_to_the_key() {
     let b4 = Pitch {
         step: Step::B,
         alter: 0,

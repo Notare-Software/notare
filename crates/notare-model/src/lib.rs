@@ -10,12 +10,14 @@ pub mod container;
 mod fraction;
 mod migrate;
 mod score;
+mod theory;
 mod validate;
 
 pub use container::{ContainerError, Meta, Package, load_bytes, read_package, write_package};
 pub use fraction::{BadDenominator, Fraction};
 pub use migrate::{CURRENT_SCHEMA_VERSION, MIGRATIONS, Migration};
 pub use score::*;
+pub use theory::{STEPS, key_alter};
 pub use validate::{Issue, validate};
 
 use serde_json::Value;

@@ -212,7 +212,7 @@ pub struct EditorMap {
     /// Every bar on every line.
     pub bars: Vec<BarBox>,
     /// Every event drawn, except grace notes. A rest that only fills a gap
-    /// has a [`notare_engine::input::gap_rest_id`].
+    /// has a [`notare_engine::bars::gap_rest_id`].
     pub events: Vec<EventBox>,
     /// Every text, line, clef and signature that can be selected.
     pub marks: Vec<MarkBox>,
@@ -871,7 +871,7 @@ impl Engraver<'_, '_> {
                     instrument: st.inst.id.clone(),
                     staff: st.staff.id.clone(),
                     top,
-                    clef: prepare::clef_at(first.section, st.staff, first.start()),
+                    clef: st.clef_at(first.section, first.start()),
                 });
                 for ((entry, id), g) in &geoms[s] {
                     if g.line != li {
