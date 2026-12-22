@@ -1,9 +1,10 @@
 //! What Dorico users expect of their key map, and what every key map gained
 //! with it: Force Duration and popovers.
 
+use notare_engine::bars;
 use notare_engine::edit::{Command, Document, Loc};
 use notare_engine::input::{
-    Caret, Effect, KeyCode, KeyPress, Marking, Mods, NoteInput, Popover, Profile,
+    Caret, Effect, KeyCode, KeyPress, Marking, Mods, NoteInput, Popover, Profile, Range,
 };
 use notare_engine::templates::{Template, new_score};
 use notare_engine::transpose::format_note_name;
@@ -715,4 +716,58 @@ fn f_types_a_note_during_input_and_flips_outside_it() {
     assert_eq!(stem(&doc, &input), None);
     keys(&mut doc, &mut input, "f");
     assert_ne!(stem(&doc, &input), None);
+}
+
+#[test]
+fn chord_symbols_stop_twice_in_an_empty_bar() {
+    let stops = |profile, meter: &str| {
+        let (mut doc, mut input) = start(profile, Template::LeadSheet, 0);
+        enter(&mut doc, &mut input, Popover::Time, meter);
+        let loc = input.caret.clone().unwrap().loc;
+        let end = bars::section_bars(section(&doc))[0].end();
+        let mut stops = input.chord_stops(doc.score(), &loc);
+        stops.retain(|at| *at < end);
+        stops
+    };
+    let sibelius = |meter| stops(Profile::Sibelius, meter);
+    assert_eq!(sibelius("4/4"), [f(0, 1), f(1, 2)]);
+    assert_eq!(sibelius("3/4"), [f(0, 1), f(1, 4)]);
+    assert_eq!(sibelius("2/4"), [f(0, 1), f(1, 4)]);
+    assert_eq!(sibelius("6/8"), [f(0, 1), f(3, 8)]);
+    // Dorico stops on every beat.
+    assert_eq!(
+        stops(Profile::Dorico, "4/4"),
+        [f(0, 1), f(1, 4), f(1, 2), f(3, 4)]
+    );
+}
+
+#[test]
+fn deleting_a_bar_on_a_staff_without_chord_symbols_leaves_them() {
+    let (mut doc, mut input) = start(Profile::Sibelius, Template::VoiceAndPiano, 0);
+    enter(&mut doc, &mut input, Popover::Chords, "gm");
+    input.stop();
+    let shows: Vec<(String, bool)> = doc
+        .score()
+        .instruments
+        .iter()
+        .flat_map(|i| {
+            i.staves
+                .iter()
+                .map(|s| (s.id.clone(), i.show_chord_symbols))
+        })
+        .collect();
+    assert!(shows.iter().any(|s| s.1) && shows.iter().any(|s| !s.1));
+    for (staff, shown) in shows {
+        input.range = Some(Range {
+            section: doc.score().arrangement[0].section_id.clone(),
+            staves: vec![staff],
+            from: f(0, 1),
+            to: f(1, 1),
+        });
+        input.clear_passage(&mut doc, true).unwrap();
+        assert_eq!(section(&doc).chord_symbols.is_empty(), shown);
+        if shown {
+            doc.undo();
+        }
+    }
 }

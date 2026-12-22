@@ -2194,7 +2194,7 @@ impl Editor {
         self.clipboard = Some(clip);
         if cut {
             if self.input.range.is_some() {
-                let effect = self.input.clear_passage(&mut self.doc);
+                let effect = self.input.clear_passage(&mut self.doc, false);
                 let _ = self.effect(effect.unwrap_or_else(|e| Effect::Status(e.to_string())));
             } else if let Some((section, event)) = self.input.selected.clone() {
                 self.apply(Command::DeleteEvent { section, event });

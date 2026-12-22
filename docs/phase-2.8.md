@@ -122,7 +122,8 @@ typed at the caret, where there is no note yet, go on the next note typed.
 In the Dorico profile, selecting an existing item and pressing Return reopens
 its popover. Return has other jobs in Sibelius and Finale, so there a
 double-click on the item reopens it. Space
-and Shift+Space move the Chord Symbols popover by beat or note, and Tab and
+and Shift+Space move the Chord Symbols popover by note, rest or beat (in
+Sibelius and Finale, by note or rest, with two stops in an empty bar), and Tab and
 Shift+Tab by bar.
 
 | Popover | Dorico key | Entries to parse first |

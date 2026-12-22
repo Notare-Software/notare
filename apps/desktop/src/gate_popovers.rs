@@ -388,11 +388,176 @@ fn chord_symbols_move_by_note_beat_and_bar() {
     type_text(&mut ed, &["D ", "E"]);
     let _ = ed.update(Message::TextSubmit);
     assert_eq!(at(&ed), [q(0), q(1), q(2), q(4), q(5)]);
-    // In Sibelius it stops at notes only, and closes after the last.
-    let (mut ed, _, _) = four_notes(Profile::Sibelius);
+    // Sibelius and Finale stop at every note and rest, and in an empty bar at
+    // the first beat and the middle one.
+    for profile in [
+        Profile::Sibelius,
+        Profile::FinaleSimple,
+        Profile::FinaleLaptop,
+    ] {
+        let (mut ed, _, _) = four_notes(profile);
+        let _ = ed.update(Message::Run(Cmd::ChordSymbol));
+        type_text(&mut ed, &["c ", "f ", " ", "c#m7 ", "gm ", "bb ", "f/a "]);
+        // Tab skips the rest of a bar.
+        let _ = ed.update(Message::TextInput("eb".into()));
+        plain(&mut ed, KeyCode::Tab);
+        let _ = ed.update(Message::TextInput("d".into()));
+        let _ = ed.update(Message::TextSubmit);
+        assert!(ed.text_entry.is_none());
+        assert_eq!(
+            at(&ed),
+            [q(0), q(1), q(3), q(4), q(6), q(8), q(10), q(12)],
+            "{profile:?}"
+        );
+        let roots: Vec<_> = ed.doc.score().sections[&section]
+            .chord_symbols
+            .iter()
+            .map(notare_engine::edit::chord_text)
+            .collect();
+        assert_eq!(roots, ["C", "F", "C#m7", "Gm", "Bb", "F/A", "Eb", "D"]);
+        // After the last stop it closes.
+        let _ = ed.update(Message::Run(Cmd::ChordSymbol));
+        type_text(&mut ed, &[" ", " "]);
+        assert!(ed.text_entry.is_none(), "{profile:?}");
+    }
+}
+
+/// Keys typed before the field is drawn again arrive on top of what it held;
+/// the same letters typed afterwards are new.
+#[test]
+fn chord_symbols_typed_quickly_after_moving_on() {
+    let (mut ed, section, _) = four_notes(Profile::Sibelius);
     let _ = ed.update(Message::Run(Cmd::ChordSymbol));
-    type_text(&mut ed, &["C ", "F ", "G ", "C "]);
-    assert!(ed.text_entry.is_none());
+    let input = |ed: &mut Editor, text: &str| {
+        let _ = ed.update(Message::TextInput(text.into()));
+    };
+    input(&mut ed, "c ");
+    input(&mut ed, "c g");
+    plain(&mut ed, KeyCode::Tab);
+    input(&mut ed, "c gf");
+    plain(&mut ed, KeyCode::Tab);
+    for text in ["f", "fm"] {
+        input(&mut ed, text);
+    }
+    let _ = ed.update(Message::TextSubmit);
+    let chords: Vec<_> = ed.doc.score().sections[&section]
+        .chord_symbols
+        .iter()
+        .map(notare_engine::edit::chord_text)
+        .collect();
+    assert_eq!(chords, ["C", "G", "F", "Fm"]);
+}
+
+#[test]
+fn chord_symbols_stop_at_rests_and_start_from_a_selected_bar() {
+    let (mut ed, section, _) = four_notes(Profile::Sibelius);
+    let b = block_of_section(&ed, &section);
+    // Bar 2 becomes a quarter rest, a note and the rests after it.
+    click_bar(&mut ed, b, 0, 1);
+    let _ = ed.update(Message::Run(Cmd::Duration(2)));
+    let _ = ed.update(Message::Run(Cmd::Rest));
+    letters(&mut ed, "g");
+    plain(&mut ed, KeyCode::Escape);
+    click_bar(&mut ed, b, 0, 1);
+    let _ = ed.update(Message::Run(Cmd::ChordSymbol));
+    type_text(&mut ed, &["c ", "d ", "e ", "f"]);
+    let _ = ed.update(Message::TextSubmit);
+    let at: Vec<_> = ed.doc.score().sections[&section]
+        .chord_symbols
+        .iter()
+        .map(|c| c.at)
+        .collect();
+    assert_eq!(at, [4, 5, 6, 8].map(|n| Fraction::new(n, 4)));
+}
+
+/// Delete on a bar takes its Chord Symbols too, when the staff shows them.
+#[test]
+fn deleting_a_bars_content_deletes_its_chord_symbols() {
+    let (mut ed, section, _) = four_notes(Profile::Sibelius);
+    let _ = ed.update(Message::Run(Cmd::ChordSymbol));
+    type_text(&mut ed, &["c ", " ", "g ", " ", "f"]);
+    let _ = ed.update(Message::TextSubmit);
+    let chords = |ed: &Editor| ed.doc.score().sections[&section].chord_symbols.len();
+    assert_eq!(chords(&ed), 3);
+    let b = block_of_section(&ed, &section);
+    // Cut leaves them: the clipboard doesn't hold them.
+    click_bar(&mut ed, b, 0, 0);
+    let _ = ed.update(Message::Run(Cmd::Cut));
+    assert_eq!(chords(&ed), 3);
+    let _ = ed.update(Message::Run(Cmd::Undo));
+    // Delete takes bar 1's and leaves bar 2's, in one undo step.
+    click_bar(&mut ed, b, 0, 0);
+    plain(&mut ed, KeyCode::Delete);
+    assert!(notes(ed.doc.score(), &section, "s-voice").is_empty());
+    assert_eq!(chords(&ed), 1);
+    let _ = ed.update(Message::Run(Cmd::Undo));
+    assert_eq!(chords(&ed), 3);
+    assert_eq!(notes(ed.doc.score(), &section, "s-voice").len(), 4);
+}
+
+/// A duration on the Keypad with an empty bar selected starts note input on
+/// its first beat, with a rest of that value there.
+#[test]
+fn a_keypad_duration_on_an_empty_bar_starts_note_input() {
+    for profile in Profile::ALL {
+        // By clicking its whole rest, or the bar.
+        for whole_rest in [true, false] {
+            let (mut ed, section, ids) = four_notes(profile);
+            let b = block_of_section(&ed, &section);
+            if whole_rest {
+                click_event(&mut ed, b, &ids[3]);
+                plain(&mut ed, KeyCode::Right);
+                assert!(ed.input.selected.as_ref().unwrap().1.starts_with("gap:"));
+            } else {
+                click_bar(&mut ed, b, 0, 1);
+                assert!(ed.input.range.is_some());
+            }
+            let before = ed.doc.score().clone();
+            let _ = ed.update(Message::Run(Cmd::Duration(2)));
+            assert!(ed.input.active, "{profile:?}");
+            let caret = ed.input.caret.clone().unwrap();
+            assert_eq!(caret.at, Fraction::new(1, 1));
+            assert_eq!(caret.loc.staff, "s-voice");
+            let bar2 = |ed: &Editor| {
+                voice(ed.doc.score(), &section, "s-voice", 0)
+                    .iter()
+                    .filter(|e| e.at >= Fraction::new(1, 1))
+                    .map(|e| (e.at, e.dur, e.notes.len()))
+                    .collect::<Vec<_>>()
+            };
+            let quarter = Fraction::new(1, 4);
+            assert_eq!(bar2(&ed)[0], (Fraction::new(1, 1), quarter, 0));
+            // The next letter goes on beat 1. The rest was one undo step.
+            letters(&mut ed, "g");
+            assert_eq!(bar2(&ed)[0], (Fraction::new(1, 1), quarter, 1));
+            let _ = ed.update(Message::Run(Cmd::Undo));
+            let _ = ed.update(Message::Run(Cmd::Undo));
+            assert_eq!(*ed.doc.score(), before, "{profile:?}");
+        }
+        // A whole note's value leaves the whole rest and starts input.
+        let (mut ed, section, _) = four_notes(profile);
+        let b = block_of_section(&ed, &section);
+        click_bar(&mut ed, b, 0, 1);
+        let before = ed.doc.score().clone();
+        let _ = ed.update(Message::Run(Cmd::Duration(0)));
+        assert!(ed.input.active);
+        assert_eq!(*ed.doc.score(), before);
+        // With notes selected it still changes their value.
+        let (mut ed, section, _) = four_notes(profile);
+        let _ = ed.update(Message::Run(Cmd::Duration(3)));
+        assert!(!ed.input.active, "{profile:?}");
+        let first = &voice(ed.doc.score(), &section, "s-voice", 0)[0];
+        assert_eq!(first.dur, Fraction::new(1, 8));
+    }
+    // Sibelius's own keypad key does the same.
+    let (mut ed, section, _) = four_notes(Profile::Sibelius);
+    let b = block_of_section(&ed, &section);
+    click_bar(&mut ed, b, 0, 1);
+    plain(
+        &mut ed,
+        KeyCode::Pad(notare_engine::input::PadKey::Digit(4)),
+    );
+    assert!(ed.input.active);
 }
 
 /// Clicks the middle of a marking.

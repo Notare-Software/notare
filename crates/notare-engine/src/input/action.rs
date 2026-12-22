@@ -86,7 +86,7 @@ impl NoteInput {
         let next = self.profile.marks_next_note();
         let latches = self.active && self.profile.latches();
         match action {
-            Action::Duration(dur) => self.set_duration(doc, dur),
+            Action::Duration(dur) => self.keypad_duration(doc, dur),
             Action::Dot if next => self.toggle_dot(doc),
             Action::Dot => self.dot(doc),
             Action::DoubleDot => self.double_dot(doc),

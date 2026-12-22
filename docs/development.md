@@ -166,6 +166,18 @@ dynamics. **Force Duration** (Note Input tab, Preferences) is off by default
 in every key map: Notare splits and ties notes the standard way for the meter.
 On, they are written exactly as typed.
 
+In the **Chord Symbols** popover, Space goes to the next note or rest and Tab
+to the next bar, with Shift back. An empty bar has two stops, its first beat
+and its middle one; Dorico's key map stops on every beat as well. Space in the
+empty field moves on without writing anything. Roots can be typed in lower
+case: `gm`, `bb`, `c#m7`, `f/a`.
+
+A duration on the Keypad or the ribbon, with an **empty bar** selected outside
+note input, starts note input on the bar's first beat and puts a rest of that
+value there. The Sibelius map's own duration keys do the same. Delete on
+selected bars also deletes their Chord Symbols, if one of the selected staves
+shows them. Cut leaves them, because the clipboard doesn't hold them.
+
 Voices are Alt+1–4 (Finale: Shift+Alt+1–4; Dorico: V) and a grace note is `;`
 (Finale: Ctrl+G; Dorico: `/`). Sibelius and Finale: Ctrl+L lyrics, Ctrl+K Chord Symbols, Ctrl+E expression, Ctrl+T
 technique, Ctrl+R Rehearsal Mark, Delete, Left and Right to move, Escape to

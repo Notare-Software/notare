@@ -24,6 +24,7 @@ use crate::edit::{self, Command, Document, EditError, EntryMode, InsertScope, Lo
 use crate::transpose;
 
 mod action;
+mod chords;
 mod dorico;
 mod finale;
 mod gallery;
@@ -905,8 +906,7 @@ impl NoteInput {
     /// Chooses a duration from a button: the next note's during input, else
     /// the selected note's.
     pub fn choose_duration(&mut self, doc: &mut Document, dur: Fraction) -> Effect {
-        self.set_duration(doc, dur)
-            .unwrap_or_else(|e| Effect::Status(e.to_string()))
+        self.run(doc, Action::Duration(dur))
     }
 
     fn toggle_dot(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
@@ -1213,7 +1213,7 @@ impl NoteInput {
 
     fn delete(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
         if self.range.is_some() && !self.active {
-            return self.clear_passage(doc);
+            return self.clear_passage(doc, true);
         }
         let Some((section, event)) = self.selected.clone() else {
             return Ok(Effect::Unhandled);
@@ -1360,7 +1360,7 @@ impl NoteInput {
 
     /// Where an added object goes: the caret during input, else the start
     /// of the selection.
-    fn position(&self, score: &Score) -> Option<(Loc, Fraction)> {
+    pub fn position(&self, score: &Score) -> Option<(Loc, Fraction)> {
         if self.active
             && let Some(c) = &self.caret
         {

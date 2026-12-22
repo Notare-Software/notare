@@ -598,6 +598,9 @@ pub enum Command {
     ClearPassage {
         /// What to clear.
         passage: Passage,
+        /// Also delete the Chord Symbols shown over the bars that are
+        /// cleared from end to end.
+        chords: bool,
     },
     /// Adds pitches to notes and chords, tied on wherever the note they join
     /// is.
@@ -2095,14 +2098,23 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
             out.event = first.map(|id| (to_section.clone(), id));
             out.next_at = Some(at + (passage.to - passage.from));
         }
-        ClearPassage { passage } => {
+        ClearPassage { passage, chords } => {
             if passage.to <= passage.from {
                 return Err(EditError::Invalid("nothing to delete"));
             }
             for staff in &passage.staves {
                 check_staff(score, staff)?;
             }
-            passage::clear(section_mut(score, &passage.section)?, &passage);
+            // The chord track is the section's: clearing a staff that doesn't
+            // show it leaves it alone.
+            let shown = score.instruments.iter().any(|i| {
+                i.show_chord_symbols && i.staves.iter().any(|s| passage.staves.contains(&s.id))
+            });
+            let section = section_mut(score, &passage.section)?;
+            passage::clear(section, &passage);
+            if chords && shown {
+                passage::clear_chords(section, passage.from, passage.to);
+            }
             out.next_at = Some(passage.from);
         }
         AddPitches {
@@ -3284,38 +3296,17 @@ pub fn empty_section(name: &str, template: Option<&Section>) -> Section {
 // Chord Symbols
 
 /// Reads a Chord Symbol as typed: `C`, `Am7`, `F/A`, `Bbmaj7`, `G7(b9)`,
-/// `Dsus4`, `E°7`, `Cm7b5`. Returns `None` if the root is not a note name.
+/// `Dsus4`, `E°7`, `Cm7b5`. The root and the bass can be typed in lower case
+/// (`gm`, `bb`, `c#m7/g#`). Returns `None` if the root is not a note name.
 pub fn parse_chord(text: &str) -> Option<ChordSymbol> {
     let text = text.trim();
     let (main, bass) = match text.split_once('/') {
         Some((m, b)) => (m, Some(b.trim())),
         None => (text, None),
     };
-    let mut chars = main.char_indices().peekable();
-    let (_, letter) = chars.next()?;
-    if !('A'..='G').contains(&letter) {
-        return None;
-    }
-    let mut root_end = 1;
-    while let Some(&(i, c)) = chars.peek() {
-        if c == 'b' || c == '#' {
-            root_end = i + 1;
-            chars.next();
-        } else {
-            break;
-        }
-    }
-    let root = main[..root_end].to_owned();
-    let rest = &main[root_end..];
+    let (root, rest) = note_name(main)?;
     let bass = match bass {
-        Some(b) => {
-            let ok = b.chars().next().is_some_and(|c| ('A'..='G').contains(&c))
-                && b[1..].chars().all(|c| c == 'b' || c == '#');
-            if !ok {
-                return None;
-            }
-            Some(b.to_owned())
-        }
+        Some(b) => Some(note_name(b).filter(|(_, after)| after.is_empty())?.0),
         None => None,
     };
     // Qualities stored as the layout spells them (see notare-layout's smufl).
@@ -3369,6 +3360,18 @@ pub fn parse_chord(text: &str) -> Option<ChordSymbol> {
         offset: None,
         extra: Default::default(),
     })
+}
+
+/// Takes a note name off the start of a text: its letter, in either case, and
+/// any flats and sharps. So `bb` is B flat, and `b` alone is B.
+fn note_name(text: &str) -> Option<(String, &str)> {
+    let letter = text.chars().next()?.to_ascii_uppercase();
+    if !('A'..='G').contains(&letter) {
+        return None;
+    }
+    let after = text[1..].trim_start_matches(['b', '#']);
+    let accidentals = &text[1..text.len() - after.len()];
+    Some((format!("{letter}{accidentals}"), after))
 }
 
 /// Writes a Chord Symbol back as text for editing (`Am7/G`).
@@ -3819,6 +3822,28 @@ mod tests {
         assert_eq!(parse_chord("Am7").unwrap().quality, "min7");
         assert_eq!(parse_chord("F/A").unwrap().bass.as_deref(), Some("A"));
         assert!(parse_chord("H7").is_none());
+        for (typed, means) in [
+            ("f", "F"),
+            ("gm", "Gm"),
+            ("b", "B"),
+            ("bb", "Bb"),
+            ("bm", "Bm"),
+            ("bbm7", "Bbm7"),
+            ("c#m7", "C#m7"),
+            ("ebmaj7", "Ebmaj7"),
+            ("dsus4", "Dsus4"),
+            ("am7b5", "Am7b5"),
+            ("g7(b9)", "G7(b9)"),
+            ("f/a", "F/A"),
+            ("eb/bb", "Eb/Bb"),
+        ] {
+            let chord = parse_chord(typed).unwrap_or_else(|| panic!("{typed}"));
+            assert_eq!(chord, parse_chord(means).unwrap(), "{typed}");
+            assert_eq!(chord_text(&chord), means);
+        }
+        for wrong in ["", "h", "/a", "c/", "c/h", "c/am", "é"] {
+            assert!(parse_chord(wrong).is_none(), "{wrong}");
+        }
     }
 
     #[test]

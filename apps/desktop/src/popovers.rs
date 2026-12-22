@@ -51,7 +51,8 @@ struct Lyric {
 pub enum Step {
     /// It closes.
     Close,
-    /// Lyrics and Chord Symbols: the next note (or beat, in Dorico).
+    /// Lyrics: the next note. Chord Symbols: the next note, rest or stop in
+    /// an empty bar ([`input::NoteInput::chord_stops`]).
     Next,
     /// The one before.
     Previous,
@@ -285,9 +286,10 @@ impl Editor {
         let Some(entry) = &mut self.text_entry else {
             return Task::none();
         };
-        let full = value.clone();
+        // The same text again, such as a second Space, was typed in the empty
+        // field: on top of the old text it would be longer.
         let value = match value.strip_prefix(entry.committed.as_str()) {
-            Some(rest) if !entry.committed.is_empty() => rest.to_owned(),
+            Some(rest) if !entry.committed.is_empty() && !rest.is_empty() => rest.to_owned(),
             _ => {
                 entry.committed.clear();
                 value
@@ -305,18 +307,11 @@ impl Editor {
         if !advance {
             return Task::none();
         }
-        let task = self.text_commit(if space && back {
+        self.text_commit(if space && back {
             Step::Previous
         } else {
             Step::Next
-        });
-        // Moved on: the field still shows `full` until it is drawn again.
-        if let Some(entry) = &mut self.text_entry
-            && entry.value.is_empty()
-        {
-            entry.committed = full;
-        }
-        task
+        })
     }
 
     /// Writes the entry. Lyrics and Chord Symbols then go where `step` says;
@@ -367,7 +362,8 @@ impl Editor {
             choice: None,
             marking: None,
             lyric,
-            committed: String::new(),
+            // The field still shows this until it is drawn again.
+            committed: format!("{}{}", entry.committed, entry.value),
             ..entry
         });
         self.effect(effect)
@@ -433,47 +429,18 @@ impl Editor {
     /// Moves the Chord Symbol popover. False past the last place.
     fn move_chord(&mut self, step: Step) -> bool {
         let score = self.doc.score();
-        let place = self
-            .input
-            .selected
-            .as_ref()
-            .and_then(|(s, e)| input::locate(score, s, e).ok())
-            .or_else(|| self.input.caret.as_ref().map(|c| (c.loc.clone(), c.at)));
-        let Some((loc, at)) = place else {
+        let Some((loc, at)) = self.input.position(score) else {
             return false;
         };
         let Some(section) = score.sections.get(&loc.section) else {
             return false;
         };
-        let bars = notare_engine::bars::section_bars(section);
-        let mut stops: Vec<Fraction> = Vec::new();
-        if matches!(step, Step::NextBar | Step::PreviousBar) {
-            stops.extend(bars.iter().map(|b| b.start));
+        let stops: Vec<Fraction> = if matches!(step, Step::NextBar | Step::PreviousBar) {
+            let bars = notare_engine::bars::section_bars(section);
+            bars.iter().map(|b| b.start).collect()
         } else {
-            let voice = section
-                .staves
-                .get(&loc.staff)
-                .and_then(|c| c.voices.get(loc.voice));
-            stops.extend(
-                voice
-                    .into_iter()
-                    .flatten()
-                    .filter(|e| e.grace.is_none() && !e.notes.is_empty())
-                    .map(|e| e.at),
-            );
-            // Dorico's stops on the beats as well.
-            if self.input.profile.marks_at_caret() {
-                for bar in &bars {
-                    let time = notare_engine::bars::time_at(section, bar.start);
-                    let beat = Fraction::new(1, i64::from(time.beat_type));
-                    let mut x = bar.start;
-                    while x < bar.end() {
-                        stops.push(x);
-                        x = x + beat;
-                    }
-                }
-            }
-        }
+            self.input.chord_stops(score, &loc)
+        };
         let back = matches!(step, Step::Previous | Step::PreviousBar);
         let to = if back {
             // At the first place, it stays there.

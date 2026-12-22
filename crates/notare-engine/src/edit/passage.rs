@@ -433,3 +433,14 @@ pub(super) fn clear(section: &mut Section, passage: &Passage) {
         }
     }
 }
+
+/// Deletes the Chord Symbols of the bars that lie inside `[from, to)`.
+pub(super) fn clear_chords(section: &mut Section, from: Fraction, to: Fraction) {
+    let bars: Vec<_> = bars::section_bars(section)
+        .into_iter()
+        .filter(|b| b.start >= from && b.end() <= to)
+        .collect();
+    section
+        .chord_symbols
+        .retain(|c| !bars.iter().any(|b| c.at >= b.start && c.at < b.end()));
+}
