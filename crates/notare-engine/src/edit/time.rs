@@ -9,10 +9,12 @@ use std::collections::HashSet;
 
 use notare_model::{Event, Fraction, Section, StaffContent, TimeSignature, Tuplet};
 
-use super::{
-    EditError, Loc, bar_at, clear_range, ensure_voice, find_event, forget_events, insert_sorted,
-    is_plain, next_event_number, pieces, rest_event, tuplet_of,
+use super::lookup::find_event;
+use super::place::{
+    bar_at, clear_range, ensure_voice, forget_events, insert_sorted, is_plain, next_event_number,
+    pieces, rest_event, tuplet_of,
 };
+use super::{EditError, Loc};
 use crate::bars;
 
 /// A note with everything tied to it, or a whole tuplet, taken out of a

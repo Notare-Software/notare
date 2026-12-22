@@ -5,10 +5,12 @@ use std::collections::HashMap;
 
 use notare_model::{Clef, Event, Fraction, Lyric, Placement, Score, Section, StemDirection, Text};
 
-use super::{
-    EditError, Loc, Passage, bar_at, bar_starts, clear_range, ensure_voice, find_event,
-    insert_sorted, next_event_number, place, section_mut, tuplet_of, unique_in,
+use super::lookup::{find_event, section_mut, unique_in};
+use super::place::{
+    bar_at, bar_starts, clear_range, ensure_voice, insert_sorted, next_event_number, place,
+    shift_after, tuplet_of,
 };
+use super::{EditError, Loc, Passage};
 use crate::bars;
 
 /// The first bar start at or after the end of the music.
@@ -53,7 +55,7 @@ pub(super) fn delete_bars(section: &mut Section, section_id: &str, from: Fractio
     section.texts.retain(|t| !t.at.is_some_and(inside));
     // A barline at `to` ended the last deleted bar.
     section.barlines.retain(|b| b.at <= from || b.at > to);
-    super::shift_after(section, to, from - to);
+    shift_after(section, to, from - to);
 }
 
 /// The clef in force on a staff at a position.
