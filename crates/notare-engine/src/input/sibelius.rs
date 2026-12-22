@@ -129,15 +129,15 @@ impl NoteInput {
                 if m.shift {
                     self.stop_lines(doc, true)
                 } else {
-                    self.start_line(doc, "slur")
+                    self.start_line(doc, LineKind::Slur)
                 }
             }
             Letter('h') if !m.command && !m.alt => self.start_line(
                 doc,
                 if m.shift {
-                    "hairpin.dim"
+                    LineKind::Diminuendo
                 } else {
-                    "hairpin.cresc"
+                    LineKind::Crescendo
                 },
             ),
             Letter('l') if !m.command && !m.alt => {

@@ -11,8 +11,8 @@ use notare_engine::transpose::{
     transposed_key, written_interval,
 };
 use notare_model::{
-    AccidentalDisplay, BarlineType, Clef, Event, Fraction, Instrument, Pitch, Score, Section,
-    Staff, TimeSignature, Transposition, key_alter,
+    AccidentalDisplay, BarlineType, Clef, Event, Fraction, Instrument, LineKind, Pitch, Score,
+    Section, Staff, TimeSignature, Transposition, key_alter,
 };
 
 use crate::Options;
@@ -191,17 +191,6 @@ pub(crate) fn chord_interval(
     display_interval(section, inst, options)
 }
 
-/// Octaves an ottava line moves written notes (8va: -1, 8vb: +1).
-fn ottava_shift(kind: &str) -> Option<i32> {
-    match kind {
-        "ottava.8va" => Some(-1),
-        "ottava.15ma" => Some(-2),
-        "ottava.8vb" => Some(1),
-        "ottava.15mb" => Some(2),
-        _ => None,
-    }
-}
-
 /// Spacing for a stretch of time, in staff spaces.
 pub(crate) fn space_for(d: Fraction) -> f32 {
     let q = (d.to_f64() * 4.0).max(1.0 / 32.0);
@@ -339,10 +328,11 @@ impl Builder<'_> {
         if let Some(content) = content {
             let find = |id: &str| content.voices.iter().flatten().find(|e| e.id == id);
             for line in &section.lines {
-                if let Some(shift) = ottava_shift(&line.line_type)
+                if let Some(octaves) = line.kind().and_then(LineKind::octaves)
                     && let (Some(a), Some(b)) = (find(&line.from), find(&line.to))
                 {
-                    ottavas.push((a.at, b.at + b.dur, shift));
+                    // Written the other way from how it sounds.
+                    ottavas.push((a.at, b.at + b.dur, -octaves));
                 }
             }
         }
@@ -732,7 +722,7 @@ fn space_bar(
         }
         row.sort_by(|a, b| a.at.cmp(&b.at).then(a.left.total_cmp(&b.left)));
         for l in &section.lines {
-            if !l.line_type.starts_with("hairpin") {
+            if !l.is_hairpin() {
                 continue;
             }
             let (Some(a), Some(b)) = (find(&l.from), find(&l.to)) else {

@@ -239,7 +239,7 @@ impl NoteInput {
             score.sections[&p.section]
                 .lines
                 .iter()
-                .filter(|l| l.line_type != "slur" && events.contains(&l.from))
+                .filter(|l| l.kind() != Some(LineKind::Slur) && events.contains(&l.from))
                 .map(|l| l.id.clone())
                 .collect()
         } else {

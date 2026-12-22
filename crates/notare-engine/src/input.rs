@@ -16,8 +16,8 @@
 //! second lower, at concert pitch, like every other note in the file.
 
 use notare_model::{
-    Articulation, Clef, Fraction, Grace, Pitch, STEPS, Score, Section, Step, TimeSignature,
-    Transposition, key_alter,
+    Articulation, Clef, Fraction, Grace, Line, LineKind, Pitch, STEPS, Score, Section, Step,
+    TimeSignature, Transposition, key_alter,
 };
 
 use crate::bars::{self, SectionBar};

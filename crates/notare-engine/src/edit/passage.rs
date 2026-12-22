@@ -3,7 +3,9 @@
 
 use std::collections::HashMap;
 
-use notare_model::{Clef, Event, Fraction, Lyric, Placement, Score, Section, StemDirection, Text};
+use notare_model::{
+    Clef, Event, Fraction, LineKind, Lyric, Placement, Score, Section, StemDirection, Text,
+};
 
 use super::lookup::{find_event, section_mut, unique_in};
 use super::place::{
@@ -137,8 +139,8 @@ pub(super) fn flip(
             .enumerate()
             .find(|(_, l)| l.id == *id)
             .ok_or_else(|| EditError::NotFound(id.clone()))?;
-        let default = match line.line_type.as_str() {
-            "slur" => {
+        let default = match line.kind() {
+            Some(LineKind::Slur) => {
                 let up = [&line.from, &line.to].iter().all(|e| {
                     let stem = find_event(section, e).and_then(|(s, v, i)| {
                         section.staves[&s].voices[v][i]
@@ -153,8 +155,8 @@ pub(super) fn flip(
                     Placement::Above
                 }
             }
-            t if t.starts_with("hairpin") => Placement::Below,
-            "ottava.8vb" | "ottava.15mb" | "pedal" => Placement::Below,
+            _ if line.is_hairpin() => Placement::Below,
+            Some(LineKind::Ottava8vb | LineKind::Ottava15mb | LineKind::Pedal) => Placement::Below,
             _ => Placement::Above,
         };
         let new = other_side(line.placement.unwrap_or(default));

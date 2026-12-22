@@ -12,7 +12,7 @@ use notare_engine::input::{
     Action, Gallery, KeyCode, KeyPress, Mods, PadKey, Popover, Profile, tuplet_ratio,
 };
 use notare_engine::templates::Template;
-use notare_model::{Articulation, Fraction};
+use notare_model::{Articulation, Fraction, LineKind};
 
 use crate::icons::{Glyph, Icon};
 use crate::keymaps::{self, window_keys};
@@ -1073,9 +1073,9 @@ impl Cmd {
             ChordMode => Action::ChordMode,
             PitchFirst => Action::PitchFirst,
             _ if self.popover().is_some() => Action::Popover(self.popover()?),
-            Slur => Action::Line("slur"),
-            Hairpin => Action::Line("hairpin.cresc"),
-            Diminuendo => Action::Line("hairpin.dim"),
+            Slur => Action::Line(LineKind::Slur),
+            Hairpin => Action::Line(LineKind::Crescendo),
+            Diminuendo => Action::Line(LineKind::Diminuendo),
             Lines => Action::Gallery(Gallery::Lines),
             Repeat => Action::Repeat,
             Flip => Action::Flip,

@@ -25,14 +25,14 @@ impl Gallery {
 }
 
 /// The lines in the L gallery: (name, line type).
-const LINES: [(&str, &str); 7] = [
-    ("Slur", "slur"),
-    ("Crescendo hairpin", "hairpin.cresc"),
-    ("Diminuendo hairpin", "hairpin.dim"),
-    ("8va", "ottava.8va"),
-    ("8vb", "ottava.8vb"),
-    ("15ma", "ottava.15ma"),
-    ("15mb", "ottava.15mb"),
+const LINES: [(&str, LineKind); 7] = [
+    ("Slur", LineKind::Slur),
+    ("Crescendo hairpin", LineKind::Crescendo),
+    ("Diminuendo hairpin", LineKind::Diminuendo),
+    ("8va", LineKind::Ottava8va),
+    ("8vb", LineKind::Ottava8vb),
+    ("15ma", LineKind::Ottava15ma),
+    ("15mb", LineKind::Ottava15mb),
 ];
 
 /// The choices a gallery offers, in order; [`NoteInput::pick`] takes the index.
@@ -64,7 +64,7 @@ impl NoteInput {
                 let Some((_, kind)) = LINES.get(index) else {
                     return Ok(Effect::State);
                 };
-                self.start_line(doc, kind)
+                self.start_line(doc, *kind)
             }
             Gallery::Instruments => {
                 let Some(instrument) = templates::INSTRUMENTS

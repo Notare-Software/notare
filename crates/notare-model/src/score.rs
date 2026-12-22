@@ -459,7 +459,8 @@ pub struct Line {
     /// Stable id.
     pub id: String,
     /// Kind of line, for example `"slur"`, `"hairpin.cresc"`, `"ottava.8va"`.
-    /// Kept as text so that a reader skips kinds it does not draw.
+    /// Kept as text so that a reader skips kinds it does not draw;
+    /// [`Line::kind`] gives the ones it knows.
     #[serde(rename = "type")]
     pub line_type: String,
     /// Start event id.

@@ -121,7 +121,7 @@ impl NoteInput {
             Letter('v') if shift_alt && self.active => Ok(self.new_voice(doc.score(), true)),
             // ---- The note just typed, or the selection
             Letter('t') if plain => self.tie(doc),
-            Letter('s') if plain => self.start_line(doc, "slur"),
+            Letter('s') if plain => self.start_line(doc, LineKind::Slur),
             Letter('s') if shift => self.stop_lines(doc, true),
             Backspace | Delete if plain => self.delete(doc),
             Letter('r') if plain => self.repeat(doc),

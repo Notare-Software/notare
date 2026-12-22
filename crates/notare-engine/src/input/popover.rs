@@ -6,8 +6,8 @@
 //! message to show under the field, which stays open.
 
 use notare_model::{
-    Articulation, BarlineType, Clef, Feel, Fraction, Line, Score, Section, Tempo, Text, TextType,
-    TimeSignature, Transposition,
+    Articulation, BarlineType, Clef, Feel, Fraction, Line, LineKind, Score, Section, Tempo, Text,
+    TextType, TimeSignature, Transposition,
 };
 
 use super::*;
@@ -251,7 +251,7 @@ enum Dynamic {
     Text(String),
     /// A hairpin with the dynamics at its ends.
     Hairpin {
-        kind: &'static str,
+        kind: LineKind,
         from: Option<String>,
         to: Option<String>,
     },
@@ -298,9 +298,9 @@ fn parse_dynamics(text: &str) -> Result<Dynamic, String> {
     };
     Ok(Dynamic::Hairpin {
         kind: if text[at..].starts_with('<') {
-            "hairpin.cresc"
+            LineKind::Crescendo
         } else {
-            "hairpin.dim"
+            LineKind::Diminuendo
         },
         from: end(&text[..at])?,
         to: end(&text[at + 1..])?,
@@ -454,7 +454,7 @@ fn parse_tuplet(text: &str) -> Result<([u32; 2], Option<Fraction>), String> {
 #[derive(Debug, Clone, PartialEq)]
 enum TempoEntry {
     /// `rit.` and `accel.`: a line over the selection, or text.
-    Gradual { line: &'static str, text: String },
+    Gradual { line: LineKind, text: String },
     /// Back to the tempo in force.
     ATempo(String),
     /// Back to the section's own tempo.
@@ -493,13 +493,13 @@ fn parse_tempo(text: &str) -> Result<TempoEntry, String> {
         "rit" | "ritard" | "ritardando" | "rall" | "rallentando"
     ) {
         return Ok(TempoEntry::Gradual {
-            line: "rit",
+            line: LineKind::Rit,
             text: abbreviated(text, bare),
         });
     }
     if matches!(bare, "accel" | "accelerando" | "string" | "stringendo") {
         return Ok(TempoEntry::Gradual {
-            line: "accel",
+            line: LineKind::Accel,
             text: abbreviated(text, bare),
         });
     }
@@ -570,12 +570,12 @@ fn clef_text(clef: Clef) -> &'static str {
 }
 
 /// The line type of an octave line.
-fn ottava(text: &str) -> Option<&'static str> {
+fn ottava(text: &str) -> Option<LineKind> {
     match text.to_lowercase().as_str() {
-        "8va" | "8" => Some("ottava.8va"),
-        "8vb" | "8ba" | "-8" => Some("ottava.8vb"),
-        "15ma" | "15" => Some("ottava.15ma"),
-        "15mb" | "15ba" | "-15" => Some("ottava.15mb"),
+        "8va" | "8" => Some(LineKind::Ottava8va),
+        "8vb" | "8ba" | "-8" => Some(LineKind::Ottava8vb),
+        "15ma" | "15" => Some(LineKind::Ottava15ma),
+        "15mb" | "15ba" | "-15" => Some(LineKind::Ottava15mb),
         _ => None,
     }
 }
@@ -771,7 +771,7 @@ impl NoteInput {
                 doc.apply_amend(c)?;
             }
             if commands.close {
-                self.close_lines_where(doc, |t| t.starts_with("hairpin"))?;
+                self.close_lines_where(doc, Line::is_hairpin)?;
             }
             if let Some(kind) = commands.open {
                 self.open_line_amended(doc, kind)?;
@@ -810,7 +810,7 @@ impl NoteInput {
             .apply_all(popover.title(), commands.list)
             .map_err(failed)?;
         if commands.close {
-            self.close_lines_where(doc, |t| t.starts_with("hairpin"))
+            self.close_lines_where(doc, Line::is_hairpin)
                 .map_err(failed)?;
         }
         if let Some(kind) = commands.open {
@@ -824,13 +824,13 @@ impl NoteInput {
     }
 
     /// Starts a line on the note just typed, as part of the last undo step.
-    fn open_line_amended(&mut self, doc: &mut Document, kind: &str) -> Result<(), EditError> {
+    fn open_line_amended(&mut self, doc: &mut Document, kind: LineKind) -> Result<(), EditError> {
         let Some((section, event)) = self.selected.clone() else {
             return Ok(());
         };
         let out = doc.apply_amend(Command::AddLine {
             section: section.clone(),
-            kind: kind.to_owned(),
+            kind: kind.as_str().to_owned(),
             from: event.clone(),
             to: event,
         })?;
@@ -1050,9 +1050,9 @@ impl NoteInput {
             kind,
             text: text.to_owned(),
         };
-        let line = |kind: &str, to: String| Command::AddLine {
+        let line = |kind: LineKind, to: String| Command::AddLine {
             section: section.clone(),
-            kind: kind.to_owned(),
+            kind: kind.as_str().to_owned(),
             from: from.clone(),
             to,
         };
@@ -1113,7 +1113,7 @@ impl NoteInput {
             },
             Popover::Techniques => out.list.push(add_text(&from, TextType::Technique, text)),
             Popover::Ornaments => match ornament(text)? {
-                "trill" => out.list.push(line("trill", to)),
+                LineKind::Trill => out.list.push(line(LineKind::Trill, to)),
                 kind => {
                     if from == end {
                         return Err("A glissando needs a note after it".into());
@@ -1190,7 +1190,7 @@ impl NoteInput {
                 out.list.push(match first {
                     Some(span) => Command::AddLine {
                         section: section.to_owned(),
-                        kind: line.to_owned(),
+                        kind: line.as_str().to_owned(),
                         from: span.from,
                         to: span.to,
                     },
@@ -1581,15 +1581,15 @@ struct Commands {
     /// End the hairpins being drawn.
     close: bool,
     /// Then start a line that grows with each note typed.
-    open: Option<&'static str>,
+    open: Option<LineKind>,
 }
 
 /// The line type of an ornament entry.
-fn ornament(text: &str) -> Result<&'static str, String> {
+fn ornament(text: &str) -> Result<LineKind, String> {
     let lower = text.to_lowercase();
     match lower.trim_end_matches('.') {
-        "tr" | "trill" => return Ok("trill"),
-        "gliss" | "glissando" => return Ok("glissando"),
+        "tr" | "trill" => return Ok(LineKind::Trill),
+        "gliss" | "glissando" => return Ok(LineKind::Glissando),
         _ => {}
     }
     let word = lower.split_whitespace().next().unwrap_or_default();
@@ -1659,14 +1659,14 @@ fn text_popover(t: &Text) -> Popover {
 
 /// The popover a line opens in and the entry that makes it.
 fn line_text(l: &Line) -> Option<(Popover, String)> {
-    let (popover, text) = match l.line_type.as_str() {
-        "hairpin.cresc" => (Popover::Dynamics, "<"),
-        "hairpin.dim" => (Popover::Dynamics, ">"),
-        "trill" => (Popover::Ornaments, "tr"),
-        "glissando" => (Popover::Ornaments, "gliss"),
-        "rit" => (Popover::Tempo, "rit."),
-        "accel" => (Popover::Tempo, "accel."),
-        t => (Popover::Clef, t.strip_prefix("ottava.")?),
+    let (popover, text) = match l.kind() {
+        Some(LineKind::Crescendo) => (Popover::Dynamics, "<"),
+        Some(LineKind::Diminuendo) => (Popover::Dynamics, ">"),
+        Some(LineKind::Trill) => (Popover::Ornaments, "tr"),
+        Some(LineKind::Glissando) => (Popover::Ornaments, "gliss"),
+        Some(LineKind::Rit) => (Popover::Tempo, "rit."),
+        Some(LineKind::Accel) => (Popover::Tempo, "accel."),
+        _ => (Popover::Clef, l.line_type.strip_prefix("ottava.")?),
     };
     Some((popover, text.to_owned()))
 }
@@ -1732,7 +1732,7 @@ mod tests {
         assert_eq!(
             parse_tempo("rit"),
             Ok(TempoEntry::Gradual {
-                line: "rit",
+                line: LineKind::Rit,
                 text: "rit.".into()
             })
         );
@@ -1748,7 +1748,7 @@ mod tests {
         assert_eq!(
             parse_dynamics("mp<f"),
             Ok(Dynamic::Hairpin {
-                kind: "hairpin.cresc",
+                kind: LineKind::Crescendo,
                 from: Some("mp".into()),
                 to: Some("f".into())
             })

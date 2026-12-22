@@ -11,7 +11,7 @@ impl NoteInput {
     pub(super) fn start_line(
         &mut self,
         doc: &mut Document,
-        kind: &str,
+        kind: LineKind,
     ) -> Result<Effect, EditError> {
         let score = doc.score();
         let (section, from, to, open) = if let Some(r) = self.range.clone() {
@@ -49,7 +49,7 @@ impl NoteInput {
         };
         let out = doc.apply(Command::AddLine {
             section: section.clone(),
-            kind: kind.to_owned(),
+            kind: kind.as_str().to_owned(),
             from,
             to,
         })?;
@@ -96,7 +96,7 @@ impl NoteInput {
     pub(super) fn close_lines_where(
         &mut self,
         doc: &mut Document,
-        which: impl Fn(&str) -> bool,
+        which: impl Fn(&Line) -> bool,
     ) -> Result<(), EditError> {
         let open = std::mem::take(&mut self.open_lines);
         for (section, id) in open {
@@ -109,7 +109,7 @@ impl NoteInput {
             let Some(line) = line else {
                 continue;
             };
-            if !which(&line.line_type) {
+            if !which(&line) {
                 self.open_lines.push((section, id));
                 continue;
             }
@@ -127,7 +127,7 @@ impl NoteInput {
         slurs: bool,
     ) -> Result<Effect, EditError> {
         let before = doc.revision();
-        self.close_lines_where(doc, |t| (t == "slur") == slurs)?;
+        self.close_lines_where(doc, |l| (l.kind() == Some(LineKind::Slur)) == slurs)?;
         if doc.revision() != before {
             return Ok(Effect::Edited(Outcome::default()));
         }

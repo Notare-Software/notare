@@ -18,7 +18,7 @@ pub mod smufl;
 pub mod text;
 
 use notare_engine::tempo::TempoMap;
-use notare_model::{Fraction, Score, Syllabic, TextType};
+use notare_model::{Fraction, LineKind, Score, Syllabic, TextType};
 use serde::{Deserialize, Serialize};
 
 pub use display::{Align, DISPLAY_LIST_VERSION, DisplayList, Item, PathOp, TextStyle};
@@ -1118,7 +1118,7 @@ impl Engraver<'_, '_> {
             .collect();
         for (entry, performed) in self.order.iter().enumerate() {
             for line in &performed.section.lines {
-                if line.line_type != "slur" {
+                if line.kind() != Some(LineKind::Slur) {
                     continue;
                 }
                 let (Some(a), Some(b)) = (
@@ -1372,17 +1372,17 @@ impl Engraver<'_, '_> {
         for &entry in &entries {
             let section = self.order[entry].section;
             for l in &section.lines {
-                let glyph = match l.line_type.as_str() {
-                    "ottava.8va" => metrics::OTTAVA_ALTA,
-                    "ottava.8vb" => metrics::OTTAVA_BASSA_BA,
-                    "ottava.15ma" => metrics::QUINDICESIMA_ALTA,
-                    "ottava.15mb" => metrics::QUINDICESIMA_BASSA,
+                let glyph = match l.kind() {
+                    Some(LineKind::Ottava8va) => metrics::OTTAVA_ALTA,
+                    Some(LineKind::Ottava8vb) => metrics::OTTAVA_BASSA_BA,
+                    Some(LineKind::Ottava15ma) => metrics::QUINDICESIMA_ALTA,
+                    Some(LineKind::Ottava15mb) => metrics::QUINDICESIMA_BASSA,
                     _ => continue,
                 };
                 let Some((a, b, x1, x2)) = self.span(geoms, entry, l, line, li) else {
                     continue;
                 };
-                let below = l.line_type.ends_with('b');
+                let below = matches!(l.kind(), Some(LineKind::Ottava8vb | LineKind::Ottava15mb));
                 let (starts, ends) = (a.line == li, b.line == li);
                 let row = if below {
                     &mut ottava_below
@@ -1411,17 +1411,20 @@ impl Engraver<'_, '_> {
         for &entry in &entries {
             let section = self.order[entry].section;
             for l in &section.lines {
-                let kind = l.line_type.as_str();
-                if !matches!(kind, "trill" | "rit" | "accel" | "glissando") {
+                let Some(
+                    kind
+                    @ (LineKind::Trill | LineKind::Rit | LineKind::Accel | LineKind::Glissando),
+                ) = l.kind()
+                else {
                     continue;
-                }
+                };
                 let Some((a, b, x1, x2)) = self.span(geoms, entry, l, line, li) else {
                     continue;
                 };
                 let starts = a.line == li;
                 let ends = b.line == li;
                 match kind {
-                    "trill" => {
+                    LineKind::Trill => {
                         spans.add(MarkKind::Trill, |o| {
                             o.selectable(entry, MarkRef::Line(l.id.clone()), |o| {
                                 let mut x = x1;
@@ -1438,12 +1441,16 @@ impl Engraver<'_, '_> {
                             });
                         });
                     }
-                    "rit" | "accel" => {
+                    LineKind::Rit | LineKind::Accel => {
                         spans.add(MarkKind::TempoLine, |o| {
                             o.selectable(entry, MarkRef::Line(l.id.clone()), |o| {
                                 let mut x = x1;
                                 if starts {
-                                    let label = if kind == "rit" { "rit." } else { "accel." };
+                                    let label = if kind == LineKind::Rit {
+                                        "rit."
+                                    } else {
+                                        "accel."
+                                    };
                                     o.text(label, x, 0.0, 1.4, Align::Start, TextStyle::Technique);
                                     x += text::text_width(label, 1.4, false) + 0.4;
                                 }
@@ -1606,9 +1613,9 @@ impl Engraver<'_, '_> {
         for &entry in &entries {
             let section = self.order[entry].section;
             for l in &section.lines {
-                let cresc = match l.line_type.as_str() {
-                    "hairpin.cresc" => true,
-                    "hairpin.dim" => false,
+                let cresc = match l.kind() {
+                    Some(LineKind::Crescendo) => true,
+                    Some(LineKind::Diminuendo) => false,
                     _ => continue,
                 };
                 let Some((a, b, _, _)) = self.span(geoms, entry, l, line, li) else {
@@ -1653,7 +1660,11 @@ impl Engraver<'_, '_> {
         let mut pedal = Row::default();
         for &entry in &entries {
             let section = self.order[entry].section;
-            for l in section.lines.iter().filter(|l| l.line_type == "pedal") {
+            for l in section
+                .lines
+                .iter()
+                .filter(|l| l.kind() == Some(LineKind::Pedal))
+            {
                 let Some((a, b, x1, x2)) = self.span(geoms, entry, l, line, li) else {
                     continue;
                 };

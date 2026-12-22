@@ -46,7 +46,7 @@ pub enum Action {
     /// Dorico: pitches are typed before their duration, or after it.
     PitchFirst,
     /// Start a line of this type, such as `slur`.
-    Line(&'static str),
+    Line(LineKind),
     /// Offer a list to pick from.
     Gallery(Gallery),
     /// Repeat the selection after itself.
