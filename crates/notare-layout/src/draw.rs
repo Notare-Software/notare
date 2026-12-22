@@ -4,7 +4,8 @@
 use notare_engine::tempo::TempoMap;
 use notare_model::Score;
 
-use crate::display::{DISPLAY_LIST_VERSION, DisplayList};
+use crate::curves::SlurCurve;
+use crate::display::{DISPLAY_LIST_VERSION, DisplayList, Item};
 use crate::editor_map::{EditorMap, MarkBox};
 use crate::engrave::{GeomMap, LinePlan, Seq, TupletMark};
 use crate::out::Out;
@@ -12,6 +13,7 @@ use crate::prepare::{BarPlan, StaffRef};
 use crate::timeline::{LineBox, Timeline};
 use crate::{LayoutMode, Options, check, engrave};
 
+/// A layout being made: the score, what to show of it, and its bars.
 pub(crate) struct Engraver<'a, 'b> {
     pub(crate) score: &'a Score,
     pub(crate) options: &'b Options,
@@ -23,18 +25,16 @@ pub(crate) struct Engraver<'a, 'b> {
 }
 
 const TOP_MARGIN: f32 = 1.0;
-
 const LINE_GAP: f32 = 2.5;
-
 const STAFF_GAP: f32 = 1.5;
-
 const MIN_STAFF_DISTANCE: f32 = 8.0;
 
 impl Engraver<'_, '_> {
+    /// The display list, the timeline and the editor map of the lines.
     pub(crate) fn draw(
         &mut self,
         lines: &[LinePlan],
-        mut checks: Option<&mut Vec<check::StaffCheck>>,
+        checks: Option<&mut Vec<check::StaffCheck>>,
     ) -> (DisplayList, Timeline, EditorMap) {
         let ns = self.staves.len();
         // Pass 1: the music of every staff on every line.
@@ -67,25 +67,7 @@ impl Engraver<'_, '_> {
         for s in 0..ns {
             self.ties(&mut outs, lines, s, &seqs[s]);
             let slurs = self.slurs(&mut outs, lines, s, &geoms[s]);
-            for mark in &mut tuplets[s] {
-                // Move the bracket out past any slur on its side beneath it.
-                for slur in slurs
-                    .iter()
-                    .filter(|c| c.line == mark.line && c.above == mark.up)
-                {
-                    for &(x, y) in &slur.points {
-                        if x < mark.x0 - 0.3 || x > mark.x1 + 0.3 {
-                            continue;
-                        }
-                        mark.y = if mark.up {
-                            mark.y.min(y - 1.0)
-                        } else {
-                            mark.y.max(y + 1.6)
-                        };
-                    }
-                }
-                mark.draw(&mut outs[mark.line][s]);
-            }
+            draw_tuplets(&mut outs, s, &mut tuplets[s], &slurs);
         }
         let mut music: Vec<Vec<usize>> = vec![vec![0; ns]; lines.len()];
         for (li, line) in lines.iter().enumerate() {
@@ -98,12 +80,38 @@ impl Engraver<'_, '_> {
                 self.rows(out, lines, li, s, &geoms[s], &seqs[s][0]);
             }
             if let Some(&top) = line.staves.first() {
-                self.system_rows(&mut outs[li][top], line, li, lines.len());
+                self.system_rows(&mut outs[li][top], line, li);
             }
         }
 
-        // Stack staves and lines.
-        let mut items = Vec::new();
+        let stack = self.stack(lines, outs, &music, checks);
+        let width = lines.iter().map(|l| l.right).fold(0.0, f32::max) + 0.5;
+        let timeline = self.timeline(lines, stack.boxes);
+        let map = EditorMap {
+            marks: stack.marks,
+            ..self.editor_map(lines, &stack.staff_tops, &geoms)
+        };
+        (
+            DisplayList {
+                version: DISPLAY_LIST_VERSION,
+                width,
+                height: stack.height,
+                items: stack.items,
+            },
+            timeline,
+            map,
+        )
+    }
+
+    /// Puts the staves of every line under each other, and the lines too.
+    /// `music` counts the ink boxes of each staff that are its music.
+    fn stack(
+        &self,
+        lines: &[LinePlan],
+        mut outs: Vec<Vec<Out>>,
+        music: &[Vec<usize>],
+        mut checks: Option<&mut Vec<check::StaffCheck>>,
+    ) -> Stack {
         let mut list_out = Out::default();
         let mut marks = Vec::new();
         let mut y = TOP_MARGIN;
@@ -157,23 +165,45 @@ impl Engraver<'_, '_> {
             staff_tops.push(tops);
             y = line_bottom + LINE_GAP;
         }
-        items.append(&mut list_out.items);
-        let width = lines.iter().map(|l| l.right).fold(0.0, f32::max) + 0.5;
-        let height = y - LINE_GAP + TOP_MARGIN;
-        let timeline = self.timeline(lines, boxes);
-        let map = EditorMap {
+        Stack {
+            items: list_out.items,
+            height: y - LINE_GAP + TOP_MARGIN,
             marks,
-            ..self.editor_map(lines, &staff_tops, &geoms)
-        };
-        (
-            DisplayList {
-                version: DISPLAY_LIST_VERSION,
-                width,
-                height,
-                items,
-            },
-            timeline,
-            map,
-        )
+            boxes,
+            staff_tops,
+        }
+    }
+}
+
+/// The lines of a layout, stacked down the page.
+struct Stack {
+    items: Vec<Item>,
+    height: f32,
+    marks: Vec<MarkBox>,
+    boxes: Vec<LineBox>,
+    /// The staves on each line, with where their top line is.
+    staff_tops: Vec<Vec<(usize, f32)>>,
+}
+
+/// Draws the tuplets of staff `s`, outside its slurs.
+fn draw_tuplets(outs: &mut [Vec<Out>], s: usize, tuplets: &mut [TupletMark], slurs: &[SlurCurve]) {
+    for mark in tuplets {
+        // Move the bracket out past any slur on its side beneath it.
+        for slur in slurs
+            .iter()
+            .filter(|c| c.line == mark.line && c.above == mark.up)
+        {
+            for &(x, y) in &slur.points {
+                if x < mark.x0 - 0.3 || x > mark.x1 + 0.3 {
+                    continue;
+                }
+                mark.y = if mark.up {
+                    mark.y.min(y - 1.0)
+                } else {
+                    mark.y.max(y + 1.6)
+                };
+            }
+        }
+        mark.draw(&mut outs[mark.line][s]);
     }
 }

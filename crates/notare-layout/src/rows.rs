@@ -9,11 +9,56 @@ use crate::editor_map::MarkRef;
 use crate::engrave::{EvGeom, GeomMap, LinePlan, Seq};
 use crate::out::{MarkKind, Out, Rect};
 use crate::placement::{Row, pad};
-use crate::prepare::{CHORD_SIZE, LYRIC_SIZE};
+use crate::prepare::{CHORD_SIZE, LYRIC_SIZE, StaffRef};
 use crate::{metrics, prepare, smufl, text};
 
+/// A text on this staff, and where it goes.
+struct Placed {
+    x: f32,
+    head_w: f32,
+    text: String,
+    key: Option<(usize, String)>,
+    entry: usize,
+    id: String,
+}
+
+impl Placed {
+    /// Where an expression starts: a word of dynamic letters is centered
+    /// on its notehead (rule H5); other words start at the note.
+    fn expression_x(&self) -> f32 {
+        if is_dynamic(&self.text) {
+            self.x + self.head_w / 2.0 - expression_width(&self.text) / 2.0
+        } else {
+            self.x
+        }
+    }
+}
+
+/// The texts on one staff of a line, by the row they go in.
+#[derive(Default)]
+struct Texts {
+    /// Technique and plain text above the staff.
+    above: Vec<(Placed, TextStyle)>,
+    /// Expression text that the user moved above the staff.
+    expressions_above: Vec<Placed>,
+    /// Everything below the staff.
+    below: Vec<Placed>,
+}
+
+/// One staff on one line, whose rows are being drawn. Each function draws
+/// one kind of mark; [`StaffRows::draw`] has their order.
+struct StaffRows<'e> {
+    engraver: &'e Engraver<'e, 'e>,
+    line: &'e LinePlan,
+    li: usize,
+    staff: &'e StaffRef<'e>,
+    geoms: &'e GeomMap,
+    voice0: &'e [Seq],
+    /// The arrangement entries on this line.
+    entries: Vec<usize>,
+}
+
 impl Engraver<'_, '_> {
-    /// Ottavas, Technique and plain text and Chord Symbols above the staff;
     /// Everything above and below one staff on one line except the system
     /// rows: placed nearest the staff first, in the order of the vertical
     /// tables in `docs/layout-rules.md`.
@@ -27,50 +72,78 @@ impl Engraver<'_, '_> {
         voice0: &[Seq],
     ) {
         let line = &lines[li];
-        let staff = &self.staves[s];
-        let in_line = |g: &EvGeom| g.line == li;
-        let entries: Vec<usize> = {
-            let mut e: Vec<usize> = (line.from..line.to)
-                .map(|b| self.bars[b].entry_index)
-                .collect();
-            e.dedup();
-            e
+        let mut entries: Vec<usize> = (line.from..line.to)
+            .map(|b| self.bars[b].entry_index)
+            .collect();
+        entries.dedup();
+        let rows = StaffRows {
+            engraver: self,
+            line,
+            li,
+            staff: &self.staves[s],
+            geoms,
+            voice0,
+            entries,
         };
+        rows.draw(out);
+    }
+}
 
-        // Text on this staff: Technique and plain text above, Expression
-        // text (dynamics) below, unless placed otherwise.
-        struct Placed {
-            x: f32,
-            head_w: f32,
-            text: String,
-            key: Option<(usize, String)>,
-            entry: usize,
-            id: String,
-        }
-        let mut above_items: Vec<(Placed, TextStyle)> = Vec::new();
-        let mut above_expr: Vec<Placed> = Vec::new();
-        let mut below_expr: Vec<Placed> = Vec::new();
-        for &entry in &entries {
-            let section = self.order[entry].section;
+impl StaffRows<'_> {
+    /// The rows in order, nearest the staff first. The numbers are those of
+    /// the tables in `docs/layout-rules.md`.
+    fn draw(&self, out: &mut Out) {
+        let texts = self.texts();
+        let (ottava_above, ottava_below) = self.ottavas();
+
+        // ---- Above the staff ----
+        // 3. Technique and plain text.
+        self.texts_above(out, texts.above);
+        // 4. Ottava lines (8va and 15ma above, 8vb and 15mb below).
+        ottava_above.above(out, pad::SPAN);
+        // 5. Trills, rit. and accel.
+        self.note_lines(out);
+        // Dynamics placed above by the user (R5) come next.
+        self.dynamics_above(out, &texts.expressions_above);
+        // 6. Chord Symbols.
+        self.chord_symbols(out);
+
+        // ---- Below the staff ----
+        // 3. Ottava lines below.
+        ottava_below.below(out, pad::SPAN);
+        // 4. Lyrics, nearest the notes.
+        self.lyrics(out);
+        // 5. Dynamics, hairpins and expression text, below the lyrics.
+        self.dynamics_below(out, &texts.below);
+        // 6. Pedal lines, below everything else.
+        self.pedals(out);
+    }
+
+    /// Text on this staff: Technique and plain text above, Expression
+    /// text (dynamics) below, unless placed otherwise.
+    fn texts(&self) -> Texts {
+        let mut texts = Texts::default();
+        for &entry in &self.entries {
+            let section = self.engraver.order[entry].section;
             for t in &section.texts {
                 if t.system {
                     continue;
                 }
                 let (x, head_w, key) = if let Some(ev) = &t.event {
-                    match geoms.get(&(entry, ev.clone())) {
-                        Some(g) if in_line(g) => (g.x, g.head_w, Some((entry, ev.clone()))),
+                    match self.geoms.get(&(entry, ev.clone())) {
+                        Some(g) if g.line == self.li => (g.x, g.head_w, Some((entry, ev.clone()))),
                         _ => continue,
                     }
-                } else if t.staff.as_deref() == Some(staff.staff.id.as_str()) {
+                } else if t.staff.as_deref() == Some(self.staff.staff.id.as_str()) {
                     let Some(at) = t.at else { continue };
-                    let Some(b) = self.bar_of(entry, at) else {
+                    let Some(b) = self.engraver.bar_of(entry, at) else {
                         continue;
                     };
-                    if b < line.from || b >= line.to {
+                    if b < self.line.from || b >= self.line.to {
                         continue;
                     }
                     (
-                        line.x(self.bars, b, at),
+                        self.line.x(self.engraver.bars, b, at),
                         metrics::NOTEHEAD_BLACK.advance,
                         None,
                     )
@@ -94,9 +167,9 @@ impl Engraver<'_, '_> {
                 };
                 if expression {
                     if below {
-                        below_expr.push(item);
+                        texts.below.push(item);
                     } else {
-                        above_expr.push(item);
+                        texts.expressions_above.push(item);
                     }
                 } else {
                     let style = if t.text_type == TextType::Technique {
@@ -105,18 +178,19 @@ impl Engraver<'_, '_> {
                         TextStyle::Plain
                     };
                     if below {
-                        below_expr.push(item);
+                        texts.below.push(item);
                     } else {
-                        above_items.push((item, style));
+                        texts.above.push((item, style));
                     }
                 }
             }
         }
+        texts
+    }
 
-        // ---- Above the staff ----
-
-        // 3. Technique and plain text, each on its own.
-        for (item, style) in above_items {
+    /// Technique and plain text, each on its own.
+    fn texts_above(&self, out: &mut Out, texts: Vec<(Placed, TextStyle)>) {
+        for (item, style) in texts {
             let mut row = Row::default();
             row.add(MarkKind::Technique, |o| {
                 o.selectable(item.entry, MarkRef::Text(item.id), |o| {
@@ -125,12 +199,14 @@ impl Engraver<'_, '_> {
             });
             row.above(out, pad::NOTE);
         }
+    }
 
-        // 4. Ottava lines (8va and 15ma above, 8vb and 15mb below).
+    /// The ottava lines above the staff, and those below it.
+    fn ottavas(&self) -> (Row, Row) {
         let mut ottava_above = Row::default();
         let mut ottava_below = Row::default();
-        for &entry in &entries {
-            let section = self.order[entry].section;
+        for &entry in &self.entries {
+            let section = self.engraver.order[entry].section;
             for l in &section.lines {
                 let glyph = match l.kind() {
                     Some(LineKind::Ottava8va) => metrics::OTTAVA_ALTA,
@@ -139,11 +215,11 @@ impl Engraver<'_, '_> {
                     Some(LineKind::Ottava15mb) => metrics::QUINDICESIMA_BASSA,
                     _ => continue,
                 };
-                let Some((a, b, x1, x2)) = self.span(geoms, entry, l, line, li) else {
+                let Some((a, b, x1, x2)) = self.span(entry, l) else {
                     continue;
                 };
                 let below = matches!(l.kind(), Some(LineKind::Ottava8vb | LineKind::Ottava15mb));
-                let (starts, ends) = (a.line == li, b.line == li);
+                let (starts, ends) = (a.line == self.li, b.line == self.li);
                 let row = if below {
                     &mut ottava_below
                 } else {
@@ -164,12 +240,15 @@ impl Engraver<'_, '_> {
                 });
             }
         }
-        ottava_above.above(out, pad::SPAN);
+        (ottava_above, ottava_below)
+    }
 
-        // 5. Trills, rit. and accel.; glissandos are drawn between the notes.
+    /// Trills, rit. and accel. above the staff, and glissandos, which are
+    /// drawn between the notes.
+    fn note_lines(&self, out: &mut Out) {
         let mut spans = Row::default();
-        for &entry in &entries {
-            let section = self.order[entry].section;
+        for &entry in &self.entries {
+            let section = self.engraver.order[entry].section;
             for l in &section.lines {
                 let Some(
                     kind
@@ -178,11 +257,11 @@ impl Engraver<'_, '_> {
                 else {
                     continue;
                 };
-                let Some((a, b, x1, x2)) = self.span(geoms, entry, l, line, li) else {
+                let Some((a, b, x1, x2)) = self.span(entry, l) else {
                     continue;
                 };
-                let starts = a.line == li;
-                let ends = b.line == li;
+                let starts = a.line == self.li;
+                let ends = b.line == self.li;
                 match kind {
                     LineKind::Trill => {
                         spans.add(MarkKind::Trill, |o| {
@@ -226,7 +305,7 @@ impl Engraver<'_, '_> {
                         let (sx, sy) = if starts {
                             (a.x + a.head_w + 0.3, ya)
                         } else {
-                            (line.left + line.header, yb)
+                            (self.line.left + self.line.header, yb)
                         };
                         let (ex, ey) = if ends { (b.x - 0.3, yb) } else { (x2, ya) };
                         if ex > sx {
@@ -239,58 +318,64 @@ impl Engraver<'_, '_> {
             }
         }
         spans.above(out, pad::SPAN);
+    }
 
-        // Dynamics placed above by the user (R5) come next.
+    /// Expression text that the user moved above the staff.
+    fn dynamics_above(&self, out: &mut Out, texts: &[Placed]) {
         let mut dyn_above = Row::default();
-        for item in &above_expr {
+        for item in texts {
             dyn_above.add(expression_kind(&item.text), |o| {
                 o.selectable(item.entry, MarkRef::Text(item.id.clone()), |o| {
-                    draw_expression(o, &item.text, out_x(item), 0.0)
+                    draw_expression(o, &item.text, item.expression_x(), 0.0)
                 })
             });
         }
         dyn_above.above(out, pad::DYNAMICS);
+    }
 
-        // 6. Chord Symbols.
-        if staff.inst.show_chord_symbols {
-            let mut chords = Row::default();
-            for b in line.from..line.to {
-                let bar = &self.bars[b];
-                for chord in &bar.section.chord_symbols {
-                    if chord.at >= bar.start() && chord.at < bar.end() {
-                        let label =
-                            prepare::chord_label(chord, self.options, bar.section, staff.inst);
-                        // Centered on the beat's notehead (rule H6).
-                        let x = line.x(self.bars, b, chord.at)
-                            + metrics::NOTEHEAD_BLACK.advance / 2.0
-                            + chord.offset.map_or(0.0, |o| o.x as f32);
-                        chords.add(MarkKind::ChordSymbol, |o| {
-                            o.selectable(bar.entry_index, MarkRef::Chord(chord.at), |o| {
-                                o.text(
-                                    &label,
-                                    x,
-                                    0.0,
-                                    CHORD_SIZE,
-                                    Align::Center,
-                                    TextStyle::ChordSymbol,
-                                )
-                            });
+    /// Chord Symbols, on the staves that show them.
+    fn chord_symbols(&self, out: &mut Out) {
+        if !self.staff.inst.show_chord_symbols {
+            return;
+        }
+        let mut chords = Row::default();
+        for b in self.line.from..self.line.to {
+            let bar = &self.engraver.bars[b];
+            for chord in &bar.section.chord_symbols {
+                if chord.at >= bar.start() && chord.at < bar.end() {
+                    let label = prepare::chord_label(
+                        chord,
+                        self.engraver.options,
+                        bar.section,
+                        self.staff.inst,
+                    );
+                    // Centered on the beat's notehead (rule H6).
+                    let x = self.line.x(self.engraver.bars, b, chord.at)
+                        + metrics::NOTEHEAD_BLACK.advance / 2.0
+                        + chord.offset.map_or(0.0, |o| o.x as f32);
+                    chords.add(MarkKind::ChordSymbol, |o| {
+                        o.selectable(bar.entry_index, MarkRef::Chord(chord.at), |o| {
+                            o.text(
+                                &label,
+                                x,
+                                0.0,
+                                CHORD_SIZE,
+                                Align::Center,
+                                TextStyle::ChordSymbol,
+                            )
                         });
-                    }
+                    });
                 }
             }
-            chords.above(out, pad::CHORDS);
         }
+        chords.above(out, pad::CHORDS);
+    }
 
-        // ---- Below the staff ----
-
-        // 3. Ottava lines below.
-        ottava_below.below(out, pad::SPAN);
-
-        // 4. Lyrics, nearest the notes.
+    /// Lyrics with their hyphens and extender lines.
+    fn lyrics(&self, out: &mut Out) {
         let mut lyric_row = Row::default();
-        for &entry in &entries {
-            let performed = &self.order[entry];
+        for &entry in &self.entries {
+            let performed = &self.engraver.order[entry];
             let lyrics = performed
                 .entry
                 .lyrics
@@ -299,8 +384,8 @@ impl Engraver<'_, '_> {
             let mut placed: Vec<(&notare_model::Lyric, EvGeom, usize)> = lyrics
                 .iter()
                 .filter_map(|l| {
-                    let g = geoms.get(&(entry, l.event.clone()))?;
-                    let idx = voice0.iter().position(|q| {
+                    let g = self.geoms.get(&(entry, l.event.clone()))?;
+                    let idx = self.voice0.iter().position(|q| {
                         q.entry == entry && q.id.as_deref() == Some(l.event.as_str())
                     })?;
                     Some((l, *g, idx))
@@ -311,7 +396,7 @@ impl Engraver<'_, '_> {
                 let next = placed.get(k + 1);
                 let cx = g.x + g.head_w / 2.0;
                 let w = text::text_width(&lyric.text, LYRIC_SIZE, false);
-                if g.line == li {
+                if g.line == self.li {
                     lyric_row.add(MarkKind::Lyric, |o| {
                         o.text(
                             &lyric.text,
@@ -329,22 +414,22 @@ impl Engraver<'_, '_> {
                     if let Some((nl, ng, _)) = next {
                         let nw = text::text_width(&nl.text, LYRIC_SIZE, false);
                         let start = ng.x + ng.head_w / 2.0 - nw / 2.0;
-                        if g.line == li && ng.line == li {
+                        if g.line == self.li && ng.line == self.li {
                             let mid = (end_x + start) / 2.0;
                             lyric_row
                                 .add_part(|o| o.line(mid - 0.35, -0.5, mid + 0.35, -0.5, 0.14));
-                        } else if g.line == li {
+                        } else if g.line == self.li {
                             lyric_row
                                 .add_part(|o| o.line(end_x + 0.4, -0.5, end_x + 1.1, -0.5, 0.14));
                         }
                     }
-                } else if lyric.extend && g.line == li {
+                } else if lyric.extend && g.line == self.li {
                     // Through the following notes up to the next syllable.
-                    let stop = next.map_or(voice0.len(), |n| n.2);
-                    let last = voice0[*idx..stop]
+                    let stop = next.map_or(self.voice0.len(), |n| n.2);
+                    let last = self.voice0[*idx..stop]
                         .iter()
                         .take_while(|q| q.entry == entry)
-                        .filter(|q| !q.geom.is_rest && q.geom.line == li)
+                        .filter(|q| !q.geom.is_rest && q.geom.line == self.li)
                         .last();
                     if let Some(last) = last {
                         let x2 = last.geom.x + last.geom.head_w;
@@ -356,45 +441,47 @@ impl Engraver<'_, '_> {
             }
         }
         lyric_row.below(out, pad::LYRICS);
+    }
 
-        // 5. Dynamics, hairpins and expression text, below the lyrics.
+    /// Dynamics and expression text, and the hairpins between them.
+    fn dynamics_below(&self, out: &mut Out, texts: &[Placed]) {
         let mut dyn_row = Row::default();
         let mut dyn_at: HashMap<(usize, String), Rect> = HashMap::new();
-        for item in &below_expr {
+        for item in texts {
             let rect = dyn_row.add(expression_kind(&item.text), |o| {
                 o.selectable(item.entry, MarkRef::Text(item.id.clone()), |o| {
-                    draw_expression(o, &item.text, out_x(item), 0.0)
+                    draw_expression(o, &item.text, item.expression_x(), 0.0)
                 })
             });
             if let (Some(rect), Some(key)) = (rect, &item.key) {
                 dyn_at.entry(key.clone()).or_insert(rect);
             }
         }
-        for &entry in &entries {
-            let section = self.order[entry].section;
+        for &entry in &self.entries {
+            let section = self.engraver.order[entry].section;
             for l in &section.lines {
                 let cresc = match l.kind() {
                     Some(LineKind::Crescendo) => true,
                     Some(LineKind::Diminuendo) => false,
                     _ => continue,
                 };
-                let Some((a, b, _, _)) = self.span(geoms, entry, l, line, li) else {
+                let Some((a, b, _, _)) = self.span(entry, l) else {
                     continue;
                 };
                 // Clear of a dynamic at either end (rule H5).
-                let mut x1 = if a.line == li {
+                let mut x1 = if a.line == self.li {
                     dyn_at
                         .get(&(entry, l.from.clone()))
                         .map_or(a.x, |r| r.x1 + 0.4)
                 } else {
-                    line.left + line.header
+                    self.line.left + self.line.header
                 };
-                let x2 = if b.line == li {
+                let x2 = if b.line == self.li {
                     dyn_at
                         .get(&(entry, l.to.clone()))
                         .map_or(b.x + b.head_w, |r| r.x0 - 0.4)
                 } else {
-                    line.right - 0.5
+                    self.line.right - 0.5
                 };
                 if x2 - x1 < 2.0 {
                     x1 = x2 - 2.0;
@@ -415,20 +502,22 @@ impl Engraver<'_, '_> {
             }
         }
         dyn_row.below(out, pad::DYNAMICS);
+    }
 
-        // 6. Pedal lines, below everything else.
+    /// Pedal lines.
+    fn pedals(&self, out: &mut Out) {
         let mut pedal = Row::default();
-        for &entry in &entries {
-            let section = self.order[entry].section;
+        for &entry in &self.entries {
+            let section = self.engraver.order[entry].section;
             for l in section
                 .lines
                 .iter()
                 .filter(|l| l.kind() == Some(LineKind::Pedal))
             {
-                let Some((a, b, x1, x2)) = self.span(geoms, entry, l, line, li) else {
+                let Some((a, b, x1, x2)) = self.span(entry, l) else {
                     continue;
                 };
-                let (starts, ends) = (a.line == li, b.line == li);
+                let (starts, ends) = (a.line == self.li, b.line == self.li);
                 pedal.add(MarkKind::Pedal, |o| {
                     let mut x = x1;
                     if starts {
@@ -446,43 +535,26 @@ impl Engraver<'_, '_> {
             }
         }
         pedal.below(out, pad::PEDAL);
-
-        /// Where an expression starts: a word of dynamic letters is centered
-        /// on its notehead (rule H5); other words start at the note.
-        fn out_x(item: &Placed) -> f32 {
-            if is_dynamic(&item.text) {
-                item.x + item.head_w / 2.0 - expression_width(&item.text) / 2.0
-            } else {
-                item.x
-            }
-        }
     }
 
-    /// Where a line runs on line `li`: its first and last events, and the x
+    /// Where a line runs on this line: its first and last events, and the x
     /// range it covers there. `None` when it is not on this line or its
     /// events are not on this staff.
-    pub(crate) fn span(
-        &self,
-        geoms: &GeomMap,
-        entry: usize,
-        l: &notare_model::Line,
-        line: &LinePlan,
-        li: usize,
-    ) -> Option<(EvGeom, EvGeom, f32, f32)> {
-        let a = *geoms.get(&(entry, l.from.clone()))?;
-        let b = *geoms.get(&(entry, l.to.clone()))?;
-        if a.line > li || b.line < li {
+    fn span(&self, entry: usize, l: &notare_model::Line) -> Option<(EvGeom, EvGeom, f32, f32)> {
+        let a = *self.geoms.get(&(entry, l.from.clone()))?;
+        let b = *self.geoms.get(&(entry, l.to.clone()))?;
+        if a.line > self.li || b.line < self.li {
             return None;
         }
-        let x1 = if a.line == li {
+        let x1 = if a.line == self.li {
             a.x
         } else {
-            line.left + line.header
+            self.line.left + self.line.header
         };
-        let x2 = if b.line == li {
+        let x2 = if b.line == self.li {
             b.x + b.head_w
         } else {
-            line.right - 0.5
+            self.line.right - 0.5
         };
         Some((a, b, x1, x2))
     }

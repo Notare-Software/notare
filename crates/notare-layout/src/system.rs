@@ -33,9 +33,31 @@ impl Engraver<'_, '_> {
         if tops.len() > 1 {
             out.line(line.left, first_top, line.left, last_top + 4.0, 0.16);
         }
-        // Groups joined by barlines: multi-staff instruments and brackets.
-        let mut groups: Vec<(usize, usize, bool)> = Vec::new(); // (first, last index in tops, brace)
-        let pos_of = |s: usize| tops.iter().position(|t| t.0 == s);
+        for &(a, b, brace) in &self.groups(tops) {
+            let (ya, yb) = (tops[a].1, tops[b].1 + 4.0);
+            if brace {
+                let scale = (yb - ya) / 4.0;
+                out.glyph_scaled(
+                    metrics::BRACE,
+                    line.left - 0.4 - metrics::BRACE.advance * scale,
+                    yb,
+                    scale,
+                );
+            } else {
+                let x = line.left - 0.9;
+                out.line(x, ya - 0.2, x, yb + 0.2, 0.5);
+                out.glyph(metrics::BRACKET_TOP, x - 0.25, ya - 0.2);
+                out.glyph(metrics::BRACKET_BOTTOM, x - 0.25, yb + 0.2);
+            }
+            self.joined_barlines(out, line, &tops[a..=b]);
+        }
+        self.instrument_names(out, line, tops);
+    }
+
+    /// Staves joined by barlines: those of one instrument, and brackets. As
+    /// (first, last index in `tops`, brace).
+    fn groups(&self, tops: &[(usize, f32)]) -> Vec<(usize, usize, bool)> {
+        let mut groups: Vec<(usize, usize, bool)> = Vec::new();
         let mut i = 0;
         while i < tops.len() {
             let st = &self.staves[tops[i].0];
@@ -63,48 +85,37 @@ impl Engraver<'_, '_> {
                 ));
             }
         }
-        let _ = pos_of;
-        for &(a, b, brace) in &groups {
-            let (ya, yb) = (tops[a].1, tops[b].1 + 4.0);
-            if brace {
-                let scale = (yb - ya) / 4.0;
-                out.glyph_scaled(
-                    metrics::BRACE,
-                    line.left - 0.4 - metrics::BRACE.advance * scale,
-                    yb,
-                    scale,
-                );
-            } else {
-                let x = line.left - 0.9;
-                out.line(x, ya - 0.2, x, yb + 0.2, 0.5);
-                out.glyph(metrics::BRACKET_TOP, x - 0.25, ya - 0.2);
-                out.glyph(metrics::BRACKET_BOTTOM, x - 0.25, yb + 0.2);
-            }
-            // Barlines through the gaps.
-            for k in a..b {
-                let (y1, y2) = (tops[k].1 + 4.0, tops[k + 1].1);
-                for bi in line.from..line.to {
-                    let bar = &self.bars[bi];
-                    if bar.join_next {
-                        continue;
+        groups
+    }
+
+    /// Barlines through the gaps between the staves of a group.
+    fn joined_barlines(&self, out: &mut Out, line: &LinePlan, tops: &[(usize, f32)]) {
+        for pair in tops.windows(2) {
+            let (y1, y2) = (pair[0].1 + 4.0, pair[1].1);
+            for bi in line.from..line.to {
+                let bar = &self.bars[bi];
+                if bar.join_next {
+                    continue;
+                }
+                let x = line.end_x(self.bars, bi);
+                match bar.end_barline {
+                    notare_model::BarlineType::Final => {
+                        out.line(x - 0.95, y1, x - 0.95, y2, 0.16);
+                        out.line(x - 0.25, y1, x - 0.25, y2, 0.5);
                     }
-                    let x = line.end_x(self.bars, bi);
-                    match bar.end_barline {
-                        notare_model::BarlineType::Final => {
-                            out.line(x - 0.95, y1, x - 0.95, y2, 0.16);
-                            out.line(x - 0.25, y1, x - 0.25, y2, 0.5);
-                        }
-                        notare_model::BarlineType::Double => {
-                            out.line(x - 0.55, y1, x - 0.55, y2, 0.16);
-                            out.line(x, y1, x, y2, 0.16);
-                        }
-                        notare_model::BarlineType::Dashed => out.dashed(x, y1, x, y2, 0.5, 0.25),
-                        notare_model::BarlineType::Single => out.line(x, y1, x, y2, 0.16),
+                    notare_model::BarlineType::Double => {
+                        out.line(x - 0.55, y1, x - 0.55, y2, 0.16);
+                        out.line(x, y1, x, y2, 0.16);
                     }
+                    notare_model::BarlineType::Dashed => out.dashed(x, y1, x, y2, 0.5, 0.25),
+                    notare_model::BarlineType::Single => out.line(x, y1, x, y2, 0.16),
                 }
             }
         }
-        // Instrument names.
+    }
+
+    /// Instrument names: full on the first line, short after it.
+    fn instrument_names(&self, out: &mut Out, line: &LinePlan, tops: &[(usize, f32)]) {
         let first_line = line.from == 0;
         for &(s, top) in tops {
             let st = &self.staves[s];
@@ -141,7 +152,7 @@ impl Engraver<'_, '_> {
 
     /// Bar numbers, tempo marks, Rehearsal Marks, system text and section
     /// names above the top staff, after everything else above it.
-    pub(crate) fn system_rows(&self, out: &mut Out, line: &LinePlan, li: usize, _lines: usize) {
+    pub(crate) fn system_rows(&self, out: &mut Out, line: &LinePlan, li: usize) {
         // Bar number at the start of each Wrapped line after the first.
         if self.mode == LayoutMode::Wrapped && li > 0 {
             let number = self.bars[line.from].perf.number.to_string();
@@ -158,9 +169,38 @@ impl Engraver<'_, '_> {
             });
             row.above(out, pad::NOTE);
         }
+        // The numbers are those of the tables in `docs/layout-rules.md`.
+        // 7. Section names.
+        self.section_names(out, line);
+        // 8. Tempo marks, Rehearsal Marks and system text, outside the section
+        // names, never overlapping each other (H7).
+        let mut row = Row::default();
+        let mut cursor = f32::NEG_INFINITY;
+        for (x, item, entry, what) in self.system_items(line) {
+            let x = x.max(cursor + 1.0);
+            let rect = row.add(MarkKind::System, |o| {
+                o.selectable(entry, what, |o| match item {
+                    SystemItem::Mark(text) => {
+                        o.boxed_text(text, x, 0.0, 1.6, TextStyle::RehearsalMark);
+                    }
+                    SystemItem::Text(text) => {
+                        o.text(text, x, 0.0, 1.4, Align::Start, TextStyle::Plain);
+                    }
+                    SystemItem::Tempo(t) => {
+                        draw_tempo(o, t, x, 0.0);
+                    }
+                })
+            });
+            if let Some(rect) = rect {
+                cursor = rect.x1;
+            }
+        }
+        row.above(out, pad::SYSTEM);
+    }
 
-        // 7. Section names, over the first full bar of the section: a
-        // pick-up is left unlabeled.
+    /// Section names, over the first full bar of the section: a pick-up is
+    /// left unlabeled.
+    fn section_names(&self, out: &mut Out, line: &LinePlan) {
         let mut names = Row::default();
         for b in line.from..line.to {
             let bar = &self.bars[b];
@@ -195,10 +235,12 @@ impl Engraver<'_, '_> {
             }
         }
         names.above_at_least(out, pad::SECTION, pad::SECTION - pad::SECTION_MIN);
+    }
 
-        // 8. Tempo marks, Rehearsal Marks and system text, outside the section
-        // names, never overlapping each other (H7).
-        let mut items: Vec<(f32, SystemItem, usize, MarkRef)> = Vec::new();
+    /// The tempo marks, Rehearsal Marks and system text on a line, from left
+    /// to right, as (x, item, arrangement entry, what it is).
+    fn system_items(&self, line: &LinePlan) -> Vec<(f32, SystemItem<'_>, usize, MarkRef)> {
+        let mut items: Vec<_> = Vec::new();
         for b in line.from..line.to {
             let bar = &self.bars[b];
             let section = bar.section;
@@ -247,28 +289,7 @@ impl Engraver<'_, '_> {
             }
         }
         items.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut row = Row::default();
-        let mut cursor = f32::NEG_INFINITY;
-        for (x, item, entry, what) in items {
-            let x = x.max(cursor + 1.0);
-            let rect = row.add(MarkKind::System, |o| {
-                o.selectable(entry, what, |o| match item {
-                    SystemItem::Mark(text) => {
-                        o.boxed_text(text, x, 0.0, 1.6, TextStyle::RehearsalMark);
-                    }
-                    SystemItem::Text(text) => {
-                        o.text(text, x, 0.0, 1.4, Align::Start, TextStyle::Plain);
-                    }
-                    SystemItem::Tempo(t) => {
-                        draw_tempo(o, t, x, 0.0);
-                    }
-                })
-            });
-            if let Some(rect) = rect {
-                cursor = rect.x1;
-            }
-        }
-        row.above(out, pad::SYSTEM);
+        items
     }
 }
 
