@@ -1,0 +1,130 @@
+//! Finding things in a score by id, checking what a command is given, and
+//! making new ids.
+
+use notare_model::{Event, Score, Section, TimeSignature};
+
+use super::EditError;
+
+// ---------------------------------------------------------------------------
+// Lookups and ids
+
+pub(super) fn section_mut<'a>(
+    score: &'a mut Score,
+    id: &str,
+) -> Result<&'a mut Section, EditError> {
+    score
+        .sections
+        .get_mut(id)
+        .ok_or_else(|| EditError::NoSection(id.to_owned()))
+}
+
+/// Finds an event: (staff id, voice, index).
+pub fn find_event(section: &Section, id: &str) -> Option<(String, usize, usize)> {
+    for (staff, content) in &section.staves {
+        for (v, voice) in content.voices.iter().enumerate() {
+            if let Some(i) = voice.iter().position(|e| e.id == id) {
+                return Some((staff.clone(), v, i));
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn event_mut<'a>(
+    score: &'a mut Score,
+    section: &str,
+    event: &str,
+) -> Result<&'a mut Event, EditError> {
+    let s = section_mut(score, section)?;
+    let (staff, v, i) = find_event(s, event).ok_or_else(|| EditError::NoEvent(event.into()))?;
+    Ok(&mut s.staves.get_mut(&staff).expect("found").voices[v][i])
+}
+
+pub(super) fn check_staff(score: &Score, staff: &str) -> Result<(), EditError> {
+    if score
+        .instruments
+        .iter()
+        .any(|i| i.staves.iter().any(|s| s.id == staff))
+    {
+        Ok(())
+    } else {
+        Err(EditError::NoStaff(staff.to_owned()))
+    }
+}
+
+pub(super) fn check_fifths(fifths: i8) -> Result<(), EditError> {
+    if (-7..=7).contains(&fifths) {
+        Ok(())
+    } else {
+        Err(EditError::Invalid("a key has at most 7 sharps or flats"))
+    }
+}
+
+pub(super) fn check_time(time: TimeSignature) -> Result<(), EditError> {
+    if time.beats == 0
+        || time.beats > 32
+        || !time.beat_type.is_power_of_two()
+        || time.beat_type > 64
+    {
+        Err(EditError::Invalid("not a time signature"))
+    } else {
+        Ok(())
+    }
+}
+
+/// Lower-case letters and digits joined by hyphens.
+pub fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    let out = out.trim_end_matches('-').to_owned();
+    if out.is_empty() { "x".into() } else { out }
+}
+
+/// True when an id is used in the score's shared id space (instruments,
+/// staves, views) or in `also`.
+fn id_taken(score: &Score, id: &str, also: &[String]) -> bool {
+    score
+        .instruments
+        .iter()
+        .any(|i| i.id == id || i.staves.iter().any(|s| s.id == id))
+        || score.views.iter().any(|v| v.id == id)
+        || also.iter().any(|a| a == id)
+}
+
+pub(super) fn unique_id(score: &Score, base: &str, also: &[String]) -> String {
+    if !id_taken(score, base, also) {
+        return base.to_owned();
+    }
+    (2..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|id| !id_taken(score, id, also))
+        .expect("some id is free")
+}
+
+pub(super) fn unique_in<'a>(
+    taken: impl Iterator<Item = &'a str> + Clone,
+    prefix: &str,
+    start: usize,
+) -> String {
+    (start..)
+        .map(|n| format!("{prefix}{n}"))
+        .find(|id| !taken.clone().any(|t| t == id))
+        .expect("some id is free")
+}
+
+pub(super) fn unique_section_id(score: &Score, name: &str) -> String {
+    let base = format!("sec-{}", slug(name));
+    if !score.sections.contains_key(&base) {
+        return base;
+    }
+    (2..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|id| !score.sections.contains_key(id))
+        .expect("some id is free")
+}

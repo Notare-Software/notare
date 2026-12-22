@@ -97,14 +97,15 @@ decide which jobs run:
 | Job | Runs when these change |
 | --- | --- |
 | `rust` | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fixtures/`, `schema/`, `fonts/`, `design/tokens.json` |
-| `desktop` (Linux, macOS, Windows) | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fonts/` |
+| `desktop` (Linux, Windows) and `desktop-macos` | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fonts/` |
 | `web` | `packages/viewer-core/`, `packages/viewer-angular/`, pnpm files, `crates/`, `fixtures/`, `schema/`, `fonts/`, its scripts |
 | `flutter` | `packages/viewer-flutter/`, `pubspec.yaml`, `crates/`, `fixtures/`, `schema/`, `fonts/` |
 | `schema` | `schema/`, `fixtures/`, `fonts/`, `design/tokens.json` (also checks the generated tokens) |
 | `dco` | every pull request |
 
 `ci-ok` passes when every job that ran passed; make it the required check in
-branch protection.
+branch protection. It leaves out `desktop-macos`, which is optional because
+GitHub often has no macOS runner free. Look at that job before a release.
 
 ## Rendering backends in the editor
 

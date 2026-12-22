@@ -3,12 +3,16 @@
 
 use std::collections::HashMap;
 
-use notare_model::{Clef, Event, Fraction, Lyric, Placement, Score, Section, StemDirection, Text};
-
-use super::{
-    EditError, Loc, Passage, bar_at, bar_starts, clear_range, ensure_voice, find_event,
-    insert_sorted, next_event_number, place, section_mut, tuplet_of, unique_in,
+use notare_model::{
+    Clef, Event, Fraction, LineKind, Lyric, Placement, Score, Section, StemDirection, Text,
 };
+
+use super::lookup::{find_event, section_mut, unique_in};
+use super::place::{
+    bar_at, bar_starts, clear_range, ensure_voice, insert_sorted, next_event_number, place,
+    shift_after, tuplet_of,
+};
+use super::{EditError, Loc, Passage};
 use crate::bars;
 
 /// The first bar start at or after the end of the music.
@@ -53,40 +57,7 @@ pub(super) fn delete_bars(section: &mut Section, section_id: &str, from: Fractio
     section.texts.retain(|t| !t.at.is_some_and(inside));
     // A barline at `to` ended the last deleted bar.
     section.barlines.retain(|b| b.at <= from || b.at > to);
-    super::shift_after(section, to, from - to);
-}
-
-/// The clef in force on a staff at a position.
-fn clef_at(score: &Score, section: &Section, staff: &str, at: Fraction) -> Clef {
-    let start = score
-        .instruments
-        .iter()
-        .flat_map(|i| &i.staves)
-        .find(|s| s.id == staff)
-        .map_or(Clef::Treble, |s| s.clef);
-    section
-        .staves
-        .get(staff)
-        .and_then(|c| {
-            c.clef_changes
-                .iter()
-                .filter(|c| c.at <= at)
-                .max_by_key(|c| c.at)
-                .map(|c| c.clef)
-        })
-        .unwrap_or(start)
-}
-
-/// The middle line of a clef, as a diatonic index.
-fn middle_line(clef: Clef) -> i32 {
-    let (step, octave) = match clef {
-        Clef::Treble | Clef::Percussion | Clef::Tab => (6, 4),
-        Clef::Treble8vb => (6, 3),
-        Clef::Bass => (1, 3),
-        Clef::Alto => (0, 4),
-        Clef::Tenor => (5, 3),
-    };
-    octave * 7 + step
+    shift_after(section, to, from - to);
 }
 
 /// The stem direction the layout gives an event when nothing overrides it.
@@ -109,7 +80,11 @@ fn default_stem(score: &Score, section: &Section, id: &str) -> Option<StemDirect
             StemDirection::Down
         });
     }
-    let middle = middle_line(clef_at(score, section, &staff, e.at));
+    let start = score.staff(&staff).map_or(Clef::Treble, |(_, s)| s.clef);
+    let middle = section
+        .clef_at(&staff, start, e.at)
+        .middle_line()
+        .diatonic_index();
     let high = e.notes.iter().map(|n| n.pitch.diatonic_index()).max()? - middle;
     let low = middle - e.notes.iter().map(|n| n.pitch.diatonic_index()).min()?;
     Some(if high >= low {
@@ -164,8 +139,8 @@ pub(super) fn flip(
             .enumerate()
             .find(|(_, l)| l.id == *id)
             .ok_or_else(|| EditError::NotFound(id.clone()))?;
-        let default = match line.line_type.as_str() {
-            "slur" => {
+        let default = match line.kind() {
+            Some(LineKind::Slur) => {
                 let up = [&line.from, &line.to].iter().all(|e| {
                     let stem = find_event(section, e).and_then(|(s, v, i)| {
                         section.staves[&s].voices[v][i]
@@ -180,8 +155,8 @@ pub(super) fn flip(
                     Placement::Above
                 }
             }
-            t if t.starts_with("hairpin") => Placement::Below,
-            "ottava.8vb" | "ottava.15mb" | "pedal" => Placement::Below,
+            _ if line.is_hairpin() => Placement::Below,
+            Some(LineKind::Ottava8vb | LineKind::Ottava15mb | LineKind::Pedal) => Placement::Below,
             _ => Placement::Above,
         };
         let new = other_side(line.placement.unwrap_or(default));

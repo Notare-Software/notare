@@ -56,6 +56,7 @@ fn run(with: With, codes: impl Iterator<Item = KeyCode>) -> Vec<KeyPress> {
 }
 
 /// Note entry, by group, for one key set.
+#[expect(clippy::too_many_lines, reason = "one list")]
 fn note_keys(laptop: bool) -> Vec<(&'static str, Vec<Row>)> {
     use With::*;
     // The keys that differ between the sets.
@@ -338,6 +339,7 @@ fn note_keys(laptop: bool) -> Vec<(&'static str, Vec<Row>)> {
 }
 
 /// Dorico's keys, by group.
+#[expect(clippy::too_many_lines, reason = "one list")]
 fn dorico_keys() -> Vec<(&'static str, Vec<Row>)> {
     use With::*;
     let letter = |with, c| vec![k(with, Letter(c))];
@@ -704,7 +706,7 @@ fn dorico_sheet() -> String {
 fn pressed(profile: Profile, key: KeyPress, active: bool) -> Effect {
     let mut doc = Document::new(new_score(Template::LeadSheet, "T"));
     let mut input = NoteInput::default();
-    input.profile = profile;
+    input.prefs.profile = profile;
     let section = doc.score().arrangement[0].section_id.clone();
     input.start(Caret {
         loc: Loc {
@@ -722,7 +724,7 @@ fn pressed(profile: Profile, key: KeyPress, active: bool) -> Effect {
         input.active = false;
     }
     // Y types a rest only while rests are on.
-    input.rest_mode = active && key.code == Letter('y');
+    input.dorico.rest_mode = active && key.code == Letter('y');
     input.key(&mut doc, key)
 }
 

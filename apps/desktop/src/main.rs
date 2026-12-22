@@ -44,7 +44,7 @@ use notare_engine::input::Profile;
 use notare_engine::templates::{self, Template};
 use notare_vello::backend::Decision;
 
-use app::{Editor, Message};
+use app::{Editor, Message, OverlayMessage, WindowMessage};
 use prefs::Preferences;
 
 fn main() -> iced::Result {
@@ -112,8 +112,9 @@ fn boot(
     }
     let scale = window::latest()
         .and_then(window::scale_factor)
-        .map(Message::ScaleFactor);
-    let dark = system::theme().map(|mode| Message::SystemDark(mode == iced::theme::Mode::Dark));
+        .map(|v| Message::Window(WindowMessage::ScaleFactor(v)));
+    let dark = system::theme()
+        .map(|mode| Message::Window(WindowMessage::SystemDark(mode == iced::theme::Mode::Dark)));
     let task = if smoke_test {
         Task::batch([dark, scale]).chain(smoke::screenshot().map(Message::Smoke))
     } else {
@@ -128,7 +129,7 @@ fn view(editor: &Editor) -> Element<'_, Message> {
 
 fn subscription(editor: &Editor) -> Subscription<Message> {
     // Keys no widget took (a focused text box keeps its own keys).
-    let dorico = editor.input.profile == Profile::Dorico;
+    let dorico = editor.input.prefs.profile == Profile::Dorico;
     let keys = keyboard::listen()
         .with(dorico)
         .filter_map(|(dorico, event)| match event {
@@ -148,20 +149,29 @@ fn subscription(editor: &Editor) -> Subscription<Message> {
             _ => None,
         });
     let window = event::listen_with(|event, status, _| match event {
-        iced::Event::Window(window::Event::Rescaled(s)) => Some(Message::ScaleFactor(s)),
-        iced::Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => Some(Message::Modifiers(m)),
+        iced::Event::Window(window::Event::Rescaled(s)) => {
+            Some(Message::Window(WindowMessage::ScaleFactor(s)))
+        }
+        iced::Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => {
+            Some(Message::Window(WindowMessage::Modifiers(m)))
+        }
         // A text field takes Esc for itself; one that floats closes too.
         iced::Event::Keyboard(keyboard::Event::KeyPressed {
             key: keyboard::Key::Named(keyboard::key::Named::Escape),
             ..
-        }) if status == event::Status::Captured => Some(Message::FieldEscape),
+        }) if status == event::Status::Captured => {
+            Some(Message::Overlay(OverlayMessage::FieldEscape))
+        }
         _ => None,
     });
-    let theme =
-        system::theme_changes().map(|mode| Message::SystemDark(mode == iced::theme::Mode::Dark));
+    let theme = system::theme_changes()
+        .map(|mode| Message::Window(WindowMessage::SystemDark(mode == iced::theme::Mode::Dark)));
     let mut all = vec![keys, window, theme];
     if !editor.shell.toasts.is_empty() {
-        all.push(iced::time::every(Duration::from_millis(250)).map(Message::Tick));
+        all.push(
+            iced::time::every(Duration::from_millis(250))
+                .map(|v| Message::Overlay(OverlayMessage::Tick(v))),
+        );
     }
     Subscription::batch(all)
 }

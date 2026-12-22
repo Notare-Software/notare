@@ -1,0 +1,159 @@
+//! Commands on bars and passages. They check what is asked for; [`super::passage`]
+//! does the work.
+
+use notare_model::{Fraction, Score, Section};
+
+use super::command::{Loc, Passage};
+use super::lookup::{check_staff, section_mut};
+use super::place::{place, shift_after};
+use super::{EditError, Outcome, passage};
+use crate::bars;
+
+pub(super) fn add_bar(
+    score: &mut Score,
+    section: String,
+    staff: String,
+) -> Result<Outcome, EditError> {
+    let mut out = Outcome::default();
+    check_staff(score, &staff)?;
+    let s = section_mut(score, &section)?;
+    let at = passage::next_bar_start(s);
+    let len = bars::time_at(s, at).bar_length();
+    let loc = Loc {
+        section: section.clone(),
+        staff,
+        voice: 0,
+    };
+    let (id, end) = place(s, &loc, at, len, Vec::new());
+    out.event = Some((section, id));
+    out.next_at = Some(end);
+    Ok(out)
+}
+
+pub(super) fn insert_bar(
+    score: &mut Score,
+    section: String,
+    at: Fraction,
+) -> Result<Outcome, EditError> {
+    let mut out = Outcome::default();
+    let s = section_mut(score, &section)?;
+    // Notes never cross a bar start, so nothing needs cutting.
+    let len = bars::time_at(s, at).bar_length();
+    shift_after(s, at, len);
+    out.next_at = Some(at);
+    Ok(out)
+}
+
+pub(super) fn delete_bars(
+    score: &mut Score,
+    section: String,
+    from: Fraction,
+    to: Fraction,
+) -> Result<Outcome, EditError> {
+    let mut out = Outcome::default();
+    if to <= from {
+        return Err(EditError::Invalid("nothing to delete"));
+    }
+    let s = section_mut(score, &section)?;
+    passage::delete_bars(s, &section, from, to);
+    out.next_at = Some(from);
+    Ok(out)
+}
+
+pub(super) fn flip(
+    score: &mut Score,
+    section: String,
+    events: Vec<String>,
+    lines: Vec<String>,
+) -> Result<Outcome, EditError> {
+    passage::flip(score, &section, &events, &lines)?;
+    Ok(Outcome::default())
+}
+
+pub(super) fn swap_voices(
+    score: &mut Score,
+    section: String,
+    staff: String,
+    from: Fraction,
+    to: Fraction,
+) -> Result<Outcome, EditError> {
+    check_staff(score, &staff)?;
+    let s = section_mut(score, &section)?;
+    passage::swap_voices(s, &staff, from, to);
+    Ok(Outcome::default())
+}
+
+pub(super) fn move_to_staff(
+    score: &mut Score,
+    section: String,
+    events: Vec<String>,
+    staff: String,
+) -> Result<Outcome, EditError> {
+    let mut out = Outcome::default();
+    check_staff(score, &staff)?;
+    let s = section_mut(score, &section)?;
+    passage::move_to_staff(s, &section, &events, &staff)?;
+    out.event = events.first().map(|e| (section.clone(), e.clone()));
+    Ok(out)
+}
+
+pub(super) fn copy_passage(
+    score: &mut Score,
+    passage: Passage,
+    to_section: String,
+    to_staves: Vec<String>,
+    at: Fraction,
+) -> Result<Outcome, EditError> {
+    let mut out = Outcome::default();
+    if passage.to <= passage.from {
+        return Err(EditError::Invalid("nothing to copy"));
+    }
+    if passage.staves.len() != to_staves.len() {
+        return Err(EditError::Invalid("one target staff per staff copied"));
+    }
+    for staff in passage.staves.iter().chain(&to_staves) {
+        check_staff(score, staff)?;
+    }
+    let source = section_mut(score, &passage.section)?.clone();
+    let first = passage::copy(score, &source, &passage, &to_section, &to_staves, at)?;
+    out.event = first.map(|id| (to_section.clone(), id));
+    out.next_at = Some(at + (passage.to - passage.from));
+    Ok(out)
+}
+
+pub(super) fn paste_passage(
+    score: &mut Score,
+    source: Box<Section>,
+    passage: Passage,
+    to_section: String,
+    to_staves: Vec<String>,
+    at: Fraction,
+) -> Result<Outcome, EditError> {
+    let mut out = Outcome::default();
+    if passage.to <= passage.from {
+        return Err(EditError::Invalid("nothing to paste"));
+    }
+    if passage.staves.len() != to_staves.len() {
+        return Err(EditError::Invalid("one target staff per staff copied"));
+    }
+    for staff in &to_staves {
+        check_staff(score, staff)?;
+    }
+    let first = passage::copy(score, &source, &passage, &to_section, &to_staves, at)?;
+    out.event = first.map(|id| (to_section.clone(), id));
+    out.next_at = Some(at + (passage.to - passage.from));
+    Ok(out)
+}
+
+pub(super) fn clear_passage(score: &mut Score, passage: Passage) -> Result<Outcome, EditError> {
+    let mut out = Outcome::default();
+    if passage.to <= passage.from {
+        return Err(EditError::Invalid("nothing to delete"));
+    }
+    for staff in &passage.staves {
+        check_staff(score, staff)?;
+    }
+    passage::clear(section_mut(score, &passage.section)?, &passage);
+    out.next_at = Some(passage.from);
+    Ok(out)
+}

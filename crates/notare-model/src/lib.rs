@@ -3,19 +3,23 @@
 //! The file stores music, not layout. See `schema/` at the repository root for the
 //! JSON Schema of each format version.
 //!
-//! **Status:** schema version 1 is a draft until the end of Phase 1. Until then it
-//! may change without a migration.
+//! Schema version 1 is frozen. A change to the format gets a new version and a
+//! migration from the one before it (see `docs/file-format.md`).
 
 pub mod container;
 mod fraction;
+mod line_kind;
 mod migrate;
 mod score;
+mod theory;
 mod validate;
 
 pub use container::{ContainerError, Meta, Package, load_bytes, read_package, write_package};
 pub use fraction::{BadDenominator, Fraction};
+pub use line_kind::LineKind;
 pub use migrate::{CURRENT_SCHEMA_VERSION, MIGRATIONS, Migration};
 pub use score::*;
+pub use theory::{STEPS, key_alter};
 pub use validate::{Issue, validate};
 
 use serde_json::Value;

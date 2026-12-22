@@ -12,9 +12,12 @@ use notare_engine::edit::{Command, EntryMode};
 use notare_engine::input::Gallery;
 use notare_theme::{Mode as ChromeMode, PageTheme};
 
-use crate::app::{Editor, EntryAction, Message, Mode, Panel};
+use crate::app::{
+    Editor, EntryAction, FileMessage, InputMessage, Message, Mode, OverlayMessage, Panel,
+    PreviewMessage, ScoreMessage, SectionMessage, ZoomMessage,
+};
 use crate::board::BlockKind;
-use crate::commands::{Cmd, duration};
+use crate::commands::{Cmd, When, duration};
 use crate::keymaps;
 use crate::style::{Density, Look};
 
@@ -257,7 +260,12 @@ impl Editor {
     /// The instrument of the staff with the caret or selection, as an index.
     fn current_instrument(&self) -> Option<usize> {
         let score = self.doc.score();
-        let staff = self.input.caret.as_ref().map(|c| c.loc.staff.clone())?;
+        let staff = self
+            .input
+            .cursor
+            .caret
+            .as_ref()
+            .map(|c| c.loc.staff.clone())?;
         score
             .instruments
             .iter()
@@ -267,22 +275,40 @@ impl Editor {
     /// Whether a command can run now. Commands a later phase adds are shown
     /// but never enabled.
     pub fn can(&self, cmd: Cmd) -> bool {
-        use Cmd::*;
         if cmd.later().is_some() {
             return false;
         }
-        let edit = self.mode == Mode::Edit && !self.read_only;
-        let entry = self.block().and_then(|b| b.entry).is_some();
+        let edit = self.mode == Mode::Edit;
         let section = self.selected_section().is_some();
+        let selection = self.input.cursor.selected.is_some() || self.input.cursor.range.is_some();
+        match cmd.when() {
+            When::Always => true,
+            When::Writable => !self.read_only,
+            When::Edit => edit,
+            When::EditAndSection => edit && section,
+            When::EditAndSelection => edit && selection,
+            When::Editing => self.editing(),
+            When::Selection => self.editing() && selection,
+            When::Place => self.editing() && (section || self.input.cursor.caret.is_some()),
+            When::Section => self.editing() && section,
+            When::Entry => self.editing() && self.block().and_then(|b| b.entry).is_some(),
+            When::Own => self.can_by_own_rule(cmd),
+        }
+    }
+
+    /// The commands with a rule of their own ([`When::Own`]).
+    fn can_by_own_rule(&self, cmd: Cmd) -> bool {
+        use Cmd::*;
+        let edit = self.editing();
+        let entry = self.block().and_then(|b| b.entry);
         match cmd {
-            Save | SaveAs => !self.read_only,
             // An option of one key map.
-            LaptopKeys => keymaps::of(self.input.profile)
+            LaptopKeys => keymaps::of(self.input.prefs.profile)
                 .options
                 .iter()
                 .any(|(c, _)| *c == cmd),
-            Undo => self.doc.undo_label().is_some(),
-            Redo => self.doc.redo_label().is_some(),
+            Undo | UndoHistory => self.doc.undo_label().is_some(),
+            Redo | RedoHistory => self.doc.redo_label().is_some(),
             RemoveInstrument => edit && self.current_instrument().is_some(),
             InstrumentUp => edit && self.current_instrument().is_some_and(|i| i > 0),
             InstrumentDown => {
@@ -290,54 +316,22 @@ impl Editor {
                     .current_instrument()
                     .is_some_and(|i| i + 1 < self.doc.score().instruments.len())
             }
-            SelectSection => self.input.caret.is_some() || self.input.selected.is_some(),
-            MakeEndings => edit && self.endings_range().is_some(),
-            Copy => {
-                self.mode == Mode::Edit
-                    && (self.input.selected.is_some() || self.input.range.is_some())
+            SelectSection => {
+                self.input.cursor.caret.is_some() || self.input.cursor.selected.is_some()
             }
-            Cut => edit && (self.input.selected.is_some() || self.input.range.is_some()),
+            MakeEndings => edit && self.endings_range().is_some(),
             Paste => {
                 edit && self.clipboard.is_some()
-                    && (self.input.range.is_some()
-                        || self.input.selected.is_some()
-                        || self.input.caret.is_some())
+                    && (self.input.cursor.range.is_some()
+                        || self.input.cursor.selected.is_some()
+                        || self.input.cursor.caret.is_some())
             }
-            SelectAll => self.mode == Mode::Edit && section,
-            UndoHistory => self.doc.undo_label().is_some(),
-            RedoHistory => self.doc.redo_label().is_some(),
             FindNext => !self.shell.find_query.is_empty(),
-            GoToBar => self.mode == Mode::Edit && section,
-            Repeat | Respell | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | DeleteBars
-            | HalfStepUp | HalfStepDown => {
-                edit && (self.input.selected.is_some() || self.input.range.is_some())
-            }
-            Slur | Hairpin | Diminuendo | Lines => {
-                edit && (self.input.selected.is_some() || self.input.range.is_some())
-            }
-            AddBar | InsertBar | Clef | Barline | StaffText | SystemText => {
-                edit && (section || self.input.caret.is_some())
-            }
-            Duration(_) | DoubleDot | BarRest | Appoggiatura | Tuplet(_) | StickyTuplets
-            | ReinputPitches | ForceDuration | NoteTools | TupletRatio | Ornaments | Holds
-            | Marcato | Staccatissimo | Fermata | BreathMark | Caesura | PadLayout(_)
-            | NextPadLayout => edit,
-            NoteInput | Insert | Dot | Rest | Natural | Sharp | Flat | Voice(_) | Triplet
-            | Grace | Tie | Accent | Staccato | Tenuto | Dynamic | Lyrics | ChordSymbol
-            | Expression | Technique | RehearsalMark => edit,
             // Ways of typing only Dorico has.
-            ChordMode | PitchFirst => edit && self.input.profile.latches(),
-            Keypad => self.mode == Mode::Edit,
-            AddInstrument | NewSection => edit,
-            KeySignature | TimeSignature | Tempo => edit && (section || self.input.caret.is_some()),
-            RenameSection | Collapse => edit && section,
-            LinkedRepeat | Duplicate | AlternateEnding | DeleteSection => edit && entry,
-            SectionUp => edit && self.block().and_then(|b| b.entry).is_some_and(|e| e > 0),
+            ChordMode | PitchFirst => edit && self.input.prefs.profile.latches(),
+            SectionUp => edit && entry.is_some_and(|e| e > 0),
             SectionDown => {
-                edit && self
-                    .block()
-                    .and_then(|b| b.entry)
-                    .is_some_and(|e| e + 1 < self.doc.score().arrangement.len())
+                edit && entry.is_some_and(|e| e + 1 < self.doc.score().arrangement.len())
             }
             MakeIndependent => {
                 edit && matches!(
@@ -345,52 +339,56 @@ impl Editor {
                     Some(BlockKind::LinkedRepeat { .. })
                 )
             }
-            TransposeUp | TransposeDown => edit && section,
             Shelf => self.mode == Mode::Edit && self.board.shelf_y.is_some(),
-            ZoomIn | ZoomOut | Fit | Zoom100 => self.mode == Mode::Edit,
-            _ => true,
+            _ => {
+                debug_assert!(false, "{cmd:?} has no rule for when it can run");
+                false
+            }
         }
     }
 
     /// Whether a toggle command is on.
     pub fn is_on(&self, cmd: Cmd) -> bool {
         use Cmd::*;
+        if !cmd.is_toggle() {
+            return false;
+        }
         let input = &self.input;
         match cmd {
             NoteInput => input.active,
             Insert => input.mode == EntryMode::Insert,
             Keypad => self.prefs.keypad,
-            Duration(d) => input.duration == duration(d).0,
-            Dot => input.dots == 1,
-            DoubleDot => input.dots == 2,
-            Grace => input.grace == Some(notare_model::Grace::Acciaccatura),
-            Appoggiatura => input.grace == Some(notare_model::Grace::Appoggiatura),
-            StickyTuplets => input.sticky_tuplets,
+            Duration(d) => input.next.duration == duration(d).0,
+            Dot => input.next.dots == 1,
+            DoubleDot => input.next.dots == 2,
+            Grace => input.next.grace == Some(notare_model::Grace::Acciaccatura),
+            Appoggiatura => input.next.grace == Some(notare_model::Grace::Appoggiatura),
+            StickyTuplets => input.next.sticky_tuplets,
             ReinputPitches => input.reinput,
             ForceDuration => self.doc.force_duration,
-            ChordMode => input.chord_mode,
-            PitchFirst => input.pitch_first,
-            Rest => input.rest_mode,
+            ChordMode => input.dorico.chord_mode,
+            PitchFirst => input.dorico.pitch_first,
+            Rest => input.dorico.rest_mode,
             Accent | Staccato | Tenuto | Marcato | Staccatissimo => {
                 input.active
                     && cmd.action().is_some_and(|a| {
                         matches!(a, notare_engine::input::Action::Articulation(a)
-                            if input.sticky_articulations.contains(&a))
+                            if input.next.sticky_articulations.contains(&a))
                     })
             }
-            LaptopKeys => input.laptop,
+            LaptopKeys => input.prefs.laptop,
             ShortLastBars => self.doc.short_last_bars,
             PadLayout(n) => input.layout.key() == n,
             HidePanels => self.shell.hidden_panels.is_some(),
             Natural => input.shows_accidental(self.doc.score(), 0),
             Sharp => input.shows_accidental(self.doc.score(), 1),
             Flat => input.shows_accidental(self.doc.score(), -1),
-            Voice(v) => input.caret.as_ref().map_or(0, |c| c.loc.voice) == usize::from(v),
-            KeyMap(p) => input.profile == p,
-            DurationCommits => input.duration_commits,
+            Voice(v) => input.cursor.caret.as_ref().map_or(0, |c| c.loc.voice) == usize::from(v),
+            KeyMap(p) => input.prefs.profile == p,
+            DurationCommits => input.prefs.duration_commits,
             EditMode => self.mode == Mode::Edit,
             PreviewMode => self.mode == Mode::Preview,
-            ConcertPitch => !input.instrument_pitch,
+            ConcertPitch => !input.prefs.instrument_pitch,
             Panorama => self.mode == Mode::Preview && self.preview.landscape,
             Wrapped => self.mode == Mode::Preview && !self.preview.landscape,
             Device(d) => self.mode == Mode::Preview && self.preview.device == usize::from(d),
@@ -404,11 +402,15 @@ impl Editor {
             PageDark => self.prefs.page == "dark",
             PageSepia => self.prefs.page == "sepia",
             Compact => self.prefs.compact,
-            _ => false,
+            _ => {
+                debug_assert!(false, "{cmd:?} does not say whether it is on");
+                false
+            }
         }
     }
 
     /// Runs a command from the ribbon, a menu, the Keypad or the palette.
+    #[expect(clippy::too_many_lines, reason = "from before the limit")]
     pub fn run(&mut self, cmd: Cmd) -> Task<Message> {
         use Cmd::*;
         self.shell.context = None;
@@ -431,10 +433,10 @@ impl Editor {
                 self.shell.start = true;
                 return Task::none();
             }
-            New(t) => Message::New(t),
-            Open => Message::Open,
-            Save => Message::Save,
-            SaveAs => Message::SaveAs,
+            New(t) => Message::File(FileMessage::New(t)),
+            Open => Message::File(FileMessage::Open),
+            Save => Message::File(FileMessage::Save),
+            SaveAs => Message::File(FileMessage::SaveAs),
             ScoreInfo => {
                 self.prefs.arrangement_panel = true;
                 self.panel = Panel::Score;
@@ -445,26 +447,26 @@ impl Editor {
                 return Task::none();
             }
             Quit => return iced::exit(),
-            Undo => Message::Undo,
-            Redo => Message::Redo,
+            Undo => Message::Input(InputMessage::Undo),
+            Redo => Message::Input(InputMessage::Redo),
             SelectSection => {
                 let section = self
                     .input
+                    .cursor
                     .caret
                     .as_ref()
                     .map(|c| c.loc.section.clone())
-                    .or_else(|| self.input.selected.as_ref().map(|s| s.0.clone()));
+                    .or_else(|| self.input.cursor.selected.as_ref().map(|s| s.0.clone()));
                 if let Some(b) = section.and_then(|s| self.board.block_of_section(&s)) {
                     self.input.stop();
-                    self.input.selected = None;
-                    return self.update(Message::SelectBlock(b));
+                    self.input.cursor.selected = None;
+                    return self.update(Message::Section(SectionMessage::SelectBlock(b)));
                 }
                 return Task::none();
             }
             SelectNone => {
                 self.input.stop();
-                self.input.selected = None;
-                self.input.range = None;
+                self.input.cursor.deselect();
                 return Task::none();
             }
             SelectAll => {
@@ -484,13 +486,13 @@ impl Editor {
             }
             LaptopKeys => {
                 self.prefs.laptop_keys = !self.prefs.laptop_keys;
-                self.input.laptop = self.prefs.laptop_keys;
+                self.input.prefs.laptop = self.prefs.laptop_keys;
                 self.save_prefs();
                 return Task::none();
             }
             DurationCommits => {
                 self.prefs.duration_commits = !self.prefs.duration_commits;
-                self.input.duration_commits = self.prefs.duration_commits;
+                self.input.prefs.duration_commits = self.prefs.duration_commits;
                 self.save_prefs();
                 return Task::none();
             }
@@ -536,7 +538,7 @@ impl Editor {
                 };
                 let inst = &self.doc.score().instruments[i];
                 let (id, name) = (inst.id.clone(), inst.name.clone());
-                let task = self.update(Message::RemoveInstrument(id));
+                let task = self.update(Message::Score(ScoreMessage::RemoveInstrument(id)));
                 self.toast(format!("Removed {name}"), false, true);
                 return task;
             }
@@ -552,39 +554,42 @@ impl Editor {
                 self.apply(Command::MoveInstrument { from, to });
                 return Task::none();
             }
-            NoteInput => Message::ToggleInput,
-            Insert => Message::InsertMode(!self.is_on(Insert)),
+            NoteInput => Message::Input(InputMessage::Toggle),
+            Insert => Message::Input(InputMessage::InsertMode(!self.is_on(Insert))),
             Keypad => {
                 self.prefs.keypad = !self.prefs.keypad;
                 self.save_prefs();
                 return Task::none();
             }
-            Voice(v) => Message::Voice(usize::from(v)),
-            KeyMap(p) => Message::Profile(p),
+            Voice(v) => Message::Input(InputMessage::Voice(usize::from(v))),
+            KeyMap(p) => Message::Input(InputMessage::Profile(p)),
             RenameSection => {
                 self.prefs.inspector_panel = true;
                 self.status = format!("Set the {} in the Inspector", cmd.name().to_lowercase());
                 return Task::none();
             }
-            NewSection => Message::AddSection,
-            LinkedRepeat => Message::Entry(EntryAction::LinkedRepeat),
-            Duplicate => Message::Entry(EntryAction::Duplicate),
-            MakeIndependent => Message::Entry(EntryAction::MakeIndependent),
-            AlternateEnding => Message::Entry(EntryAction::AddEnding),
-            SectionUp => Message::Entry(EntryAction::Up),
-            SectionDown => Message::Entry(EntryAction::Down),
+            NewSection => Message::Section(SectionMessage::Add),
+            LinkedRepeat => Message::Section(SectionMessage::Entry(EntryAction::LinkedRepeat)),
+            Duplicate => Message::Section(SectionMessage::Entry(EntryAction::Duplicate)),
+            MakeIndependent => {
+                Message::Section(SectionMessage::Entry(EntryAction::MakeIndependent))
+            }
+            AlternateEnding => Message::Section(SectionMessage::Entry(EntryAction::AddEnding)),
+            SectionUp => Message::Section(SectionMessage::Entry(EntryAction::Up)),
+            SectionDown => Message::Section(SectionMessage::Entry(EntryAction::Down)),
             DeleteSection => {
                 let name = self.block().map(|b| b.title.clone()).unwrap_or_default();
                 let before = self.doc.revision();
-                let task = self.update(Message::Entry(EntryAction::Delete));
+                let task =
+                    self.update(Message::Section(SectionMessage::Entry(EntryAction::Delete)));
                 if self.doc.revision() != before {
                     self.toast(format!("Deleted {name}"), false, true);
                 }
                 return task;
             }
-            TransposeUp => Message::TransposeSection(1),
-            TransposeDown => Message::TransposeSection(-1),
-            Collapse => Message::ToggleCollapsed,
+            TransposeUp => Message::Section(SectionMessage::Transpose(1)),
+            TransposeDown => Message::Section(SectionMessage::Transpose(-1)),
+            Collapse => Message::Section(SectionMessage::ToggleCollapsed),
             Shelf => {
                 if let Some(y) = self.board.shelf_y {
                     let (_, sy) = self.camera.to_screen(0.0, y);
@@ -594,18 +599,20 @@ impl Editor {
             }
             EditMode => Message::Mode(Mode::Edit),
             PreviewMode => Message::Mode(Mode::Preview),
-            ConcertPitch => Message::InstrumentPitch(!self.input.instrument_pitch),
-            ZoomIn => Message::Zoom(1.25),
-            ZoomOut => Message::Zoom(0.8),
-            Fit => Message::FitSection,
+            ConcertPitch => Message::Input(InputMessage::InstrumentPitch(
+                !self.input.prefs.instrument_pitch,
+            )),
+            ZoomIn => Message::Zoom(ZoomMessage::By(1.25)),
+            ZoomOut => Message::Zoom(ZoomMessage::By(0.8)),
+            Fit => Message::Zoom(ZoomMessage::FitSection),
             Panorama | Wrapped | Device(_) => {
                 if self.mode != Mode::Preview {
                     let _ = self.update(Message::Mode(Mode::Preview));
                 }
                 match cmd {
-                    Panorama => Message::PreviewLandscape(true),
-                    Wrapped => Message::PreviewLandscape(false),
-                    Device(d) => Message::PreviewDevice(usize::from(d)),
+                    Panorama => Message::Preview(PreviewMessage::Landscape(true)),
+                    Wrapped => Message::Preview(PreviewMessage::Landscape(false)),
+                    Device(d) => Message::Preview(PreviewMessage::Device(usize::from(d))),
                     _ => unreachable!(),
                 }
             }
@@ -644,7 +651,7 @@ impl Editor {
                 open_url("https://github.com/Notare-Software/notare/issues/new");
                 return Task::none();
             }
-            About => Message::About(true),
+            About => Message::Overlay(OverlayMessage::About(true)),
             Copy | Cut => {
                 self.copy_selection(cmd == Cut);
                 return Task::none();
@@ -730,7 +737,7 @@ impl Editor {
             }
             return items;
         }
-        if self.input.range.is_some() {
+        if self.input.cursor.range.is_some() {
             return vec![
                 Some(Cut),
                 Some(Copy),

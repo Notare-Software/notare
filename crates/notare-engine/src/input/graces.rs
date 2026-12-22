@@ -12,7 +12,7 @@ impl NoteInput {
         if !self.active {
             return self.grace_before(doc, kind);
         }
-        self.grace = if self.grace == Some(kind) {
+        self.next.grace = if self.next.grace == Some(kind) {
             None
         } else {
             Some(kind)
@@ -30,7 +30,7 @@ impl NoteInput {
         kind: Grace,
     ) -> Result<Effect, EditError> {
         let pitch = self.to_stored(doc.score(), &caret.loc.staff, shown);
-        self.last = Some(shown);
+        self.next.last = Some(shown);
         let target = doc
             .score()
             .sections
@@ -45,7 +45,7 @@ impl NoteInput {
             })
             .map(|e| e.id.clone());
         let Some(event) = target else {
-            self.pending_graces.push((pitch, kind));
+            self.next.pending_graces.push((pitch, kind));
             return Ok(Effect::State);
         };
         let out = doc.apply(Command::AddGrace {
@@ -65,7 +65,7 @@ impl NoteInput {
         section: &str,
         event: &str,
     ) -> Result<(), EditError> {
-        for (pitch, kind) in std::mem::take(&mut self.pending_graces) {
+        for (pitch, kind) in std::mem::take(&mut self.next.pending_graces) {
             doc.apply_amend(Command::AddGrace {
                 section: section.to_owned(),
                 event: event.to_owned(),
@@ -83,7 +83,7 @@ impl NoteInput {
         kind: Grace,
     ) -> Result<Effect, EditError> {
         // A grace note goes before the selected note, a step above it.
-        let Some((section, event)) = self.selected.clone() else {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(Effect::Status(
                 "Select the note the grace note leads into".into(),
             ));
@@ -105,7 +105,7 @@ impl NoteInput {
             kind,
         })?;
         if out.event.is_some() {
-            self.selected = out.event.clone();
+            self.cursor.selected = out.event.clone();
         }
         Ok(Effect::Edited(out))
     }
@@ -113,6 +113,6 @@ impl NoteInput {
     /// Forgets grace notes waiting for the note they lead into (after Undo
     /// brings back the note they were made from).
     pub fn forget_graces(&mut self) {
-        self.pending_graces.clear();
+        self.next.pending_graces.clear();
     }
 }

@@ -187,7 +187,7 @@ pub fn tip<'a>(
         name = format!("Redo {l}");
     }
     let mut first = row![body(name)].spacing(12).align_y(Alignment::Center);
-    if let Some(key) = cmd.shortcut(editor.input.profile) {
+    if let Some(key) = cmd.shortcut(editor.input.prefs.profile) {
         first = first.push(
             text(key)
                 .size(text_size::MONO)

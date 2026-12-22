@@ -1,6 +1,6 @@
 //! The tempo map: when each moment of the song plays, at the written tempo.
 
-use notare_model::{Fraction, Section, Tempo};
+use notare_model::{Fraction, LineKind, Section, Tempo};
 
 use crate::PerformedEntry;
 use crate::bars::section_length;
@@ -44,9 +44,9 @@ fn ramps(section: &Section) -> Vec<(Fraction, Fraction, f64)> {
         .lines
         .iter()
         .filter_map(|line| {
-            let factor = match line.line_type.as_str() {
-                "rit" => RIT_FACTOR,
-                "accel" => ACCEL_FACTOR,
+            let factor = match line.kind()? {
+                LineKind::Rit => RIT_FACTOR,
+                LineKind::Accel => ACCEL_FACTOR,
                 _ => return None,
             };
             let from = event(&line.from)?.at;

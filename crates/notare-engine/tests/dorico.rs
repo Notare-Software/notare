@@ -21,7 +21,7 @@ fn start(profile: Profile, template: Template, staff: usize) -> (Document, NoteI
     // Most of these tests are about what a key does, not how a note splits.
     doc.force_duration = true;
     let mut input = NoteInput::default();
-    input.profile = profile;
+    input.prefs.profile = profile;
     let section = doc.score().arrangement[0].section_id.clone();
     let staff = doc
         .score()
@@ -275,7 +275,7 @@ fn voices_and_slashes() {
     assert_eq!(voice(&doc, 0, 2), "B4 1/4 slash, B4 1/4 slash");
     // V goes round the staff's voices.
     keys(&mut doc, &mut input, "v");
-    assert_eq!(input.caret.as_ref().unwrap().loc.voice, 0);
+    assert_eq!(input.cursor.caret.as_ref().unwrap().loc.voice, 0);
     keys(&mut doc, &mut input, "v v c");
     assert!(voice(&doc, 0, 2).ends_with("C5 1/4 slash"));
 }
@@ -283,8 +283,8 @@ fn voices_and_slashes() {
 #[test]
 fn the_caret_moves_by_grid_bar_and_staff() {
     let (mut doc, mut input) = start(Profile::Dorico, Template::VoiceAndPiano, 0);
-    let at = |i: &NoteInput| i.caret.as_ref().unwrap().at;
-    let staff = |i: &NoteInput| i.caret.as_ref().unwrap().loc.staff.clone();
+    let at = |i: &NoteInput| i.cursor.caret.as_ref().unwrap().at;
+    let staff = |i: &NoteInput| i.cursor.caret.as_ref().unwrap().loc.staff.clone();
     keys(&mut doc, &mut input, "right");
     assert_eq!(at(&input), f(1, 8));
     keys(&mut doc, &mut input, "A+[ right");
@@ -314,7 +314,7 @@ fn insert_mode_pushes_its_scope_up_to_the_stop() {
         &mut input,
         "6 c d e f C+left right right right right",
     );
-    assert_eq!(input.caret.as_ref().unwrap().at, f(1, 2));
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(1, 2));
     keys(&mut doc, &mut input, "S+A+i C+left i g");
     assert_eq!(voice(&doc, 0, 0), "G4 1/4, C5 1/4, E5 1/4, F5 1/4");
     // A half note pushed over a barline is tied across it.
@@ -346,7 +346,7 @@ fn alt_and_the_arrows_change_the_selection() {
     assert_eq!(voice(&doc, 0, 0), "C5 1/4, E#4 1/4");
     // Later by the grid, longer by the grid, twice as long.
     keys(&mut doc, &mut input, "A+right");
-    assert_eq!(input.caret.as_ref().unwrap().at, f(3, 8));
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(3, 8));
     keys(&mut doc, &mut input, "S+A+right");
     assert_eq!(voice(&doc, 0, 0), "C5 1/4, E#4 3/8");
     keys(&mut doc, &mut input, "C+S+A+right");
@@ -474,7 +474,7 @@ fn a_note_split_for_the_meter_is_changed_as_one() {
     assert_eq!(voice(&doc, 0, 0), "C5 1/4, D#5+F5 1/4~, D#5+F5 1/4");
     keys(&mut doc, &mut input, "A+5");
     assert_eq!(voice(&doc, 0, 0), "C5 1/4, D#5+F5 1/4");
-    assert_eq!(input.caret.as_ref().unwrap().at, f(1, 2));
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(1, 2));
     keys(&mut doc, &mut input, "6 e .");
     assert_eq!(
         voice(&doc, 0, 0),
@@ -503,7 +503,8 @@ fn popovers_write_the_same_in_every_key_map() {
         keys(&mut doc, &mut input, "d e");
         input.stop();
         let first = section(&doc).staves["s-voice"].voices[0][0].id.clone();
-        input.selected = Some((doc.score().arrangement[0].section_id.clone(), first.clone()));
+        input.cursor.selected =
+            Some((doc.score().arrangement[0].section_id.clone(), first.clone()));
         enter(&mut doc, &mut input, Popover::Dynamics, "mf");
         let s = section(&doc);
         assert_eq!((s.time.beats, s.key.fifths), (3, -3), "{profile:?}");
@@ -590,7 +591,7 @@ fn holds_reach_both_staves_of_a_piano_unless_local() {
         .map(|s| s.id.clone())
         .collect();
     let first = section(&doc).staves[&staves[0]].voices[0][0].id.clone();
-    input.selected = Some((sec, first));
+    input.cursor.selected = Some((sec, first));
     input
         .enter(&mut doc, Popover::Holds, "fermata", true)
         .unwrap();
@@ -628,7 +629,7 @@ fn a_pickup_is_typed_after_the_meter() {
     let s = section(&doc);
     assert_eq!((s.time.beats, s.pickup), (3, Some(f(1, 4))));
     keys(&mut doc, &mut input, "C+right");
-    assert_eq!(input.caret.as_ref().unwrap().at, f(1, 4));
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(1, 4));
     assert!(
         input
             .enter(&mut doc, Popover::Time, "4/4,1", false)
@@ -706,7 +707,7 @@ fn f_types_a_note_during_input_and_flips_outside_it() {
     let (mut doc, mut input) = dorico();
     keys(&mut doc, &mut input, "6 c f esc");
     let stem = |doc: &Document, input: &NoteInput| {
-        let (section, event) = input.selected.clone().expect("the last note");
+        let (section, event) = input.cursor.selected.clone().expect("the last note");
         doc.score().sections[&section].staves["s-voice"].voices[0]
             .iter()
             .find(|e| e.id == event)
@@ -723,7 +724,7 @@ fn chord_symbols_stop_twice_in_an_empty_bar() {
     let stops = |profile, meter: &str| {
         let (mut doc, mut input) = start(profile, Template::LeadSheet, 0);
         enter(&mut doc, &mut input, Popover::Time, meter);
-        let loc = input.caret.clone().unwrap().loc;
+        let loc = input.cursor.caret.clone().unwrap().loc;
         let end = bars::section_bars(section(&doc))[0].end();
         let mut stops = input.chord_stops(doc.score(), &loc);
         stops.retain(|at| *at < end);

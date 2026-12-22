@@ -1,17 +1,7 @@
 //! Transposition by interval, which keeps spelling, and respelling to the key
 //! with fewer accidentals.
 
-use notare_model::{Pitch, Section, Step, Transposition};
-
-const STEPS: [Step; 7] = [
-    Step::C,
-    Step::D,
-    Step::E,
-    Step::F,
-    Step::G,
-    Step::A,
-    Step::B,
-];
+use notare_model::{Pitch, STEPS, Section, Step, Transposition};
 
 /// Moves a pitch by an interval: `diatonic` letter steps and `chromatic` half steps.
 ///

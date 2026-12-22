@@ -6,8 +6,8 @@
 //! message to show under the field, which stays open.
 
 use notare_model::{
-    Articulation, BarlineType, Clef, Feel, Fraction, Line, Score, Section, Tempo, Text, TextType,
-    TimeSignature, Transposition,
+    Articulation, BarlineType, Clef, Feel, Fraction, Line, LineKind, Score, Section, Tempo, Text,
+    TextType, TimeSignature, Transposition,
 };
 
 use super::*;
@@ -251,7 +251,7 @@ enum Dynamic {
     Text(String),
     /// A hairpin with the dynamics at its ends.
     Hairpin {
-        kind: &'static str,
+        kind: LineKind,
         from: Option<String>,
         to: Option<String>,
     },
@@ -298,9 +298,9 @@ fn parse_dynamics(text: &str) -> Result<Dynamic, String> {
     };
     Ok(Dynamic::Hairpin {
         kind: if text[at..].starts_with('<') {
-            "hairpin.cresc"
+            LineKind::Crescendo
         } else {
-            "hairpin.dim"
+            LineKind::Diminuendo
         },
         from: end(&text[..at])?,
         to: end(&text[at + 1..])?,
@@ -454,7 +454,7 @@ fn parse_tuplet(text: &str) -> Result<([u32; 2], Option<Fraction>), String> {
 #[derive(Debug, Clone, PartialEq)]
 enum TempoEntry {
     /// `rit.` and `accel.`: a line over the selection, or text.
-    Gradual { line: &'static str, text: String },
+    Gradual { line: LineKind, text: String },
     /// Back to the tempo in force.
     ATempo(String),
     /// Back to the section's own tempo.
@@ -493,13 +493,13 @@ fn parse_tempo(text: &str) -> Result<TempoEntry, String> {
         "rit" | "ritard" | "ritardando" | "rall" | "rallentando"
     ) {
         return Ok(TempoEntry::Gradual {
-            line: "rit",
+            line: LineKind::Rit,
             text: abbreviated(text, bare),
         });
     }
     if matches!(bare, "accel" | "accelerando" | "string" | "stringendo") {
         return Ok(TempoEntry::Gradual {
-            line: "accel",
+            line: LineKind::Accel,
             text: abbreviated(text, bare),
         });
     }
@@ -570,12 +570,12 @@ fn clef_text(clef: Clef) -> &'static str {
 }
 
 /// The line type of an octave line.
-fn ottava(text: &str) -> Option<&'static str> {
+fn ottava(text: &str) -> Option<LineKind> {
     match text.to_lowercase().as_str() {
-        "8va" | "8" => Some("ottava.8va"),
-        "8vb" | "8ba" | "-8" => Some("ottava.8vb"),
-        "15ma" | "15" => Some("ottava.15ma"),
-        "15mb" | "15ba" | "-15" => Some("ottava.15mb"),
+        "8va" | "8" => Some(LineKind::Ottava8va),
+        "8vb" | "8ba" | "-8" => Some(LineKind::Ottava8vb),
+        "15ma" | "15" => Some(LineKind::Ottava15ma),
+        "15mb" | "15ba" | "-15" => Some(LineKind::Ottava15mb),
         _ => None,
     }
 }
@@ -710,7 +710,7 @@ impl NoteInput {
         if self.waits_for_note(doc.score(), popover, text) {
             // Read it now, so a mistake shows while the field is open.
             self.check(popover, text)?;
-            self.next_note.push((popover, text.to_owned(), local));
+            self.waiting_marks.push((popover, text.to_owned(), local));
             return Ok(Effect::Status(format!("“{text}” goes on the next note")));
         }
         self.on_gap_rest(doc, |input, doc| input.write(doc, popover, text, local))
@@ -720,15 +720,15 @@ impl NoteInput {
     /// note at the caret yet.
     fn waits_for_note(&self, score: &Score, popover: Popover, text: &str) -> bool {
         self.active
-            && self.profile.marks_at_caret()
+            && self.prefs.profile.marks_at_caret()
             && popover.on_notes(text)
-            && self.caret.is_some()
+            && self.cursor.caret.is_some()
             && self.note_at_caret(score).is_none()
     }
 
     /// The note, not a rest, that starts at the caret.
     fn note_at_caret(&self, score: &Score) -> Option<(String, String)> {
-        let c = self.caret.as_ref()?;
+        let c = self.cursor.caret.as_ref()?;
         let e = score
             .sections
             .get(&c.loc.section)?
@@ -761,7 +761,7 @@ impl NoteInput {
     /// Writes the markings that waited for the note just typed, as part of
     /// typing it.
     pub(super) fn write_waiting(&mut self, doc: &mut Document) -> Result<(), EditError> {
-        for (popover, text, local) in std::mem::take(&mut self.next_note) {
+        for (popover, text, local) in std::mem::take(&mut self.waiting_marks) {
             let mut commands = Commands::default();
             let written = self.marking(doc.score(), popover, &text, local, &mut commands);
             if written.is_err() {
@@ -771,7 +771,7 @@ impl NoteInput {
                 doc.apply_amend(c)?;
             }
             if commands.close {
-                self.close_lines_where(doc, |t| t.starts_with("hairpin"))?;
+                self.close_lines_where(doc, Line::is_hairpin)?;
             }
             if let Some(kind) = commands.open {
                 self.open_line_amended(doc, kind)?;
@@ -810,7 +810,7 @@ impl NoteInput {
             .apply_all(popover.title(), commands.list)
             .map_err(failed)?;
         if commands.close {
-            self.close_lines_where(doc, |t| t.starts_with("hairpin"))
+            self.close_lines_where(doc, Line::is_hairpin)
                 .map_err(failed)?;
         }
         if let Some(kind) = commands.open {
@@ -824,13 +824,13 @@ impl NoteInput {
     }
 
     /// Starts a line on the note just typed, as part of the last undo step.
-    fn open_line_amended(&mut self, doc: &mut Document, kind: &str) -> Result<(), EditError> {
-        let Some((section, event)) = self.selected.clone() else {
+    fn open_line_amended(&mut self, doc: &mut Document, kind: LineKind) -> Result<(), EditError> {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(());
         };
         let out = doc.apply_amend(Command::AddLine {
             section: section.clone(),
-            kind: kind.to_owned(),
+            kind: kind.as_str().to_owned(),
             from: event.clone(),
             to: event,
         })?;
@@ -842,11 +842,11 @@ impl NoteInput {
 
     /// The notes a marking goes on, one span for each staff it is written to.
     fn spans(&self, score: &Score, local: bool, whole: bool) -> Option<(String, Vec<Span>)> {
-        let Some(r) = self.range.as_ref().filter(|_| !self.active) else {
-            let at_caret = (self.active && self.profile.marks_at_caret())
+        let Some(r) = self.cursor.range.as_ref().filter(|_| !self.active) else {
+            let at_caret = (self.active && self.prefs.profile.marks_at_caret())
                 .then(|| self.note_at_caret(score))
                 .flatten();
-            let (section, event) = at_caret.or_else(|| self.selected.clone())?;
+            let (section, event) = at_caret.or_else(|| self.cursor.selected.clone())?;
             if whole && !local {
                 // Every staff of the instrument, where a note starts too.
                 let (loc, at) = locate(score, &section, &event).ok()?;
@@ -985,7 +985,7 @@ impl NoteInput {
             Popover::Clef => {
                 let clef = parse_clef(text)
                     .ok_or_else(|| format!("“{text}” is not a clef (try treble or bass)"))?;
-                let staves = match self.range.as_ref().filter(|_| !self.active) {
+                let staves = match self.cursor.range.as_ref().filter(|_| !self.active) {
                     Some(r) => r.staves.clone(),
                     None => vec![loc.staff],
                 };
@@ -1050,9 +1050,9 @@ impl NoteInput {
             kind,
             text: text.to_owned(),
         };
-        let line = |kind: &str, to: String| Command::AddLine {
+        let line = |kind: LineKind, to: String| Command::AddLine {
             section: section.clone(),
-            kind: kind.to_owned(),
+            kind: kind.as_str().to_owned(),
             from: from.clone(),
             to,
         };
@@ -1113,7 +1113,7 @@ impl NoteInput {
             },
             Popover::Techniques => out.list.push(add_text(&from, TextType::Technique, text)),
             Popover::Ornaments => match ornament(text)? {
-                "trill" => out.list.push(line("trill", to)),
+                LineKind::Trill => out.list.push(line(LineKind::Trill, to)),
                 kind => {
                     if from == end {
                         return Err("A glissando needs a note after it".into());
@@ -1184,13 +1184,13 @@ impl NoteInput {
             TempoEntry::Gradual { line, text } => {
                 let first = self
                     .spans(score, false, false)
-                    .filter(|_| self.range.is_some() && !self.active)
+                    .filter(|_| self.cursor.range.is_some() && !self.active)
                     .and_then(|(_, spans)| spans.into_iter().next())
                     .filter(|x| x.from != x.to);
                 out.list.push(match first {
                     Some(span) => Command::AddLine {
                         section: section.to_owned(),
-                        kind: line.to_owned(),
+                        kind: line.as_str().to_owned(),
                         from: span.from,
                         to: span.to,
                     },
@@ -1267,9 +1267,7 @@ impl NoteInput {
                 for _ in 1..n {
                     to = edit::bar_at(s, to).1;
                 }
-                self.selected = None;
-                self.range = None;
-                self.chord_note = None;
+                self.cursor.clear_selection();
                 vec![Command::DeleteBars {
                     section,
                     from: start,
@@ -1279,7 +1277,7 @@ impl NoteInput {
             BarsEntry::Barline(style) => {
                 // The barline at the caret, or the one that ends the
                 // selection's bar.
-                let selected = self.range.as_ref().filter(|_| !self.active);
+                let selected = self.cursor.range.as_ref().filter(|_| !self.active);
                 let at = match selected {
                     Some(r) if edit::bar_at(s, r.to).0 == r.to => r.to,
                     Some(r) => edit::bar_at(s, r.to).1,
@@ -1295,7 +1293,7 @@ impl NoteInput {
         };
         let out = doc.apply_all(Popover::Bars.title(), commands)?;
         if let BarsEntry::Delete(_) = entry
-            && let Some(c) = &mut self.caret
+            && let Some(c) = &mut self.cursor.caret
         {
             c.at = start;
         }
@@ -1408,7 +1406,7 @@ impl NoteInput {
                     .get(staff)
                     .and_then(|c| c.clef_changes.iter().find(|c| c.at == *at))
                     .map(|c| c.clef);
-                let clef = change.or_else(|| staff_info(score, staff).map(|(_, c)| c))?;
+                let clef = change.or_else(|| score.staff(staff).map(|(_, s)| s.clef))?;
                 (Popover::Clef, clef_text(clef).to_owned())
             }
             Marking::RehearsalMark(at) => {
@@ -1440,11 +1438,10 @@ impl NoteInput {
         // Where the marking is, as a place to write it again.
         let mut there = self.clone();
         there.active = false;
-        there.range = None;
-        there.selected = None;
+        there.cursor.deselect();
         let place = |there: &mut NoteInput, staff: Option<String>, at: Fraction| {
             if let Some(staff) = staff.or_else(|| all_staves(score).into_iter().next()) {
-                there.caret = Some(Caret {
+                there.cursor.caret = Some(Caret {
                     loc: Loc {
                         section: section.clone(),
                         staff,
@@ -1473,7 +1470,7 @@ impl NoteInput {
                         section: section.clone(),
                         id: id.clone(),
                     });
-                    there.selected = t.event.clone().map(|e| (section.clone(), e));
+                    there.cursor.selected = t.event.clone().map(|e| (section.clone(), e));
                 }
                 (!remove && !words).then_some(kind)
             }
@@ -1490,7 +1487,7 @@ impl NoteInput {
                     event_ref(score, &section, &l.to),
                     locate(score, &section, &l.to),
                 ) {
-                    there.range = Some(Range {
+                    there.cursor.range = Some(Range {
                         section: section.clone(),
                         staves: vec![a.staff],
                         from,
@@ -1581,15 +1578,15 @@ struct Commands {
     /// End the hairpins being drawn.
     close: bool,
     /// Then start a line that grows with each note typed.
-    open: Option<&'static str>,
+    open: Option<LineKind>,
 }
 
 /// The line type of an ornament entry.
-fn ornament(text: &str) -> Result<&'static str, String> {
+fn ornament(text: &str) -> Result<LineKind, String> {
     let lower = text.to_lowercase();
     match lower.trim_end_matches('.') {
-        "tr" | "trill" => return Ok("trill"),
-        "gliss" | "glissando" => return Ok("glissando"),
+        "tr" | "trill" => return Ok(LineKind::Trill),
+        "gliss" | "glissando" => return Ok(LineKind::Glissando),
         _ => {}
     }
     let word = lower.split_whitespace().next().unwrap_or_default();
@@ -1659,14 +1656,14 @@ fn text_popover(t: &Text) -> Popover {
 
 /// The popover a line opens in and the entry that makes it.
 fn line_text(l: &Line) -> Option<(Popover, String)> {
-    let (popover, text) = match l.line_type.as_str() {
-        "hairpin.cresc" => (Popover::Dynamics, "<"),
-        "hairpin.dim" => (Popover::Dynamics, ">"),
-        "trill" => (Popover::Ornaments, "tr"),
-        "glissando" => (Popover::Ornaments, "gliss"),
-        "rit" => (Popover::Tempo, "rit."),
-        "accel" => (Popover::Tempo, "accel."),
-        t => (Popover::Clef, t.strip_prefix("ottava.")?),
+    let (popover, text) = match l.kind() {
+        Some(LineKind::Crescendo) => (Popover::Dynamics, "<"),
+        Some(LineKind::Diminuendo) => (Popover::Dynamics, ">"),
+        Some(LineKind::Trill) => (Popover::Ornaments, "tr"),
+        Some(LineKind::Glissando) => (Popover::Ornaments, "gliss"),
+        Some(LineKind::Rit) => (Popover::Tempo, "rit."),
+        Some(LineKind::Accel) => (Popover::Tempo, "accel."),
+        _ => (Popover::Clef, l.line_type.strip_prefix("ottava.")?),
     };
     Some((popover, text.to_owned()))
 }
@@ -1732,7 +1729,7 @@ mod tests {
         assert_eq!(
             parse_tempo("rit"),
             Ok(TempoEntry::Gradual {
-                line: "rit",
+                line: LineKind::Rit,
                 text: "rit.".into()
             })
         );
@@ -1748,7 +1745,7 @@ mod tests {
         assert_eq!(
             parse_dynamics("mp<f"),
             Ok(Dynamic::Hairpin {
-                kind: "hairpin.cresc",
+                kind: LineKind::Crescendo,
                 from: Some("mp".into()),
                 to: Some("f".into())
             })

@@ -70,7 +70,7 @@ impl NoteInput {
         use KeyCode::*;
         let m = key.mods;
         let plain = !m.command && !m.alt && !m.shift;
-        if self.laptop
+        if self.prefs.laptop
             && let Some(effect) = self.sibelius_laptop(doc, key)
         {
             return effect;
@@ -129,15 +129,15 @@ impl NoteInput {
                 if m.shift {
                     self.stop_lines(doc, true)
                 } else {
-                    self.start_line(doc, "slur")
+                    self.start_line(doc, LineKind::Slur)
                 }
             }
             Letter('h') if !m.command && !m.alt => self.start_line(
                 doc,
                 if m.shift {
-                    "hairpin.dim"
+                    LineKind::Diminuendo
                 } else {
-                    "hairpin.cresc"
+                    LineKind::Crescendo
                 },
             ),
             Letter('l') if !m.command && !m.alt => {
@@ -224,12 +224,12 @@ impl NoteInput {
                 Digit(9) => self.keypad_accidental(doc, -1),
                 Dot => self.toggle_dot(doc),
                 // The top row: / * - on Windows and Linux, = / * on a Mac.
-                Equal if self.mac_keypad => self.articulation(doc, Articulation::Accent),
-                Slash if self.mac_keypad => self.articulation(doc, Articulation::Staccato),
-                Star if self.mac_keypad => self.articulation(doc, Articulation::Tenuto),
+                Equal if self.prefs.mac_keypad => self.articulation(doc, Articulation::Accent),
+                Slash if self.prefs.mac_keypad => self.articulation(doc, Articulation::Staccato),
+                Star if self.prefs.mac_keypad => self.articulation(doc, Articulation::Tenuto),
                 Slash => self.articulation(doc, Articulation::Accent),
                 Star => self.articulation(doc, Articulation::Staccato),
-                Minus if !self.mac_keypad => self.articulation(doc, Articulation::Tenuto),
+                Minus if !self.prefs.mac_keypad => self.articulation(doc, Articulation::Tenuto),
                 _ => Ok(Effect::Unhandled),
             },
             PadLayout::More => match pad {

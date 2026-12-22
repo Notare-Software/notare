@@ -14,6 +14,7 @@ pub struct Issue {
 }
 
 /// Finds broken references and overlapping events. An empty list means the score is consistent.
+#[expect(clippy::too_many_lines, reason = "from before the limit")]
 pub fn validate(score: &Score) -> Vec<Issue> {
     let mut issues = Vec::new();
     let mut issue = |path: String, message: String| issues.push(Issue { path, message });

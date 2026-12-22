@@ -46,7 +46,7 @@ pub enum Action {
     /// Dorico: pitches are typed before their duration, or after it.
     PitchFirst,
     /// Start a line of this type, such as `slur`.
-    Line(&'static str),
+    Line(LineKind),
     /// Offer a list to pick from.
     Gallery(Gallery),
     /// Repeat the selection after itself.
@@ -83,15 +83,15 @@ impl NoteInput {
     }
 
     fn try_run(&mut self, doc: &mut Document, action: Action) -> Result<Effect, EditError> {
-        let next = self.profile.marks_next_note();
-        let latches = self.active && self.profile.latches();
+        let next = self.prefs.profile.marks_next_note();
+        let latches = self.active && self.prefs.profile.latches();
         match action {
             Action::Duration(dur) => self.keypad_duration(doc, dur),
             Action::Dot if next => self.toggle_dot(doc),
             Action::Dot => self.dot(doc),
             Action::DoubleDot => self.double_dot(doc),
             Action::Rest if latches => {
-                self.rest_mode = !self.rest_mode;
+                self.dorico.rest_mode = !self.dorico.rest_mode;
                 Ok(Effect::State)
             }
             Action::Rest => self.type_rest(doc),
@@ -109,7 +109,7 @@ impl NoteInput {
             Action::Articulation(a) if latches => {
                 self.latch_articulations(doc, articulation_slice(a))
             }
-            Action::Articulation(_) if self.selected.is_none() => {
+            Action::Articulation(_) if self.cursor.selected.is_none() => {
                 Ok(Effect::Status("Select a note first".into()))
             }
             Action::Articulation(a) => self.articulation(doc, a),

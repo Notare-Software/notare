@@ -6,8 +6,9 @@ in staff spaces (sp), the gap between two staff lines; device scaling
 multiplies them all equally. The rules apply to Panorama and Wrapped layouts.
 
 The code lives in `crates/notare-layout`: horizontal room in
-`prepare.rs` (`space_bar`), vertical placement in `placement.rs` and
-`Engraver::rows` / `Engraver::system_rows` in `lib.rs`. The test
+`prepare.rs` (`space_bar`), vertical placement in `placement.rs`, the rows
+of one staff in `rows.rs` (`StaffRows::draw` has their order) and the rows
+above the top staff in `system.rs` (`Engraver::system_rows`). The test
 `rule_tests::marks_never_collide` checks every fixture against them.
 
 ## Core model

@@ -10,7 +10,9 @@ use iced::{Alignment, Element, Length};
 use notare_engine::input::Profile;
 use notare_engine::templates;
 
-use crate::app::{Editor, Message, Mode};
+use crate::app::{
+    Editor, InputMessage, Message, PreviewMessage, ScoreMessage, SectionMessage, WindowMessage,
+};
 use crate::commands::Cmd;
 use crate::icons::Icon;
 use crate::keymaps;
@@ -60,6 +62,7 @@ fn group(name: &'static str, items: Vec<Item>) -> Group {
 }
 
 /// The groups of a tab.
+#[expect(clippy::too_many_lines, reason = "one list of the ribbon")]
 pub fn groups(tab: Tab) -> Vec<Group> {
     use Cmd::*;
     use Item::{Large as L, Pick as P, Small as S, Squares as Q};
@@ -335,14 +338,14 @@ fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
     let section = editor
         .selected_section()
         .and_then(|id| editor.doc.score().sections.get(id));
-    let edit = editor.mode == Mode::Edit && !editor.read_only;
+    let edit = editor.editing();
     let width = 150.0;
     let el: Element<'a, Message> = match which {
         Picker::Instrument => widgets::dropdown(
             look,
             templates::INSTRUMENTS.to_vec(),
             None::<&'static str>,
-            |n| Message::AddInstrument(n.to_owned()),
+            |n| Message::Score(ScoreMessage::AddInstrument(n.to_owned())),
         )
         .placeholder("Add instrument…")
         .width(width)
@@ -351,9 +354,11 @@ fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
             let keys: Vec<Choice<i8>> = KEYS.iter().map(|(f, l)| choice(*f, *l)).collect();
             let now = section.and_then(|s| keys.iter().find(|k| k.value == s.key.fifths).cloned());
             if section.is_some() && edit {
-                widgets::dropdown(look, keys, now, |c| Message::SectionKey(c.value))
-                    .width(width)
-                    .into()
+                widgets::dropdown(look, keys, now, |c| {
+                    Message::Section(SectionMessage::Key(c.value))
+                })
+                .width(width)
+                .into()
             } else {
                 disabled_pick(look, "Select a section", width)
             }
@@ -371,7 +376,7 @@ fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
             });
             if section.is_some() && edit {
                 widgets::dropdown(look, times, now, |c| {
-                    Message::SectionTime(c.value.0, c.value.1)
+                    Message::Section(SectionMessage::Time(c.value.0, c.value.1))
                 })
                 .width(110)
                 .into()
@@ -386,11 +391,13 @@ fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
                 .collect();
             let now = profiles
                 .iter()
-                .find(|p| p.value == editor.input.profile)
+                .find(|p| p.value == editor.input.prefs.profile)
                 .cloned();
-            widgets::dropdown(look, profiles, now, |c| Message::Profile(c.value))
-                .width(130)
-                .into()
+            widgets::dropdown(look, profiles, now, |c| {
+                Message::Input(InputMessage::Profile(c.value))
+            })
+            .width(130)
+            .into()
         }
         Picker::Target => {
             let targets = targets(editor);
@@ -398,9 +405,11 @@ fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
                 .iter()
                 .find(|t| t.value == editor.preview.target)
                 .cloned();
-            widgets::dropdown(look, targets, now, |c| Message::PreviewTarget(c.value))
-                .width(width)
-                .into()
+            widgets::dropdown(look, targets, now, |c| {
+                Message::Preview(PreviewMessage::Target(c.value))
+            })
+            .width(width)
+            .into()
         }
     };
     container(el).center_y(Length::Fill).into()
@@ -475,7 +484,7 @@ fn tabs(editor: &Editor) -> Element<'_, Message> {
                 look,
                 if on { Btn::TabActive } else { Btn::Tab },
             ))
-            .on_press(Message::RibbonTab(tab));
+            .on_press(Message::Window(WindowMessage::RibbonTab(tab)));
         // Double-click a tab to collapse or expand the ribbon.
         tabs = tabs.push(mouse_area(b).on_double_click(Message::Run(Cmd::Ribbon)));
     }
@@ -485,7 +494,7 @@ fn tabs(editor: &Editor) -> Element<'_, Message> {
             widgets::hint(look, "Search commands"),
             text(
                 Cmd::Palette
-                    .shortcut(editor.input.profile)
+                    .shortcut(editor.input.prefs.profile)
                     .unwrap_or_default()
             )
             .size(text_size::CAPTION)
