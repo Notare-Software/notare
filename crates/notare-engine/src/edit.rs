@@ -82,6 +82,7 @@ pub struct Outcome {
 }
 
 /// Applies a command to a score directly, without undo.
+#[expect(clippy::too_many_lines, reason = "one line per command")]
 pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
     use Command::*;
     match command {

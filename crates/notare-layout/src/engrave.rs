@@ -433,6 +433,7 @@ fn group_stem_up(events: &[&Ev<'_>], group: &[usize], multi: bool, voice: usize)
 /// Draws one event: noteheads (or a rest), accidentals, ledger lines, dots,
 /// and the stem with its flag when it is not beamed.
 #[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_lines, reason = "from before the limit")]
 fn draw_event(
     out: &mut Out,
     ev: &Ev<'_>,

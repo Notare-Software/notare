@@ -551,6 +551,7 @@ pub(crate) fn time_width(time: TimeSignature) -> f32 {
 }
 
 /// Sets the bar's columns, lead and content width.
+#[expect(clippy::too_many_lines, reason = "from before the limit")]
 fn space_bar(
     bar: &mut BarPlan<'_>,
     performed: &PerformedEntry<'_>,

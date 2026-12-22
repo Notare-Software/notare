@@ -62,6 +62,7 @@ fn group(name: &'static str, items: Vec<Item>) -> Group {
 }
 
 /// The groups of a tab.
+#[expect(clippy::too_many_lines, reason = "one list of the ribbon")]
 pub fn groups(tab: Tab) -> Vec<Group> {
     use Cmd::*;
     use Item::{Large as L, Pick as P, Small as S, Squares as Q};

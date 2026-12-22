@@ -56,6 +56,7 @@ fn run(with: With, codes: impl Iterator<Item = KeyCode>) -> Vec<KeyPress> {
 }
 
 /// Note entry, by group, for one key set.
+#[expect(clippy::too_many_lines, reason = "one list")]
 fn note_keys(laptop: bool) -> Vec<(&'static str, Vec<Row>)> {
     use With::*;
     // The keys that differ between the sets.
@@ -338,6 +339,7 @@ fn note_keys(laptop: bool) -> Vec<(&'static str, Vec<Row>)> {
 }
 
 /// Dorico's keys, by group.
+#[expect(clippy::too_many_lines, reason = "one list")]
 fn dorico_keys() -> Vec<(&'static str, Vec<Row>)> {
     use With::*;
     let letter = |with, c| vec![k(with, Letter(c))];

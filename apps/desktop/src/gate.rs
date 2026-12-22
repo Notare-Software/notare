@@ -301,6 +301,7 @@ fn a_lead_sheet_with_dorico_keys() {
     lead_sheet(Profile::Dorico);
 }
 
+#[expect(clippy::too_many_lines, reason = "one scenario")]
 fn lead_sheet(profile: Profile) {
     let sibelius = profile == Profile::Sibelius;
     let dorico = profile == Profile::Dorico;

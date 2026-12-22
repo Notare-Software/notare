@@ -410,6 +410,7 @@ impl Editor {
     }
 
     /// Runs a command from the ribbon, a menu, the Keypad or the palette.
+    #[expect(clippy::too_many_lines, reason = "from before the limit")]
     pub fn run(&mut self, cmd: Cmd) -> Task<Message> {
         use Cmd::*;
         self.shell.context = None;

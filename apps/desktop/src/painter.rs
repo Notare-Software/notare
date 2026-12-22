@@ -243,6 +243,7 @@ pub struct BoardPainter {
 }
 
 impl Painter for BoardPainter {
+    #[expect(clippy::too_many_lines, reason = "from before the limit")]
     fn frame(&self, width: u32, height: u32, scale: f32) -> Frame {
         let colors = self.palette;
         let mut frame = Frame::new(width, height, colors.desk);

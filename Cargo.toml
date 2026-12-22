@@ -37,6 +37,8 @@ missing_docs = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+# The limit is in clippy.toml. A function over it says why with `#[expect]`.
+too_many_lines = "warn"
 
 # The CPU painter and the layout run in tests and debug builds of the
 # editor; unoptimized they are too slow to use.

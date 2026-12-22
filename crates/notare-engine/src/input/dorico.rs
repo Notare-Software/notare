@@ -24,6 +24,7 @@ const GRID: [i64; 7] = [64, 32, 16, 8, 4, 2, 1];
 
 impl NoteInput {
     /// The Dorico key map.
+    #[expect(clippy::too_many_lines, reason = "one key per line")]
     pub(super) fn dorico(
         &mut self,
         doc: &mut Document,

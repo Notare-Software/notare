@@ -153,6 +153,7 @@ fn paint_both(ed: &mut Editor, name: &str, min: usize) {
 }
 
 #[test]
+#[expect(clippy::too_many_lines, reason = "one scenario")]
 fn a_lead_sheet_with_the_ribbon() {
     use Step::*;
     let mut ed = editor(Template::LeadSheet);

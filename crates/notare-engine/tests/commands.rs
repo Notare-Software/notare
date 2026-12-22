@@ -135,6 +135,7 @@ fn harbor_lights() -> Score {
 }
 
 /// One or more examples of every command, on a fixture that shows what it does.
+#[expect(clippy::too_many_lines, reason = "one example of each command")]
 fn examples() -> Vec<(Score, Command)> {
     use Command::*;
     let verse = || "sec-verse".to_owned();

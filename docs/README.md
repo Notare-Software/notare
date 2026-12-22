@@ -27,5 +27,7 @@
   phase.
 - [Design system](design.md): the logo, brand colors, app icons, and how the
   editor, viewers and website look.
+- [Code map](code-map.md): where things are in the code, and where to add a
+  command, a marking, a key or a file version.
 - [Development](development.md): building, testing, golden images, the CI
   layout, rendering backends and the editor's keys.

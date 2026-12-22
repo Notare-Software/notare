@@ -58,8 +58,7 @@ A CI check fails on pull requests that contain commits without a sign-off.
 
 ## The file format
 
-Once schema version 1 is frozen at the end of Phase 1, any change to the file
-format needs:
+Schema version 1 is frozen, so any change to the file format needs:
 
 - a new `schemaVersion` and a new folder under `schema/`,
 - a migration from the previous version in `crates/notare-model/src/migrate.rs`,
@@ -70,7 +69,12 @@ Never drop unknown fields on load: older editors must not strip newer data.
 ## Code style
 
 - Rust: `rustfmt` defaults, no `unsafe` (the workspace forbids it), public items
-  documented.
+  documented. Clippy refuses a function of more than 150 lines. The few that
+  were longer when the limit came in say so with
+  `#[expect(clippy::too_many_lines)]`; split a new one instead of adding to
+  them, unless it is one long list.
+- The [code map](docs/code-map.md) says where things are and where to add a
+  command, a marking, a key or a file version.
 - TypeScript: strict mode, no `any` in public APIs.
 - Dart: `dart format` and `flutter_lints`, public members documented.
 

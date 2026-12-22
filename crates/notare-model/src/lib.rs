@@ -3,8 +3,8 @@
 //! The file stores music, not layout. See `schema/` at the repository root for the
 //! JSON Schema of each format version.
 //!
-//! **Status:** schema version 1 is a draft until the end of Phase 1. Until then it
-//! may change without a migration.
+//! Schema version 1 is frozen. A change to the format gets a new version and a
+//! migration from the one before it (see `docs/file-format.md`).
 
 pub mod container;
 mod fraction;
