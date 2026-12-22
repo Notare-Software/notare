@@ -363,6 +363,8 @@ impl NoteInput {
         let Some(pitch) = self.caret_pitch(doc.score()) else {
             return Ok(Effect::Unhandled);
         };
+        let caret = self.caret.clone().expect("it has a pitch");
+        let pitch = self.unmarked(doc.score(), &caret.loc, caret.at, pitch);
         self.place_pitch(doc, pitch)
     }
 
@@ -373,7 +375,8 @@ impl NoteInput {
         else {
             return Ok(Effect::Unhandled);
         };
-        let (loc, _) = locate(doc.score(), &section, &event)?;
+        let (loc, at) = locate(doc.score(), &section, &event)?;
+        let shown = self.unmarked(doc.score(), &loc, at, shown);
         let pitch = self.to_stored(doc.score(), &loc.staff, shown);
         let out = doc.apply(Command::AddPitch {
             section,

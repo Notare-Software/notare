@@ -470,31 +470,6 @@ fn chord_symbols_stop_at_rests_and_start_from_a_selected_bar() {
     assert_eq!(at, [4, 5, 6, 8].map(|n| Fraction::new(n, 4)));
 }
 
-/// Delete on a bar takes its Chord Symbols too, when the staff shows them.
-#[test]
-fn deleting_a_bars_content_deletes_its_chord_symbols() {
-    let (mut ed, section, _) = four_notes(Profile::Sibelius);
-    let _ = ed.update(Message::Run(Cmd::ChordSymbol));
-    type_text(&mut ed, &["c ", " ", "g ", " ", "f"]);
-    let _ = ed.update(Message::TextSubmit);
-    let chords = |ed: &Editor| ed.doc.score().sections[&section].chord_symbols.len();
-    assert_eq!(chords(&ed), 3);
-    let b = block_of_section(&ed, &section);
-    // Cut leaves them: the clipboard doesn't hold them.
-    click_bar(&mut ed, b, 0, 0);
-    let _ = ed.update(Message::Run(Cmd::Cut));
-    assert_eq!(chords(&ed), 3);
-    let _ = ed.update(Message::Run(Cmd::Undo));
-    // Delete takes bar 1's and leaves bar 2's, in one undo step.
-    click_bar(&mut ed, b, 0, 0);
-    plain(&mut ed, KeyCode::Delete);
-    assert!(notes(ed.doc.score(), &section, "s-voice").is_empty());
-    assert_eq!(chords(&ed), 1);
-    let _ = ed.update(Message::Run(Cmd::Undo));
-    assert_eq!(chords(&ed), 3);
-    assert_eq!(notes(ed.doc.score(), &section, "s-voice").len(), 4);
-}
-
 /// A duration on the Keypad with an empty bar selected starts note input on
 /// its first beat, with a rest of that value there.
 #[test]
@@ -833,4 +808,95 @@ fn only_the_caret_shows_during_note_input() {
     assert!(ed.input.selected.is_some(), "it is still selected");
     plain(&mut ed, KeyCode::Escape);
     assert_eq!(ed.marks().events.len(), 1);
+}
+
+/// An accidental holds for the rest of the bar, on its own line or space,
+/// until another one is typed.
+#[test]
+fn accidentals_hold_to_the_end_of_the_bar() {
+    for profile in [Profile::Sibelius, Profile::Dorico] {
+        let mut ed = editor(Template::LeadSheet);
+        let _ = ed.update(Message::Profile(profile));
+        let section = ed.selected_section().unwrap().to_owned();
+        let _ = ed.update(Message::ToggleInput);
+        let _ = ed.update(Message::Run(Cmd::Duration(3)));
+        let _ = ed.update(Message::Run(Cmd::Sharp));
+        assert!(ed.is_on(Cmd::Sharp));
+        letters(&mut ed, "c");
+        assert!(!ed.is_on(Cmd::Sharp), "used up");
+        letters(&mut ed, "c d c");
+        let _ = ed.update(Message::Run(Cmd::Natural));
+        letters(&mut ed, "c c");
+        let _ = ed.update(Message::Run(Cmd::Flat));
+        // The next bar starts again.
+        letters(&mut ed, "c c c");
+        let alters: Vec<_> = voice(ed.doc.score(), &section, "s-voice", 0)
+            .iter()
+            .flat_map(|e| e.notes.iter().map(|n| n.pitch.alter))
+            .collect();
+        assert_eq!(alters, [1, 1, 0, 1, 0, 0, -1, -1, 0], "{profile:?}");
+    }
+    // Another octave reads as the key signature.
+    let mut ed = editor(Template::LeadSheet);
+    let section = ed.selected_section().unwrap().to_owned();
+    let _ = ed.update(Message::ToggleInput);
+    let _ = ed.update(Message::Run(Cmd::Duration(3)));
+    let _ = ed.update(Message::Run(Cmd::Sharp));
+    letters(&mut ed, "c g c");
+    let v = voice(ed.doc.score(), &section, "s-voice", 0);
+    let c = |i: usize| (v[i].notes[0].pitch.octave, v[i].notes[0].pitch.alter);
+    assert_eq!(c(0).1, 1);
+    let same = c(2).0 == c(0).0;
+    assert_eq!(c(2).1, i8::from(same));
+}
+
+/// Outside note input the accidental buttons show the selected note's
+/// accidental, and put it on or take it off.
+#[test]
+fn accidental_buttons_follow_the_selected_note() {
+    for profile in Profile::ALL {
+        let (mut ed, section, ids) = four_notes(profile);
+        let lit = |ed: &Editor| [Cmd::Sharp, Cmd::Flat, Cmd::Natural].map(|c| ed.is_on(c));
+        let alters = |ed: &Editor| {
+            voice(ed.doc.score(), &section, "s-voice", 0)
+                .iter()
+                .filter(|e| e.at < Fraction::new(1, 1))
+                .map(|e| e.notes[0].pitch.alter)
+                .collect::<Vec<_>>()
+        };
+        let none = [false; 3];
+        // C D E F: a plain note shows nothing.
+        assert_eq!(lit(&ed), none, "{profile:?}");
+        let _ = ed.update(Message::Run(Cmd::Sharp));
+        assert_eq!(lit(&ed), [true, false, false]);
+        assert_eq!(alters(&ed), [1, 0, 0, 0]);
+        let _ = ed.update(Message::Run(Cmd::Flat));
+        assert_eq!(lit(&ed), [false, true, false]);
+        assert_eq!(alters(&ed), [-1, 0, 0, 0]);
+        let _ = ed.update(Message::Run(Cmd::Flat));
+        assert_eq!(lit(&ed), none);
+        assert_eq!(alters(&ed), [0, 0, 0, 0]);
+        assert!(!ed.input.active, "it doesn't start note input");
+        // A new key keeps the pitches, so in G major the F shows a natural.
+        // Without it the F is sharp, and Sharp then shows that too.
+        let _ = ed.update(Message::Run(Cmd::KeySignature));
+        enter_text(&mut ed, "G");
+        let b = block_of_section(&ed, &section);
+        click_event(&mut ed, b, &ids[3]);
+        assert_eq!(alters(&ed)[3], 0);
+        assert_eq!(lit(&ed), [false, false, true]);
+        let _ = ed.update(Message::Run(Cmd::Natural));
+        assert_eq!(alters(&ed)[3], 1, "back to the key signature");
+        assert_eq!(lit(&ed), none);
+        let _ = ed.update(Message::Run(Cmd::Sharp));
+        assert_eq!((alters(&ed)[3], lit(&ed)), (1, [true, false, false]));
+        let _ = ed.update(Message::Run(Cmd::Sharp));
+        assert_eq!((alters(&ed)[3], lit(&ed)), (1, none));
+        // A rest shows nothing, stored or not.
+        plain(&mut ed, KeyCode::Right);
+        assert_eq!(lit(&ed), none);
+        let before = ed.doc.score().clone();
+        let _ = ed.update(Message::Run(Cmd::Sharp));
+        assert_eq!(*ed.doc.score(), before);
+    }
 }

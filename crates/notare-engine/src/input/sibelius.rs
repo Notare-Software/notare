@@ -219,9 +219,9 @@ impl NoteInput {
                     let dur = duration(d).expect("1 to 6");
                     self.keypad_duration(doc, dur)
                 }
-                Digit(7) => self.accidental(doc, 0),
-                Digit(8) => self.accidental(doc, 1),
-                Digit(9) => self.accidental(doc, -1),
+                Digit(7) => self.keypad_accidental(doc, 0),
+                Digit(8) => self.keypad_accidental(doc, 1),
+                Digit(9) => self.keypad_accidental(doc, -1),
                 Dot => self.toggle_dot(doc),
                 // The top row: / * - on Windows and Linux, = / * on a Mac.
                 Equal if self.mac_keypad => self.articulation(doc, Articulation::Accent),

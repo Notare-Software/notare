@@ -188,10 +188,8 @@ impl NoteInput {
         self.caret.clone()
     }
 
-    /// Clears the selected passage to rests and keeps it selected. Delete
-    /// takes the Chord Symbols of whole bars too (`chords`). Cut leaves them,
-    /// because the clipboard doesn't hold them.
-    pub fn clear_passage(&mut self, doc: &mut Document, chords: bool) -> Result<Effect, EditError> {
+    /// Delete on a passage: clears it to rests and keeps it selected.
+    pub fn clear_passage(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
         let Some(passage) = self.range.as_ref().map(|r| Passage {
             section: r.section.clone(),
             staves: r.staves.clone(),
@@ -201,7 +199,7 @@ impl NoteInput {
         }) else {
             return Ok(Effect::Unhandled);
         };
-        let out = doc.apply(Command::ClearPassage { passage, chords })?;
+        let out = doc.apply(Command::ClearPassage { passage })?;
         Ok(Effect::Edited(out))
     }
 

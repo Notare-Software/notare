@@ -4,7 +4,7 @@
 use notare_engine::bars;
 use notare_engine::edit::{Command, Document, Loc};
 use notare_engine::input::{
-    Caret, Effect, KeyCode, KeyPress, Marking, Mods, NoteInput, Popover, Profile, Range,
+    Caret, Effect, KeyCode, KeyPress, Marking, Mods, NoteInput, Popover, Profile,
 };
 use notare_engine::templates::{Template, new_score};
 use notare_engine::transpose::format_note_name;
@@ -739,35 +739,4 @@ fn chord_symbols_stop_twice_in_an_empty_bar() {
         stops(Profile::Dorico, "4/4"),
         [f(0, 1), f(1, 4), f(1, 2), f(3, 4)]
     );
-}
-
-#[test]
-fn deleting_a_bar_on_a_staff_without_chord_symbols_leaves_them() {
-    let (mut doc, mut input) = start(Profile::Sibelius, Template::VoiceAndPiano, 0);
-    enter(&mut doc, &mut input, Popover::Chords, "gm");
-    input.stop();
-    let shows: Vec<(String, bool)> = doc
-        .score()
-        .instruments
-        .iter()
-        .flat_map(|i| {
-            i.staves
-                .iter()
-                .map(|s| (s.id.clone(), i.show_chord_symbols))
-        })
-        .collect();
-    assert!(shows.iter().any(|s| s.1) && shows.iter().any(|s| !s.1));
-    for (staff, shown) in shows {
-        input.range = Some(Range {
-            section: doc.score().arrangement[0].section_id.clone(),
-            staves: vec![staff],
-            from: f(0, 1),
-            to: f(1, 1),
-        });
-        input.clear_passage(&mut doc, true).unwrap();
-        assert_eq!(section(&doc).chord_symbols.is_empty(), shown);
-        if shown {
-            doc.undo();
-        }
-    }
 }

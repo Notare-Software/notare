@@ -23,6 +23,7 @@ use crate::bars::{self, SectionBar};
 use crate::edit::{self, Command, Document, EditError, EntryMode, InsertScope, Loc, Outcome};
 use crate::transpose;
 
+mod accidentals;
 mod action;
 mod chords;
 mod dorico;
@@ -489,7 +490,7 @@ impl NoteInput {
     }
 
     /// The letter of a key press as a pitch, as written: near the last note
-    /// typed, with the accidental chosen for it or the key signature's.
+    /// typed, with the accidental chosen for it or the one in force there.
     fn letter_pitch(
         &mut self,
         score: &Score,
@@ -497,17 +498,14 @@ impl NoteInput {
         letter: char,
     ) -> Result<Pitch, EditError> {
         let step = step_of(letter).expect("a to g");
-        let section = score
-            .sections
-            .get(&caret.loc.section)
-            .ok_or_else(|| EditError::NoSection(caret.loc.section.clone()))?;
+        if !score.sections.contains_key(&caret.loc.section) {
+            return Err(EditError::NoSection(caret.loc.section.clone()));
+        }
         let reference = self
             .last
             .unwrap_or_else(|| self.middle(score, &caret.loc.staff));
-        let mut pitch = self.in_octave(step, reference);
-        let fifths = self.shown_key(score, section, &caret.loc.staff, caret.at);
-        pitch.alter = self.accidental.take().unwrap_or(key_alter(fifths, step));
-        Ok(pitch)
+        let pitch = self.in_octave(step, reference);
+        Ok(self.spell(score, &caret.loc, caret.at, pitch))
     }
 
     /// The pitch with letter `step` in the octave asked for.
@@ -1061,9 +1059,7 @@ impl NoteInput {
             .last()
             .map(|n| self.to_shown(score, &loc.staff, n.pitch))
             .unwrap_or_else(|| self.middle(score, &loc.staff));
-        let mut pitch = nearest(step, reference);
-        let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
-        pitch.alter = key_alter(fifths, step);
+        let pitch = self.unmarked(score, &loc, at, nearest(step, reference));
         let dur = e.dur;
         let stored = self.to_stored(score, &loc.staff, pitch);
         let out = doc.apply(Command::PlaceEvent {
@@ -1100,9 +1096,7 @@ impl NoteInput {
             .last()
             .map(|n| self.to_shown(score, &loc.staff, n.pitch))
             .unwrap_or_else(|| self.middle(score, &loc.staff));
-        let mut pitch = nearest(step, reference);
-        let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
-        pitch.alter = key_alter(fifths, step);
+        let pitch = self.unmarked(score, &loc, at, nearest(step, reference));
         let stored = self.to_stored(score, &loc.staff, pitch);
         let events = self.pieces_of(doc.score(), &section, &event);
         let out = doc.apply(Command::AddPitches {
@@ -1138,6 +1132,7 @@ impl NoteInput {
             if above { high.pitch } else { low.pitch },
         );
         let pitch = diatonic_shift(from, if above { steps } else { -steps }, fifths);
+        let pitch = self.unmarked(score, &loc, at, pitch);
         let stored = self.to_stored(score, &loc.staff, pitch);
         let events = self.pieces_of(doc.score(), &section, &event);
         let out = doc.apply(Command::AddPitches {
@@ -1213,7 +1208,7 @@ impl NoteInput {
 
     fn delete(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
         if self.range.is_some() && !self.active {
-            return self.clear_passage(doc, true);
+            return self.clear_passage(doc);
         }
         let Some((section, event)) = self.selected.clone() else {
             return Ok(Effect::Unhandled);
@@ -1412,9 +1407,8 @@ impl NoteInput {
                 |n| self.to_shown(score, &caret.loc.staff, n.pitch),
             )
         });
-        let mut pitch = self.in_octave(step, reference);
-        let fifths = self.shown_key(score, section, &caret.loc.staff, e.at);
-        pitch.alter = self.accidental.take().unwrap_or(key_alter(fifths, step));
+        let pitch = self.in_octave(step, reference);
+        let pitch = self.spell(score, &caret.loc, e.at, pitch);
         let stored = self.to_stored(score, &caret.loc.staff, pitch);
         let voice = &section.staves[&caret.loc.staff].voices[caret.loc.voice];
         // Notes tied together are one note to retype.
@@ -2377,7 +2371,7 @@ mod tests {
         press(&mut input, &mut doc, &[k(Enter)]);
         assert_eq!(names(&doc, "s-voice", 0), ["C#5"]);
         press(&mut input, &mut doc, &[k(Escape)]);
-        // A chord: C E G. Alt+Down picks G, Down moves only it.
+        // A chord: C (sharp from earlier in the bar) E G. Alt+Down picks G, Down moves only it.
         input.selected = None;
         start(&doc, &mut input, "s-voice");
         input.caret.as_mut().unwrap().at = f(1, 4);
@@ -2385,7 +2379,7 @@ mod tests {
         press(&mut input, &mut doc, &[k(Digit(3)), k(Digit(3))]);
         press(&mut input, &mut doc, &[mods(Down, false, false, true)]);
         press(&mut input, &mut doc, &[k(Down)]);
-        assert_eq!(names(&doc, "s-voice", 0)[1], "C5+E5+F5");
+        assert_eq!(names(&doc, "s-voice", 0)[1], "C#5+E5+F5");
         // Alt+Up from the bottom picks C; Up moves it to D.
         input.chord_note = None;
         press(&mut input, &mut doc, &[mods(Up, false, false, true)]);

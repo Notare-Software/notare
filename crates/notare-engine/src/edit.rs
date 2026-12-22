@@ -10,10 +10,10 @@
 //! of step with the commands.
 
 use notare_model::{
-    ArrangementEntry, Articulation, Barline, BarlineType, BeamMode, ChordSymbol, Clef, ClefChange,
-    Event, Fraction, Grace, Instrument, Key, KeyChange, Line, Lyric, Note, Pitch, RehearsalMark,
-    Score, Section, StaffContent, StemDirection, Syllabic, Tempo, TempoChange, Text, TextType,
-    TimeChange, TimeSignature, Tuplet, View,
+    AccidentalDisplay, ArrangementEntry, Articulation, Barline, BarlineType, BeamMode, ChordSymbol,
+    Clef, ClefChange, Event, Fraction, Grace, Instrument, Key, KeyChange, Line, Lyric, Note, Pitch,
+    RehearsalMark, Score, Section, StaffContent, StemDirection, Syllabic, Tempo, TempoChange, Text,
+    TextType, TimeChange, TimeSignature, Tuplet, View,
 };
 
 use crate::bars;
@@ -355,6 +355,17 @@ pub enum Command {
         /// One pitch per note, in the event's note order.
         pitches: Vec<Pitch>,
     },
+    /// Sets whether a note shows its accidental. The pitch stays.
+    SetAccidental {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+        /// Index of the note in the event.
+        note: usize,
+        /// `None` shows it only where it is needed.
+        display: Option<AccidentalDisplay>,
+    },
     /// Removes one note of a chord; removing the last note makes a rest.
     RemovePitch {
         /// Section id.
@@ -598,9 +609,6 @@ pub enum Command {
     ClearPassage {
         /// What to clear.
         passage: Passage,
-        /// Also delete the Chord Symbols shown over the bars that are
-        /// cleared from end to end.
-        chords: bool,
     },
     /// Adds pitches to notes and chords, tied on wherever the note they join
     /// is.
@@ -748,6 +756,7 @@ impl Command {
             PlaceTuplet { .. } => "Tuplet",
             AddPitch { .. } | AddPitches { .. } => "Add note to chord",
             SetPitch { .. } | SetPitches { .. } => "Change pitch",
+            SetAccidental { .. } => "Accidental",
             RemovePitch { .. } => "Delete note",
             DeleteEvent { .. } => "Delete",
             SetDuration { .. } => "Change duration",
@@ -1687,6 +1696,20 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
             ev.notes.dedup_by_key(|n| n.pitch);
             out.event = Some((section, event));
         }
+        SetAccidental {
+            section,
+            event,
+            note,
+            display,
+        } => {
+            let ev = event_mut(score, &section, &event)?;
+            let n = ev
+                .notes
+                .get_mut(note)
+                .ok_or(EditError::Invalid("no such note in the chord"))?;
+            n.accidental = display;
+            out.event = Some((section, event));
+        }
         RemovePitch {
             section,
             event,
@@ -2098,23 +2121,14 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
             out.event = first.map(|id| (to_section.clone(), id));
             out.next_at = Some(at + (passage.to - passage.from));
         }
-        ClearPassage { passage, chords } => {
+        ClearPassage { passage } => {
             if passage.to <= passage.from {
                 return Err(EditError::Invalid("nothing to delete"));
             }
             for staff in &passage.staves {
                 check_staff(score, staff)?;
             }
-            // The chord track is the section's: clearing a staff that doesn't
-            // show it leaves it alone.
-            let shown = score.instruments.iter().any(|i| {
-                i.show_chord_symbols && i.staves.iter().any(|s| passage.staves.contains(&s.id))
-            });
-            let section = section_mut(score, &passage.section)?;
-            passage::clear(section, &passage);
-            if chords && shown {
-                passage::clear_chords(section, passage.from, passage.to);
-            }
+            passage::clear(section_mut(score, &passage.section)?, &passage);
             out.next_at = Some(passage.from);
         }
         AddPitches {

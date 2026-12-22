@@ -96,7 +96,7 @@ impl NoteInput {
             }
             Action::Rest => self.type_rest(doc),
             Action::BarRest => self.bar_rest(doc),
-            Action::Accidental(alter) => self.accidental(doc, alter),
+            Action::Accidental(alter) => self.keypad_accidental(doc, alter),
             Action::HalfSteps(by) => self.chromatic(doc, by),
             Action::Respell => self.edit_selected_pitches(doc, |p, _| respell(p)),
             Action::Tie => self.tie(doc),
