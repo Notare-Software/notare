@@ -10,9 +10,10 @@
 //! of step with the commands.
 
 use notare_model::{
-    ArrangementEntry, Articulation, ChordSymbol, Clef, ClefChange, Event, Fraction, Grace,
-    Instrument, Key, KeyChange, Line, Lyric, Note, Pitch, RehearsalMark, Score, Section,
-    StaffContent, Syllabic, Tempo, Text, TextType, TimeChange, TimeSignature, Tuplet, View,
+    ArrangementEntry, Articulation, BeamMode, ChordSymbol, Clef, ClefChange, Event, Fraction,
+    Grace, Instrument, Key, KeyChange, Line, Lyric, Note, Pitch, RehearsalMark, Score, Section,
+    StaffContent, StemDirection, Syllabic, Tempo, Text, TextType, TimeChange, TimeSignature,
+    Tuplet, View,
 };
 
 use crate::bars;
@@ -501,6 +502,24 @@ pub enum Command {
         /// Lines that move to the other side.
         lines: Vec<String>,
     },
+    /// Sets or clears the stem direction of events; `None` is automatic.
+    SetStem {
+        /// Section id.
+        section: String,
+        /// Event ids.
+        events: Vec<String>,
+        /// The direction.
+        stem: Option<StemDirection>,
+    },
+    /// Sets or clears the beam override of events; `None` beams by beat.
+    SetBeam {
+        /// Section id.
+        section: String,
+        /// Event ids.
+        events: Vec<String>,
+        /// The override.
+        beam: Option<BeamMode>,
+    },
     /// Swaps voices 1 and 2 on a staff between two positions.
     SwapVoices {
         /// Section id.
@@ -621,6 +640,8 @@ impl Command {
             AddBar { .. } | InsertBar { .. } => "Add bar",
             DeleteBars { .. } => "Delete bars",
             Flip { .. } => "Flip",
+            SetStem { .. } => "Stem",
+            SetBeam { .. } => "Beam",
             SwapVoices { .. } => "Swap voices",
             MoveToStaff { .. } => "Move to staff",
             CopyPassage { .. } => "Copy",
@@ -1463,7 +1484,9 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
                     staff,
                     voice,
                 };
+                let marks = Attached::of(s, &loc, index);
                 let (id, end) = place(s, &loc, at, dur, pitches);
+                marks.restore(s, &loc, &id, end);
                 out.event = Some((section, id));
                 out.next_at = Some(end);
             }
@@ -1743,6 +1766,24 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
         } => {
             passage::flip(score, &section, &events, &lines)?;
         }
+        SetStem {
+            section,
+            events,
+            stem,
+        } => {
+            for id in &events {
+                event_mut(score, &section, id)?.stem = stem;
+            }
+        }
+        SetBeam {
+            section,
+            events,
+            beam,
+        } => {
+            for id in &events {
+                event_mut(score, &section, id)?.beam = beam;
+            }
+        }
         SwapVoices {
             section,
             staff,
@@ -1820,8 +1861,8 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
 // ---------------------------------------------------------------------------
 // Music helpers
 
-/// The plain note values, longest first: breve to 64th, each also dotted.
-const PLAIN: [(i64, i64); 16] = [
+/// The plain note values, longest first: breve to 128th, each also dotted.
+const PLAIN: [(i64, i64); 18] = [
     (3, 1),
     (2, 1),
     (3, 2),
@@ -1838,6 +1879,8 @@ const PLAIN: [(i64, i64); 16] = [
     (1, 32),
     (3, 128),
     (1, 64),
+    (3, 256),
+    (1, 128),
 ];
 
 /// True when a duration can be written as one note (plain or dotted).
@@ -1861,7 +1904,7 @@ fn plain_values(mut len: Fraction) -> Vec<Fraction> {
             .map(|&(n, d)| Fraction::new(n, d))
             .find(|v| *v <= len)
         else {
-            // Shorter than a 64th: keep the remainder as it is.
+            // Shorter than a 128th: keep the remainder as it is.
             out.push(len);
             break;
         };
@@ -2415,6 +2458,120 @@ fn place(
         first.get_or_insert(id);
     }
     (first.expect("at least one piece"), end)
+}
+
+/// What hangs on an event whose duration changes: [`place`] writes a new
+/// event over it, and these carry its marks across.
+struct Attached {
+    event: Event,
+    graces: Vec<Event>,
+    lyrics: Vec<notare_model::Lyric>,
+    texts: Vec<Text>,
+    lines: Vec<Line>,
+}
+
+impl Attached {
+    fn of(section: &Section, loc: &Loc, index: usize) -> Self {
+        let voice = &section.staves[&loc.staff].voices[loc.voice];
+        let event = voice[index].clone();
+        let on = |id: &str| id == event.id;
+        Attached {
+            graces: voice[..index]
+                .iter()
+                .filter(|e| e.grace.is_some() && e.at == event.at)
+                .cloned()
+                .collect(),
+            lyrics: section
+                .lyrics
+                .iter()
+                .filter(|l| on(&l.event))
+                .cloned()
+                .collect(),
+            texts: section
+                .texts
+                .iter()
+                .filter(|t| t.event.as_deref().is_some_and(on))
+                .cloned()
+                .collect(),
+            lines: section
+                .lines
+                .iter()
+                .filter(|l| on(&l.from) || on(&l.to))
+                .cloned()
+                .collect(),
+            event,
+        }
+    }
+
+    /// Puts back what [`place`] dropped, on event `id`, which ends at `end`.
+    fn restore(self, section: &mut Section, loc: &Loc, id: &str, end: Fraction) {
+        let mut next = next_event_number(section);
+        let voice = &mut section
+            .staves
+            .get_mut(&loc.staff)
+            .expect("just written")
+            .voices[loc.voice];
+        // The last tied piece keeps the ties into the note after it.
+        if let Some(last) = voice
+            .iter_mut()
+            .find(|e| e.grace.is_none() && e.at + e.dur == end)
+        {
+            for n in &mut last.notes {
+                n.tie |= self.event.notes.iter().any(|o| o.tie && o.pitch == n.pitch);
+            }
+        }
+        let Some(i) = voice.iter().position(|e| e.id == id) else {
+            return;
+        };
+        let e = &mut voice[i];
+        e.articulations = self.event.articulations;
+        e.stem = self.event.stem;
+        e.beam = self.event.beam;
+        for n in &mut e.notes {
+            if let Some(o) = self.event.notes.iter().find(|o| o.pitch == n.pitch) {
+                n.accidental = o.accidental;
+            }
+        }
+        let kept = |id: &str| voice.iter().any(|e| e.id == id);
+        if !self.graces.iter().any(|g| kept(&g.id)) {
+            for mut g in self.graces.into_iter().rev() {
+                g.id = format!("e{next}");
+                next += 1;
+                voice.insert(i, g);
+            }
+        }
+        let all: Vec<String> = section
+            .staves
+            .values()
+            .flat_map(|c| c.voices.iter().flatten().map(|e| e.id.clone()))
+            .collect();
+        let old = &self.event.id;
+        for mut l in self.lyrics {
+            l.event = id.to_owned();
+            if !section.lyrics.contains(&l) {
+                section.lyrics.push(l);
+            }
+        }
+        for mut t in self.texts {
+            t.event = Some(id.to_owned());
+            if !section.texts.iter().any(|x| x.id == t.id) {
+                section.texts.push(t);
+            }
+        }
+        for mut l in self.lines {
+            for end in [&mut l.from, &mut l.to] {
+                if end == old {
+                    *end = id.to_owned();
+                }
+            }
+            if all.contains(&l.from)
+                && all.contains(&l.to)
+                && !section.lines.iter().any(|x| x.id == l.id)
+            {
+                section.lines.push(l);
+            }
+        }
+    }
 }
 
 fn set_pitches(e: &mut Event, mut pitches: Vec<Pitch>) {

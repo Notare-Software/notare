@@ -107,6 +107,12 @@ pub const TIME_SIG_9: GlyphMetrics = GlyphMetrics {
     sw: (0.08, -0.996),
     ne: (1.656, 1.004),
 };
+pub const NOTEHEAD_BREVE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0A0,
+    advance: 2.396,
+    sw: (0.0, -0.62),
+    ne: (2.396, 0.62),
+};
 pub const NOTEHEAD_WHOLE: GlyphMetrics = GlyphMetrics {
     codepoint: 0xE0A2,
     advance: 1.688,
@@ -185,6 +191,30 @@ pub const FLAG_32ND_DOWN: GlyphMetrics = GlyphMetrics {
     sw: (0.0, -0.688),
     ne: (1.092, 3.248),
 };
+pub const FLAG_64TH_UP: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE246,
+    advance: 1.048,
+    sw: (0.0, -3.248),
+    ne: (1.044, 1.388),
+};
+pub const FLAG_64TH_DOWN: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE247,
+    advance: 1.1,
+    sw: (0.0, -1.504),
+    ne: (1.092, 3.248),
+};
+pub const FLAG_128TH_UP: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE248,
+    advance: 1.036,
+    sw: (0.0, -3.248),
+    ne: (1.044, 2.132),
+};
+pub const FLAG_128TH_DOWN: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE249,
+    advance: 1.1,
+    sw: (0.0, -2.32),
+    ne: (1.092, 3.248),
+};
 pub const FLAT: GlyphMetrics = GlyphMetrics {
     codepoint: 0xE260,
     advance: 0.904,
@@ -227,6 +257,12 @@ pub const PAREN_RIGHT: GlyphMetrics = GlyphMetrics {
     sw: (0.0, -0.992),
     ne: (0.564, 0.988),
 };
+pub const REST_BREVE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE4E2,
+    advance: 0.504,
+    sw: (0.0, 0.0),
+    ne: (0.5, 1.0),
+};
 pub const REST_WHOLE: GlyphMetrics = GlyphMetrics {
     codepoint: 0xE4E3,
     advance: 1.132,
@@ -262,6 +298,18 @@ pub const REST_32ND: GlyphMetrics = GlyphMetrics {
     advance: 1.452,
     sw: (0.0, -2.0),
     ne: (1.452, 1.704),
+};
+pub const REST_64TH: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE4E9,
+    advance: 1.696,
+    sw: (0.0, -3.012),
+    ne: (1.692, 1.72),
+};
+pub const REST_128TH: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE4EA,
+    advance: 1.94,
+    sw: (0.0, -3.0),
+    ne: (1.94, 2.756),
 };
 pub const ACCENT_ABOVE: GlyphMetrics = GlyphMetrics {
     codepoint: 0xE4A0,

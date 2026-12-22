@@ -133,8 +133,8 @@ Linux).
 `cargo run -p notare-desktop` opens a new lead sheet;
 `cargo run -p notare-desktop -- path/to/song.notare` opens a file. Press **N**
 (Sibelius keys) to start note input at the selected section, or choose a
-value with **1** to **7** (Finale Simple keys); switch key maps in
-**Note Input › Keyboard** on the ribbon or in Preferences.
+value with keypad **1** to **8** (Finale) or **0** to **8** (Finale Laptop);
+switch key maps in **Note Input › Keyboard** on the ribbon or in Preferences.
 
 Every command is also on the ribbon, in the menus and in the **Command
 palette** (Ctrl+Shift+K, or Cmd+Shift+K on macOS; Ctrl+K stays Chord
@@ -144,20 +144,22 @@ a tab) collapses the ribbon, and right-click offers the commands for what is
 under the pointer. Theme (System, Light, Dark), page color and Compact density
 are in **View** and Preferences.
 
-| | Sibelius | Finale Simple |
+| | Sibelius | Finale (Full keyboard) |
 | --- | --- | --- |
-| Note value | Keypad 1–6 (32nd to whole) | 1–7 (64th to whole) |
+| Note value | Keypad 1–6 (32nd to whole) | Keypad 1–8 (64th to double whole) |
 | Dot, rest, tie | Keypad . , 0, Enter | . , 0 or Tab, T |
-| Natural, sharp, flat | Keypad 7, 8, 9 | N, +, − |
+| Natural, sharp, flat | Keypad 7, 8, 9 | N, =, − |
 | Note | A–G (Shift adds to the chord) | A–G, or Enter at the caret |
-| Interval | 1–9 above (Shift: below) | F2–F8 |
+| Interval | 1–9 above (Shift: below) | 1–8 above (Shift: below) |
 | Move pitch | Up, Down; Ctrl for an octave | Alt+Up, Alt+Down |
 | Triplet | Ctrl+3 | 9 |
 
-Both: Alt+1–4 voices, Ctrl+G grace note, Ctrl+L lyrics, Ctrl+K Chord
-Symbols, Ctrl+E expression, Ctrl+T technique, Ctrl+R Rehearsal Mark, Delete,
-Left and Right to move, Escape to stop, Ctrl+Z and Ctrl+Y to undo and redo,
-Ctrl+Shift+P for Preview. With the mouse: in note input, click on the staff
+[Finale keys](finale-keys.md) lists every key of both Finale sets.
+
+Voices are Alt+1–4 (Finale: Shift+Alt+1–4) and a grace note is `;` (Finale:
+Ctrl+G). Both: Ctrl+L lyrics, Ctrl+K Chord Symbols, Ctrl+E expression, Ctrl+T
+technique, Ctrl+R Rehearsal Mark, Delete, Left and Right to move, Escape to
+stop, Ctrl+Z and Ctrl+Y to undo and redo. With the mouse: in note input, click on the staff
 to place the shadow note and Shift-click to add to a chord; scroll to pan,
 Ctrl-scroll to zoom, and hold Space or the middle button to drag.
 

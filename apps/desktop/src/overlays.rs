@@ -15,7 +15,7 @@ use crate::icons::{Icon, brand};
 use crate::shell::ListKind;
 use crate::style::{self, Btn, text_size};
 use crate::widgets::{self, body, caption, heading, hint, title};
-use notare_engine::input::PadLayout as Layout;
+use notare_engine::input::{PadLayout as Layout, Profile};
 
 /// The palette's search field.
 pub const PALETTE_INPUT: &str = "command-palette";
@@ -186,7 +186,12 @@ pub fn list(editor: &Editor) -> Option<Element<'_, Message>> {
 pub fn find_bar(editor: &Editor) -> Option<Element<'_, Message>> {
     let f = editor.shell.find.as_ref()?;
     let look = editor.look();
-    let (placeholder, tip_text) = if f.endings {
+    let (placeholder, tip_text) = if f.tuplet {
+        (
+            "Ratio, such as 5:4",
+            "Enter to make the tuplet · Esc to close",
+        )
+    } else if f.endings {
         ("How many endings", "Enter to make them · Esc to close")
     } else if f.goto {
         ("Bar number", "Enter to go · Esc to close")
@@ -414,6 +419,20 @@ pub(crate) fn keypad_grid(layout: Layout) -> [[Option<Cmd>; 4]; 5] {
     }
 }
 
+/// Finale's keypad: durations 64th to double whole on 1 to 8, as in its Full
+/// keyboard set. In the Laptop Set the same buttons work with the mouse.
+fn finale_grid() -> [[Option<Cmd>; 4]; 5] {
+    use Cmd::*;
+    let d = |n| Some(Duration(n));
+    [
+        [None, Some(Tie), None, Some(HalfStepDown)],
+        [d(0), d(7), Some(Triplet), Some(HalfStepUp)],
+        [d(3), d(2), d(1), None],
+        [d(6), d(5), d(4), Some(NoteInput)],
+        [Some(Rest), None, Some(Dot), None],
+    ]
+}
+
 /// Lays the Keypad out like a numeric keypad: 0 is two keys wide, and +
 /// and Enter are two keys tall. Every key has an outline, empty or not.
 fn keypad_keys<'a>(
@@ -499,7 +518,13 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
     let look = editor.look();
     let cell = 40.0;
     let gap = 4.0;
-    let grid = keypad_keys(editor, keypad_grid(editor.input.layout), cell, gap);
+    let finale = editor.input.profile.is_finale();
+    let grid = if finale {
+        finale_grid()
+    } else {
+        keypad_grid(editor.input.layout)
+    };
+    let grid = keypad_keys(editor, grid, cell, gap);
     let mut tabs = row![].spacing(2);
     let used = layouts_in_use(editor);
     for layout in Layout::ALL {
@@ -549,6 +574,20 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
             .gap(6),
         );
     }
+    // Finale has one layout; name its key set where the tabs would be.
+    let tabs: Element<'_, Message> = if finale {
+        caption(
+            look,
+            if editor.input.profile == Profile::FinaleLaptop {
+                "Finale, Laptop Set"
+            } else {
+                "Finale, Full keyboard"
+            },
+        )
+        .into()
+    } else {
+        tabs.into()
+    };
     let grip = mouse_area(
         row![
             widgets::icon(Icon::GripHorizontal, 16.0, look.chrome.text_secondary),
@@ -624,15 +663,8 @@ pub fn preferences(editor: &Editor) -> Option<Element<'_, Message>> {
             section(
                 "Keyboard",
                 column![
-                    toggles(&[Cmd::Sibelius, Cmd::Finale]),
-                    checkbox(editor.prefs.laptop_keys)
-                        .label(
-                            "Laptop keys (Sibelius): the number row is the Keypad, \
-                             Shift+1 to 9 add intervals"
-                        )
-                        .on_toggle(|_| Message::Run(Cmd::LaptopKeys))
-                        .text_size(text_size::BODY)
-                        .style(style::check(look)),
+                    toggles(&[Cmd::Sibelius, Cmd::Finale, Cmd::FinaleLaptop]),
+                    keyboard_option(editor),
                     checkbox(editor.prefs.short_last_bars)
                         .label(
                             "Allow a short last bar: when off, the rest of a \
@@ -678,6 +710,49 @@ pub fn preferences(editor: &Editor) -> Option<Element<'_, Message>> {
     .width(480)
     .style(style::floating(look));
     Some(modal(editor, card, Vertical::Top))
+}
+
+/// What the chosen key map adds to Preferences: Sibelius's laptop keys, or
+/// a line on Finale's key set and its Speedy Entry option.
+fn keyboard_option(editor: &Editor) -> Element<'static, Message> {
+    let look = editor.look();
+    let option = |on: bool, label: &'static str, cmd: Cmd| {
+        checkbox(on)
+            .label(label)
+            .on_toggle(move |_| Message::Run(cmd))
+            .text_size(text_size::BODY)
+            .style(style::check(look))
+    };
+    let set = match editor.input.profile {
+        Profile::Sibelius => {
+            return option(
+                editor.prefs.laptop_keys,
+                "Laptop keys (Sibelius): the number row is the Keypad, \
+                 Shift+1 to 9 add intervals",
+                Cmd::LaptopKeys,
+            )
+            .into();
+        }
+        Profile::FinaleSimple => {
+            "Full keyboard: the numeric keypad picks durations and the number row adds \
+             intervals. Without a numeric keypad, choose Finale Laptop."
+        }
+        Profile::FinaleLaptop => {
+            "Laptop Set: 0 to 8 pick durations and F2 to F8 add intervals. With a numeric \
+             keypad, choose Finale."
+        }
+    };
+    column![
+        hint(look, set),
+        option(
+            editor.prefs.duration_commits,
+            "Duration keys enter notes: a duration writes a note at the caret's height, \
+             as in Speedy Entry",
+            Cmd::DurationCommits,
+        ),
+    ]
+    .spacing(8)
+    .into()
 }
 
 fn close_button(editor: &Editor) -> Element<'static, Message> {

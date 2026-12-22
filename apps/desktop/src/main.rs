@@ -8,6 +8,8 @@
 
 mod app;
 mod board;
+#[cfg(test)]
+mod cheat_sheet;
 mod commands;
 mod files;
 #[cfg(test)]

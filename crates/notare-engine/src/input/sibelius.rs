@@ -221,7 +221,7 @@ pub fn respell(p: Pitch) -> Pitch {
 }
 
 /// Every staff of the score, top to bottom.
-fn all_staves(score: &Score) -> Vec<String> {
+pub(super) fn all_staves(score: &Score) -> Vec<String> {
     score
         .instruments
         .iter()
@@ -390,7 +390,7 @@ impl NoteInput {
 
     /// Where an added object goes: the caret during input, else the start
     /// of the selection.
-    fn position(&self, score: &Score) -> Option<(Loc, Fraction)> {
+    pub(super) fn position(&self, score: &Score) -> Option<(Loc, Fraction)> {
         if self.active
             && let Some(c) = &self.caret
         {
@@ -1045,7 +1045,7 @@ impl NoteInput {
 
     /// X: flips stems, and hairpins and ottavas in a passage. Slurs, ties and
     /// tuplets follow the stems.
-    fn flip(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
+    pub(super) fn flip(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
         let score = doc.score();
         let Some(p) = self.passage(score) else {
             return Ok(Effect::Unhandled);
@@ -1270,7 +1270,7 @@ impl NoteInput {
     }
 
     /// Alt+Up and Down: one note of the selected chord.
-    fn chord_step(&mut self, doc: &mut Document, up: bool) -> Result<Effect, EditError> {
+    pub(super) fn chord_step(&mut self, doc: &mut Document, up: bool) -> Result<Effect, EditError> {
         let Some((section, event)) = self.selected.clone() else {
             return Ok(Effect::Unhandled);
         };
@@ -1314,7 +1314,7 @@ impl NoteInput {
 
     /// Shift+Left and Right extend the selection by a note; with Ctrl or
     /// Cmd, by a bar.
-    fn extend(
+    pub(super) fn extend(
         &mut self,
         doc: &mut Document,
         forward: bool,
@@ -1384,7 +1384,11 @@ impl NoteInput {
     }
 
     /// Shift+Up and Down extend the selection by a staff.
-    fn extend_staff(&mut self, doc: &mut Document, up: bool) -> Result<Effect, EditError> {
+    pub(super) fn extend_staff(
+        &mut self,
+        doc: &mut Document,
+        up: bool,
+    ) -> Result<Effect, EditError> {
         let score = doc.score();
         let Some((mut r, _)) = self.range_or_selection(score) else {
             return Ok(Effect::Unhandled);

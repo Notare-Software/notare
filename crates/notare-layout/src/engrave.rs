@@ -448,12 +448,15 @@ fn draw_event(
             };
         }
         let (g, y) = match value {
+            v if v >= Fraction::new(2, 1) => (m::REST_BREVE, 2.0),
             v if v >= Fraction::new(1, 1) => (m::REST_WHOLE, 1.0),
             v if v >= Fraction::new(1, 2) => (m::REST_HALF, 2.0),
             v if v >= Fraction::new(1, 4) => (m::REST_QUARTER, 2.0),
             v if v >= Fraction::new(1, 8) => (m::REST_8TH, 2.0),
             v if v >= Fraction::new(1, 16) => (m::REST_16TH, 2.0),
-            _ => (m::REST_32ND, 2.0),
+            v if v >= Fraction::new(1, 32) => (m::REST_32ND, 2.0),
+            v if v >= Fraction::new(1, 64) => (m::REST_64TH, 2.0),
+            _ => (m::REST_128TH, 2.0),
         };
         out.glyph(g, x, y + shift);
         for d in 0..dots {
@@ -477,6 +480,7 @@ fn draw_event(
 
     let slash = ev.slash;
     let head = match (slash, value) {
+        (false, v) if v >= Fraction::new(2, 1) => m::NOTEHEAD_BREVE,
         (false, v) if v >= Fraction::new(1, 1) => m::NOTEHEAD_WHOLE,
         (false, v) if v >= Fraction::new(1, 2) => m::NOTEHEAD_HALF,
         (false, _) => m::NOTEHEAD_BLACK,
@@ -597,8 +601,12 @@ fn draw_event(
                 (1, false) => m::FLAG_8TH_DOWN,
                 (2, true) => m::FLAG_16TH_UP,
                 (2, false) => m::FLAG_16TH_DOWN,
-                (_, true) => m::FLAG_32ND_UP,
-                (_, false) => m::FLAG_32ND_DOWN,
+                (3, true) => m::FLAG_32ND_UP,
+                (3, false) => m::FLAG_32ND_DOWN,
+                (4, true) => m::FLAG_64TH_UP,
+                (4, false) => m::FLAG_64TH_DOWN,
+                (_, true) => m::FLAG_128TH_UP,
+                (_, false) => m::FLAG_128TH_DOWN,
             };
             out.glyph(g, sx - STEM / 2.0, to);
         }
@@ -619,7 +627,7 @@ fn draw_event(
 fn flag_count(value: Fraction) -> u32 {
     let mut n = 0;
     let mut v = Fraction::new(1, 8);
-    while value <= v && n < 3 {
+    while value <= v && n < 5 {
         n += 1;
         v = Fraction::new(1, v.den() * 2);
     }

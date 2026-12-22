@@ -378,7 +378,8 @@ fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
         Picker::Profile => {
             let profiles = vec![
                 choice(Profile::Sibelius, "Sibelius"),
-                choice(Profile::FinaleSimple, "Finale Simple"),
+                choice(Profile::FinaleSimple, "Finale"),
+                choice(Profile::FinaleLaptop, "Finale Laptop"),
             ];
             let now = profiles
                 .iter()
