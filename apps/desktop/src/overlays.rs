@@ -12,6 +12,7 @@ use notare_engine::templates::Template;
 use crate::app::{DragTarget, Editor, Message};
 use crate::commands::Cmd;
 use crate::icons::{Icon, brand};
+use crate::keymaps::{self, Keypad};
 use crate::shell::ListKind;
 use crate::style::{self, Btn, text_size};
 use crate::widgets::{self, body, caption, heading, hint, title};
@@ -378,61 +379,6 @@ pub fn toasts(editor: &Editor) -> Option<Element<'_, Message>> {
     )
 }
 
-/// The Keypad's grid for a layout: a picture of the numeric keypad, rows
-/// top to bottom (Num Lock, / * -; 7 8 9 +; 4 5 6; 1 2 3 Enter; 0 .).
-/// On a Mac the top row is Clear, = / *, and the marks follow the keys.
-pub(crate) fn keypad_grid(layout: Layout) -> [[Option<Cmd>; 4]; 5] {
-    use Cmd::*;
-    let next = Some(NextPadLayout);
-    match layout {
-        Layout::Notes => [
-            [Some(NoteInput), Some(Accent), Some(Staccato), Some(Tenuto)],
-            [Some(Natural), Some(Sharp), Some(Flat), next],
-            [
-                Some(Duration(2)),
-                Some(Duration(1)),
-                Some(Duration(0)),
-                None,
-            ],
-            [
-                Some(Duration(5)),
-                Some(Duration(4)),
-                Some(Duration(3)),
-                Some(Tie),
-            ],
-            [Some(Rest), None, Some(Dot), None],
-        ],
-        Layout::More => [
-            [Some(NoteInput), None, None, None],
-            [Some(Grace), Some(Appoggiatura), None, next],
-            [None, None, Some(Duration(7)), None],
-            [Some(Duration(6)), None, None, Some(Tie)],
-            [Some(BarRest), None, Some(DoubleDot), None],
-        ],
-        Layout::Articulations => [
-            [Some(NoteInput), None, None, None],
-            [Some(Staccato), Some(Staccatissimo), Some(Tenuto), next],
-            [Some(Accent), Some(Marcato), Some(Fermata), None],
-            [Some(BreathMark), Some(Caesura), None, Some(Tie)],
-            [None, None, None, None],
-        ],
-    }
-}
-
-/// Finale's keypad: durations 64th to double whole on 1 to 8, as in its Full
-/// keyboard set. In the Laptop Set the same buttons work with the mouse.
-fn finale_grid() -> [[Option<Cmd>; 4]; 5] {
-    use Cmd::*;
-    let d = |n| Some(Duration(n));
-    [
-        [None, Some(Tie), None, Some(HalfStepDown)],
-        [d(0), d(7), Some(Triplet), Some(HalfStepUp)],
-        [d(3), d(2), d(1), None],
-        [d(6), d(5), d(4), Some(NoteInput)],
-        [Some(Rest), None, Some(Dot), None],
-    ]
-}
-
 /// Lays the Keypad out like a numeric keypad: 0 is two keys wide, and +
 /// and Enter are two keys tall. Every key has an outline, empty or not.
 fn keypad_keys<'a>(
@@ -510,21 +456,9 @@ fn layouts_in_use(editor: &Editor) -> Vec<Layout> {
     out
 }
 
-/// The floating Keypad, docked to the canvas's lower right corner.
-pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
-    if !editor.prefs.keypad || editor.mode != crate::app::Mode::Edit || editor.shell.start {
-        return None;
-    }
+/// The Keypad's tabs, one for each layout.
+fn layout_tabs(editor: &Editor) -> Element<'_, Message> {
     let look = editor.look();
-    let cell = 40.0;
-    let gap = 4.0;
-    let finale = editor.input.profile.is_finale();
-    let grid = if finale {
-        finale_grid()
-    } else {
-        keypad_grid(editor.input.layout)
-    };
-    let grid = keypad_keys(editor, grid, cell, gap);
     let mut tabs = row![].spacing(2);
     let used = layouts_in_use(editor);
     for layout in Layout::ALL {
@@ -574,20 +508,22 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
             .gap(6),
         );
     }
-    // Finale has one layout; name its key set where the tabs would be.
-    let tabs: Element<'_, Message> = if finale {
-        caption(
-            look,
-            if editor.input.profile == Profile::FinaleLaptop {
-                "Finale, Laptop Set"
-            } else {
-                "Finale, Full keyboard"
-            },
-        )
-        .into()
-    } else {
-        tabs.into()
+    tabs.into()
+}
+
+/// The floating Keypad, docked to the canvas's lower right corner.
+pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
+    if !editor.prefs.keypad || editor.mode != crate::app::Mode::Edit || editor.shell.start {
+        return None;
+    }
+    let look = editor.look();
+    let cell = 40.0;
+    let gap = 4.0;
+    let (grid, header) = match &keymaps::of(editor.input.profile).keypad {
+        Keypad::Layouts(grid) => (grid(editor.input.layout), layout_tabs(editor)),
+        Keypad::Single(name, grid) => (grid(), caption(look, *name).into()),
     };
+    let grid = keypad_keys(editor, grid, cell, gap);
     let grip = mouse_area(
         row![
             widgets::icon(Icon::GripHorizontal, 16.0, look.chrome.text_secondary),
@@ -609,7 +545,7 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
             row![grip, widgets::fill(), close]
                 .align_y(Alignment::Center)
                 .width(width),
-            tabs,
+            header,
             grid
         ]
         .spacing(8)
@@ -663,8 +599,8 @@ pub fn preferences(editor: &Editor) -> Option<Element<'_, Message>> {
             section(
                 "Keyboard",
                 column![
-                    toggles(&[Cmd::Sibelius, Cmd::Finale, Cmd::FinaleLaptop]),
-                    keyboard_option(editor),
+                    toggles(&Profile::ALL.map(Cmd::KeyMap)),
+                    keyboard_options(editor),
                     checkbox(editor.prefs.short_last_bars)
                         .label(
                             "Allow a short last bar: when off, the rest of a \
@@ -712,47 +648,25 @@ pub fn preferences(editor: &Editor) -> Option<Element<'_, Message>> {
     Some(modal(editor, card, Vertical::Top))
 }
 
-/// What the chosen key map adds to Preferences: Sibelius's laptop keys, or
-/// a line on Finale's key set and its Speedy Entry option.
-fn keyboard_option(editor: &Editor) -> Element<'static, Message> {
+/// What the chosen key map adds to Preferences: a line about it, and the
+/// options only it has.
+fn keyboard_options(editor: &Editor) -> Element<'static, Message> {
     let look = editor.look();
-    let option = |on: bool, label: &'static str, cmd: Cmd| {
-        checkbox(on)
-            .label(label)
-            .on_toggle(move |_| Message::Run(cmd))
-            .text_size(text_size::BODY)
-            .style(style::check(look))
-    };
-    let set = match editor.input.profile {
-        Profile::Sibelius => {
-            return option(
-                editor.prefs.laptop_keys,
-                "Laptop keys (Sibelius): the number row is the Keypad, \
-                 Shift+1 to 9 add intervals",
-                Cmd::LaptopKeys,
-            )
-            .into();
-        }
-        Profile::FinaleSimple => {
-            "Full keyboard: the numeric keypad picks durations and the number row adds \
-             intervals. Without a numeric keypad, choose Finale Laptop."
-        }
-        Profile::FinaleLaptop => {
-            "Laptop Set: 0 to 8 pick durations and F2 to F8 add intervals. With a numeric \
-             keypad, choose Finale."
-        }
-    };
-    column![
-        hint(look, set),
-        option(
-            editor.prefs.duration_commits,
-            "Duration keys enter notes: a duration writes a note at the caret's height, \
-             as in Speedy Entry",
-            Cmd::DurationCommits,
-        ),
-    ]
-    .spacing(8)
-    .into()
+    let map = keymaps::of(editor.input.profile);
+    let mut col = column![].spacing(8);
+    if let Some(line) = map.hint {
+        col = col.push(hint(look, line));
+    }
+    for &(cmd, label) in map.options {
+        col = col.push(
+            checkbox(editor.is_on(cmd))
+                .label(label)
+                .on_toggle(move |_| Message::Run(cmd))
+                .text_size(text_size::BODY)
+                .style(style::check(look)),
+        );
+    }
+    col.into()
 }
 
 fn close_button(editor: &Editor) -> Element<'static, Message> {

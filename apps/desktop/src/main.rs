@@ -17,6 +17,7 @@ mod gate;
 #[cfg(test)]
 mod gate_ribbon;
 mod icons;
+mod keymaps;
 mod keys;
 mod menus;
 mod overlays;

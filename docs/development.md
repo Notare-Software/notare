@@ -167,3 +167,30 @@ Ctrl-scroll to zoom, and hold Space or the middle button to drag.
 through the editor with the CPU renderer, once with the keys
 (`gate.rs`) and once with only ribbon buttons and the mouse (`gate_ribbon.rs`);
 pictures of the result, in light and dark, are written to `target/gate/`.
+
+## Adding a key map
+
+Each key map owns all of its keys, so adding or changing one never moves a key
+in another. A key map is two files:
+
+- `crates/notare-engine/src/input/<name>.rs` says what each note input key
+  does. It calls actions every key map shares: `lines.rs`, `tuplets.rs`,
+  `graces.rs`, `passage.rs` and `gallery.rs` beside it, and `input.rs` itself.
+- `apps/desktop/src/keymaps/<name>.rs` holds a `KeyMap`: its name, window keys
+  (panels, Find, the palette), the shortcuts shown in menus and tooltips, its
+  Keypad and its preferences.
+
+To add one:
+
+1. Add it to `Profile` in `input/profile.rs`, and to `Profile::ALL`. The
+   compiler then points at every question the new key map has to answer.
+2. Write the two files. The ribbon, Preferences and the Command palette list
+   the key map from `Profile::ALL`.
+3. Run `UPDATE_SNAPSHOTS=1 cargo test -p notare-engine --test key_maps`. It
+   writes what every key does to `crates/notare-engine/tests/key-maps/`, one
+   file for each key map. Commit the new file; the others should not change.
+
+Buttons, menus and the palette do not press keys. They run an `Action`
+(`input/action.rs`), which works the same in every key map. Where key maps
+differ, such as whether a dot is for the next note or the last one, an
+`Action` does what the chosen key map's own key does.

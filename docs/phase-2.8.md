@@ -18,6 +18,11 @@ November 2026). Dorico Elements and SE share these defaults. Windows keys
 are shown; on macOS, Ctrl is Cmd and Alt is Option, except where a row says
 otherwise.
 
+**Groundwork, done before the phase:** each key map now owns all of its keys,
+including text, voices, arrows and Esc, and its shortcuts, Keypad and
+preferences, and buttons run commands without pressing another profile's
+keys. [Adding a key map](development.md#adding-a-key-map) has the steps.
+
 ## 1. App-wide keys and the Dorico profile
 
 The Dorico profile's keys win. Only the short app-wide list in the
@@ -135,9 +140,7 @@ panel stay in the Notations tab.
 
 1. **The profile.** A Dorico profile beside Sibelius and Finale in the key
    map, Preferences and the Note Input tab's profile dropdown, with its own
-   duration table and the keys in section 2. The keys every profile shares
-   today (text, grace notes, voices) move into each profile, as section 1
-   and the 2.6 and 2.7 plans describe.
+   duration table and the keys in section 2.
 2. **The caret.** Space to advance, Up and Down between staves, Ctrl plus
    arrows to bars and outer staves, Shift+Up and Down to extend the caret so
    chords and rests go onto several staves at once.
