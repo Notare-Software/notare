@@ -16,9 +16,10 @@
 //! second lower, at concert pitch, like every other note in the file.
 
 use notare_model::{
-    Articulation, Clef, Fraction, Grace, Pitch, Score, Section, Step, Transposition,
+    Articulation, Clef, Fraction, Grace, Pitch, Score, Section, Step, TimeSignature, Transposition,
 };
 
+use crate::bars::{self, SectionBar};
 use crate::edit::{self, Command, Document, EditError, EntryMode, InsertScope, Loc, Outcome};
 use crate::transpose;
 
@@ -386,6 +387,45 @@ pub fn clef_middle(clef: Clef) -> Pitch {
         alter: 0,
         octave,
     }
+}
+
+/// The length of a beat: a dotted value in compound meters such as 6/8.
+fn beat_length(time: TimeSignature) -> Fraction {
+    let compound = time.beat_type >= 8 && time.beats > 3 && time.beats.is_multiple_of(3);
+    Fraction::new(if compound { 3 } else { 1 }, i64::from(time.beat_type))
+}
+
+/// Where a bar's beats fall. A pick-up's count back from the barline after it.
+fn beats(bar: &SectionBar) -> Vec<Fraction> {
+    let beat = beat_length(bar.time);
+    let mut at = bar.start;
+    if bar.pickup {
+        let mut left = bar.length;
+        while left > beat {
+            left = left - beat;
+        }
+        at = at + left;
+    }
+    let mut out = vec![bar.start];
+    while at < bar.end() {
+        out.push(at);
+        at = at + beat;
+    }
+    out
+}
+
+/// Where a voice's tuplets start and end.
+fn tuplet_spans(section: &Section, staff: &str, voice: usize) -> Vec<(Fraction, Fraction)> {
+    let Some(content) = section.staves.get(staff) else {
+        return Vec::new();
+    };
+    let events = content.voices.get(voice).map_or(&[][..], Vec::as_slice);
+    let find = |id: &str| events.iter().find(|e| e.id == id);
+    content
+        .tuplets
+        .iter()
+        .filter_map(|t| Some((find(&t.from)?.at, find(&t.to).map(|e| e.at + e.dur)?)))
+        .collect()
 }
 
 /// The key in force at a position, in fifths, as stored (concert).
@@ -1204,6 +1244,56 @@ impl NoteInput {
         Ok(Effect::Edited(out))
     }
 
+    /// Left and Right during note input: moves the caret to the next or
+    /// previous place, with Ctrl or Cmd to the next or previous bar. Every
+    /// note and rest is a place, and so is every beat inside one that is
+    /// longer than a beat. The note or rest at the caret is selected, or at
+    /// the end of the section the last one.
+    fn move_caret(&mut self, score: &Score, caret: &Caret, forward: bool, by_bar: bool) -> Effect {
+        let Some(s) = score.sections.get(&caret.loc.section) else {
+            return Effect::Unhandled;
+        };
+        let (staff, voice) = (&caret.loc.staff, caret.loc.voice);
+        let events = rests::shown_events(s, staff, voice);
+        let bars = bars::section_bars(s);
+        let end = bars::section_length(s);
+        let mut stops: Vec<Fraction> = bars.iter().map(|b| b.start).collect();
+        stops.push(end);
+        if !by_bar {
+            stops.extend(events.iter().map(|e| e.1));
+            // Retyping pitches goes from note to note.
+            if !self.reinput {
+                let tuplets = tuplet_spans(s, staff, voice);
+                for bar in &bars {
+                    let beat = beat_length(bar.time);
+                    stops.extend(beats(bar).into_iter().filter(|at| {
+                        let inside = |(from, to): (Fraction, Fraction)| from < *at && *at < to;
+                        let mut short = events.iter().filter(|e| e.2 <= beat);
+                        !short.any(|e| inside((e.1, e.1 + e.2)))
+                            && !tuplets.iter().any(|t| inside(*t))
+                    }));
+                }
+            }
+        }
+        let to = if forward {
+            stops.into_iter().filter(|x| *x > caret.at).min()
+        } else {
+            stops.into_iter().filter(|x| *x < caret.at).max()
+        };
+        let Some(to) = to else {
+            return Effect::State;
+        };
+        if let Some(c) = &mut self.caret {
+            c.at = to;
+        }
+        self.chord_note = None;
+        self.selected = events
+            .iter()
+            .rfind(|e| e.1 <= to && (to < e.1 + e.2 || to == end))
+            .map(|e| (caret.loc.section.clone(), e.0.clone()));
+        Effect::State
+    }
+
     /// Left and Right: select the previous or next event in the voice (with
     /// Ctrl or Cmd, the first event of the previous or next bar).
     fn step_selection(
@@ -1213,6 +1303,11 @@ impl NoteInput {
         by_bar: bool,
     ) -> Result<Effect, EditError> {
         let score = doc.score();
+        if self.active
+            && let Some(caret) = self.caret.clone()
+        {
+            return Ok(self.move_caret(score, &caret, forward, by_bar));
+        }
         if let Some((section, event)) = self.selected.clone() {
             let (loc, at) = locate(score, &section, &event)?;
             let s = &score.sections[&section];
@@ -1239,11 +1334,11 @@ impl NoteInput {
             } else {
                 voice.into_iter().rev().find(|e| e.1 < at)
             };
-            if let Some((id, e_at, e_dur)) = target {
+            if let Some((id, e_at, _)) = target {
                 self.selected = Some((section.clone(), id));
                 if let Some(c) = &mut self.caret {
                     c.loc = loc.clone();
-                    c.at = if forward { e_at + e_dur } else { e_at };
+                    c.at = e_at;
                 }
                 return Ok(Effect::State);
             }
@@ -1979,6 +2074,112 @@ mod tests {
         }
     }
 
+    /// Left and Right move the caret a beat at a time during note input, in
+    /// both directions and in every key map that shares them.
+    #[test]
+    fn arrows_move_the_caret_one_beat_at_a_time() {
+        for profile in [
+            Profile::Sibelius,
+            Profile::FinaleSimple,
+            Profile::FinaleLaptop,
+        ] {
+            let score = templates::new_score(Template::LeadSheet, "T");
+            let mut doc = Document::new(score);
+            let mut input = NoteInput {
+                profile,
+                ..Default::default()
+            };
+            start(&doc, &mut input, "s-voice");
+            press(&mut input, &mut doc, &letters("cdef"));
+            let f = Fraction::new;
+            let steps = |input: &mut NoteInput, doc: &mut Document, code, n: usize| {
+                (0..n)
+                    .map(|_| {
+                        press(input, doc, &[k(code)]);
+                        input.caret.as_ref().unwrap().at
+                    })
+                    .collect::<Vec<_>>()
+            };
+            // Back from the barline, and turning round, without a skip.
+            assert_eq!(
+                steps(&mut input, &mut doc, Left, 3),
+                [f(3, 4), f(1, 2), f(1, 4)]
+            );
+            assert_eq!(
+                steps(&mut input, &mut doc, Right, 2),
+                [f(1, 2), f(3, 4)],
+                "{profile:?}"
+            );
+            assert_eq!(
+                steps(&mut input, &mut doc, Left, 4),
+                [f(1, 2), f(1, 4), f(0, 1), f(0, 1)]
+            );
+            // On through the empty second bar, beat by beat.
+            assert_eq!(
+                steps(&mut input, &mut doc, Right, 6),
+                [f(1, 4), f(1, 2), f(3, 4), f(1, 1), f(5, 4), f(3, 2)]
+            );
+            // The caret stops at the end of the section.
+            assert_eq!(steps(&mut input, &mut doc, Right, 20)[19], f(4, 1));
+            // A bar at a time.
+            let ctrl = |code| mods(code, false, true, false);
+            press(&mut input, &mut doc, &[ctrl(Left), ctrl(Left)]);
+            assert_eq!(input.caret.as_ref().unwrap().at, f(2, 1));
+            press(&mut input, &mut doc, &[ctrl(Right)]);
+            assert_eq!(input.caret.as_ref().unwrap().at, f(3, 1));
+            // Starting input on a selected note, the first press isn't lost.
+            press(&mut input, &mut doc, &[k(Escape), k(Left)]);
+            let caret = input.caret.clone().unwrap();
+            assert_eq!(caret.at, f(2, 1), "{profile:?}: {:?}", input.selected);
+        }
+    }
+
+    /// Eighths are stops of their own, a tuplet has no stops inside its
+    /// notes, and a pick-up counts back from the barline.
+    #[test]
+    fn caret_stops() {
+        let f = Fraction::new;
+        let time = |beats, beat_type| TimeSignature { beats, beat_type };
+        let bar = |start, length, time, pickup| SectionBar {
+            start,
+            length,
+            time,
+            pickup,
+        };
+        assert_eq!(
+            beats(&bar(f(0, 1), f(3, 8), time(4, 4), true)),
+            [f(0, 1), f(1, 8)]
+        );
+        assert_eq!(
+            beats(&bar(f(0, 1), f(3, 4), time(6, 8), false)),
+            [f(0, 1), f(0, 1), f(3, 8)]
+        );
+        let mut doc = Document::new(bare(Template::LeadSheet));
+        let mut input = NoteInput::default();
+        start(&doc, &mut input, "s-voice");
+        // An eighth, then a quarter off the beat.
+        press(&mut input, &mut doc, &[pad(3)]);
+        press(&mut input, &mut doc, &letters("c"));
+        press(&mut input, &mut doc, &[pad(4)]);
+        press(&mut input, &mut doc, &letters("d"));
+        press(&mut input, &mut doc, &[k(Left), k(Left)]);
+        assert_eq!(input.caret.as_ref().unwrap().at, Fraction::ZERO);
+        press(&mut input, &mut doc, &[k(Right), k(Right)]);
+        assert_eq!(input.caret.as_ref().unwrap().at, f(3, 8));
+        // Three halves in the time of two: beats 2 to 4 are inside them.
+        let mut doc = Document::new(bare(Template::LeadSheet));
+        let mut input = NoteInput::default();
+        start(&doc, &mut input, "s-voice");
+        press(&mut input, &mut doc, &[pad(5)]);
+        press(&mut input, &mut doc, &letters("e"));
+        press(&mut input, &mut doc, &[mods(Digit(3), false, true, false)]);
+        press(&mut input, &mut doc, &letters("fg"));
+        for want in [f(2, 3), f(1, 3), f(0, 1)] {
+            press(&mut input, &mut doc, &[k(Left)]);
+            assert_eq!(input.caret.as_ref().unwrap().at, want);
+        }
+    }
+
     #[test]
     fn editing_outside_note_input() {
         let mut doc = Document::new(bare(Template::LeadSheet));
@@ -2465,7 +2666,7 @@ mod tests {
         // Delete clears the last bar to a bar rest; the bar stays.
         press(&mut input, &mut doc, &[k(Delete)]);
         assert_eq!(names(&doc, "s-voice", 0), ["C5", "D5", "E5", "F5", "r"]);
-        assert_eq!(crate::bars::section_bars(section_of(&doc)).len(), 2);
+        assert_eq!(bars::section_bars(section_of(&doc)).len(), 2);
         // Undo brings the pasted notes back.
         doc.undo();
         assert_eq!(names(&doc, "s-voice", 0).len(), 8);

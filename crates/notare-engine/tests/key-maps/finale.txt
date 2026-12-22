@@ -242,21 +242,21 @@ Alt+Down (on): edit: Change pitch; selected D5 F5 1/8 at 1/4
 Alt+Down (off): edit: Change pitch; selected D5 F5 1/8 at 1/4
 Shift+Alt+Down (on): edit: Change pitch; selected E4 G4 1/8 at 1/4
 Shift+Alt+Down (off): edit: Change pitch; selected E4 G4 1/8 at 1/4
-Left (on): state; caret s-voice voice 1 at 1/8; selected D5 1/8 at 1/8
+Left (on): state; caret s-voice voice 1 at 1/4
 Left (off): state; caret s-voice voice 1 at 1/8; selected D5 1/8 at 1/8
-Shift+Left (on): state; caret s-voice voice 1 at 1/8; selected D5 1/8 at 1/8
+Shift+Left (on): state; caret s-voice voice 1 at 1/4
 Shift+Left (off): state; range s-voice from 1/8 to 3/8
 Ctrl+Left (on): state; caret s-voice voice 1 at 0/1; selected C5 1/8 at 0/1
 Ctrl+Left (off): state; caret s-voice voice 1 at 0/1; selected C5 1/8 at 0/1
 Ctrl+Shift+Left (on): state; caret s-voice voice 1 at 0/1; selected C5 1/8 at 0/1
 Ctrl+Shift+Left (off): state; range s-voice from 0/1 to 3/8
-Right (on): state; caret s-voice voice 1 at 1/2; selected gap rest 1/8 at 3/8
-Right (off): state; caret s-voice voice 1 at 1/2; selected gap rest 1/8 at 3/8
-Shift+Right (on): state; caret s-voice voice 1 at 1/2; selected gap rest 1/8 at 3/8
+Right (on): state; caret s-voice voice 1 at 1/2; selected gap rest 1/2 at 1/2
+Right (off): state; selected gap rest 1/8 at 3/8
+Shift+Right (on): state; caret s-voice voice 1 at 1/2; selected gap rest 1/2 at 1/2
 Shift+Right (off): state; range s-voice from 1/4 to 1/2
-Ctrl+Right (on): state; caret s-voice voice 1 at 2/1; selected gap rest 1/1 at 1/1
-Ctrl+Right (off): state; caret s-voice voice 1 at 2/1; selected gap rest 1/1 at 1/1
-Ctrl+Shift+Right (on): state; caret s-voice voice 1 at 2/1; selected gap rest 1/1 at 1/1
+Ctrl+Right (on): state; caret s-voice voice 1 at 1/1; selected gap rest 1/1 at 1/1
+Ctrl+Right (off): state; caret s-voice voice 1 at 1/1; selected gap rest 1/1 at 1/1
+Ctrl+Shift+Right (on): state; caret s-voice voice 1 at 1/1; selected gap rest 1/1 at 1/1
 Ctrl+Shift+Right (off): state; range s-voice from 1/4 to 1/1
 Enter (on): edit: Note; caret s-voice voice 1 at 1/2; selected B4 1/8 at 3/8
 Enter (off): edit: Note; caret s-voice voice 1 at 1/2; selected B4 1/8 at 3/8

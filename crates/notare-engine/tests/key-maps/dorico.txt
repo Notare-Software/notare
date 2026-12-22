@@ -215,11 +215,11 @@ Ctrl+Alt+Left (off): edit: Move notes; caret s-voice voice 1 at 1/8; selected E5
 Ctrl+Shift+Alt+Left (on): edit: Change duration; caret s-voice voice 1 at 5/16; selected E5 G5 1/16 at 1/4
 Ctrl+Shift+Alt+Left (off): edit: Change duration; caret s-voice voice 1 at 1/4; selected E5 G5 1/16 at 1/4
 Right (on): state; caret s-voice voice 1 at 1/2; selected none
-Right (off): state; caret s-voice voice 1 at 1/2; selected gap rest 1/8 at 3/8
+Right (off): state; selected gap rest 1/8 at 3/8
 Shift+Right (on): state
 Shift+Right (off): state; range s-voice from 1/4 to 1/2
 Ctrl+Right (on): state; caret s-voice voice 1 at 1/1; selected none
-Ctrl+Right (off): state; caret s-voice voice 1 at 2/1; selected gap rest 1/1 at 1/1
+Ctrl+Right (off): state; caret s-voice voice 1 at 1/1; selected gap rest 1/1 at 1/1
 Ctrl+Shift+Right (on): state
 Ctrl+Shift+Right (off): state; range s-voice from 1/4 to 1/1
 Alt+Right (on): edit: Move notes; caret s-voice voice 1 at 1/2; selected E5 G5 1/8 at 3/8
