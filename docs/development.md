@@ -162,9 +162,9 @@ Time and key signatures, clefs, dynamics, tempo and most other markings are
 typed into a **popover**, a small field at the caret or selection. It is the
 same in every key map, and opens from the ribbon, the menus, the palette or
 the key map's own key: Shift and a letter in Dorico, such as Shift+D for
-dynamics. **Force Duration** (Note Input tab, Preferences) is on by default
-in every key map: notes are written exactly as typed. Off, Notare writes them
-the standard way for the meter.
+dynamics. **Force Duration** (Note Input tab, Preferences) is off by default
+in every key map: Notare splits and ties notes the standard way for the meter.
+On, they are written exactly as typed.
 
 Voices are Alt+1–4 (Finale: Shift+Alt+1–4; Dorico: V) and a grace note is `;`
 (Finale: Ctrl+G; Dorico: `/`). Sibelius and Finale: Ctrl+L lyrics, Ctrl+K Chord Symbols, Ctrl+E expression, Ctrl+T

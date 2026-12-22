@@ -736,7 +736,7 @@ pub(crate) fn input_state(editor: &Editor) -> String {
         (input.pitch_first, "Pitch before duration"),
         (input.reinput, "Lock duration"),
         (input.grace.is_some(), "Grace notes"),
-        (!editor.doc.force_duration, "Force Duration off"),
+        (editor.doc.force_duration, "Force Duration"),
     ] {
         if on {
             parts.push(name.into());

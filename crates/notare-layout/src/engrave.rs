@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use notare_engine::input::gap_rest_id;
 use notare_model::{
     Articulation, BarlineType, BeamMode, Clef, Fraction, StemDirection, TimeSignature,
 };
@@ -323,8 +324,14 @@ pub(crate) fn engrave_staff(
             for (i, ev) in events.iter().enumerate() {
                 let g = drawn[i].expect("every event is drawn");
                 draw_after(out, ev, &g);
-                if let Some(src) = ev.src {
-                    geoms.insert((bar.entry_index, src.id.clone()), g);
+                // A rest that only fills a gap can be selected like any other.
+                let id = match ev.src {
+                    Some(src) => Some(src.id.clone()),
+                    None if ev.is_rest() => Some(gap_rest_id(&staff.staff.id, ev.at, ev.dur)),
+                    None => None,
+                };
+                if let Some(id) = id {
+                    geoms.insert((bar.entry_index, id), g);
                 }
                 seqs[v.min(3)].push(Seq {
                     geom: g,

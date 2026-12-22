@@ -44,6 +44,15 @@ impl NoteInput {
         let (section, event) = self.selected.as_ref()?;
         let (loc, _) = locate(score, section, event).ok()?;
         let s = score.sections.get(section)?;
+        if let Some((staff, at, dur)) = gap_rest(s, event) {
+            return Some(Passage {
+                section: section.clone(),
+                staves: vec![staff],
+                voice: Some(0),
+                from: at,
+                to: at + dur,
+            });
+        }
         let content = s.staves.get(&loc.staff)?;
         let voice = content.voices.get(loc.voice)?;
         let e = voice.iter().find(|e| e.id == *event)?;
@@ -519,17 +528,10 @@ impl NoteInput {
             }
         } else {
             let staff = r.staves.first().cloned().unwrap_or_default();
-            let events: Vec<(Fraction, Fraction)> = s
-                .staves
-                .get(&staff)
-                .and_then(|c| c.voices.get(voice))
-                .map(|v| {
-                    v.iter()
-                        .filter(|e| e.grace.is_none())
-                        .map(|e| (e.at, e.at + e.dur))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let events: Vec<(Fraction, Fraction)> = rests::shown_events(s, &staff, voice)
+                .into_iter()
+                .map(|(_, at, dur)| (at, at + dur))
+                .collect();
             if forward {
                 if let Some((_, end)) = events.iter().find(|(at, _)| *at >= r.to) {
                     r.to = *end;

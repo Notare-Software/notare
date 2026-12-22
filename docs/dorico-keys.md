@@ -150,8 +150,6 @@ double-click it. Delete removes it.
 
 ## Different from Dorico
 
-- **Force Duration** starts on. Press O to have Notare split and tie notes
-  the way that shows the beats, as Dorico starts.
 - **Ctrl+1 to Ctrl+5** do nothing: Notare has no Setup, Write, Engrave, Play
   and Print modes.
 - **Shift+Up and Shift+Down** do nothing during note input: the caret stays

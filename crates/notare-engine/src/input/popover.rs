@@ -713,7 +713,7 @@ impl NoteInput {
             self.next_note.push((popover, text.to_owned(), local));
             return Ok(Effect::Status(format!("“{text}” goes on the next note")));
         }
-        self.write(doc, popover, text, local)
+        self.on_gap_rest(doc, |input, doc| input.write(doc, popover, text, local))
     }
 
     /// In key maps whose markings go at the caret: true when there is no

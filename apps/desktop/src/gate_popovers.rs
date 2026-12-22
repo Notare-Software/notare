@@ -480,7 +480,7 @@ fn force_duration_in_every_key_map() {
     for profile in Profile::ALL {
         let mut ed = editor(Template::LeadSheet);
         let _ = ed.update(Message::Profile(profile));
-        assert!(ed.is_on(Cmd::ForceDuration), "on to begin with");
+        assert!(!ed.is_on(Cmd::ForceDuration), "off to begin with");
         let key = KeyPress::with(
             KeyCode::Letter('o'),
             Mods {
@@ -504,17 +504,17 @@ fn force_duration_in_every_key_map() {
             plain(ed, KeyCode::Escape);
             notes(ed.doc.score(), &section, "s-voice").len()
         };
-        assert_eq!(written(&mut ed), 2, "{profile:?}");
-        send(&mut ed, key);
-        assert!(!ed.prefs.force_duration, "{profile:?}: saved");
-        assert!(ed.status.contains("Force Duration off"));
         assert_eq!(written(&mut ed), 3, "{profile:?}: split over beat 3");
+        send(&mut ed, key);
+        assert!(ed.prefs.force_duration, "{profile:?}: saved");
+        assert!(ed.status.contains("Force Duration on"));
+        assert_eq!(written(&mut ed), 2, "{profile:?}");
         let _ = ed.update(Message::Run(Cmd::ForceDuration));
-        assert!(ed.prefs.force_duration);
+        assert!(!ed.prefs.force_duration);
         // A new score keeps the setting.
         send(&mut ed, key);
         let _ = ed.update(Message::New(Template::LeadSheet));
-        assert!(!ed.doc.force_duration);
+        assert!(ed.doc.force_duration);
     }
 }
 
@@ -550,7 +550,7 @@ fn dorico_window_keys_and_caret() {
     symbol(&mut ed, ',');
     symbol(&mut ed, '/');
     let shape = ed.marks().caret_shape;
-    assert!(shape.insert && shape.chord && shape.locked && shape.split && shape.rest);
+    assert!(shape.insert && shape.chord && shape.locked && shape.forced && shape.rest);
     assert!(shape.grace);
     let state = crate::ui::input_state(&ed);
     for word in [
@@ -558,9 +558,114 @@ fn dorico_window_keys_and_caret() {
         "Chord",
         "Lock duration",
         "Rests",
-        "Force Duration off",
+        "Force Duration",
     ] {
         assert!(state.contains(word), "{state}");
     }
     assert!(ink(&board_painter(&ed), 1200, 900, "dorico-caret") > 100);
+}
+
+/// A whole rest in an empty bar can be clicked and reached with the arrows
+/// like any other, and is stored only when something is done to it.
+#[test]
+fn rests_in_empty_bars_are_selected_like_any_other() {
+    for profile in Profile::ALL {
+        let mut ed = editor(Template::LeadSheet);
+        let _ = ed.update(Message::Profile(profile));
+        let section = ed.selected_section().unwrap().to_owned();
+        let b = block_of_section(&ed, &section);
+        let before = ed.doc.score().clone();
+        let rests: Vec<_> = {
+            let block = &ed.board.blocks[b];
+            let events = &block.strip.as_ref().unwrap().map.events;
+            events
+                .iter()
+                .filter(|e| e.staff == "s-voice")
+                .collect::<Vec<_>>()
+        }
+        .into_iter()
+        .cloned()
+        .collect();
+        assert_eq!(rests.len(), 4, "one in each bar");
+        // Click the second bar's rest.
+        let click = |ed: &mut Editor, i: usize| {
+            let (ox, oy) = ed.board.blocks[b].strip_origin();
+            let e = &rests[i];
+            let (x, y) = ed
+                .camera
+                .to_screen(ox + e.x + e.width / 2.0, oy + (e.top + e.bottom) / 2.0);
+            ed.click(iced::Point::new(x, y), false);
+        };
+        let at = |ed: &Editor| {
+            let marks = ed.marks();
+            assert_eq!(marks.events.len(), 1, "{profile:?}");
+            let id = marks.events[0].1.id.clone();
+            rests.iter().position(|r| r.id == id).expect("a rest")
+        };
+        click(&mut ed, 1);
+        assert_eq!(at(&ed), 1);
+        assert!(ed.input.range.is_none());
+        // Right stops in every bar, and Left comes back.
+        for want in [2, 3, 3] {
+            plain(&mut ed, KeyCode::Right);
+            assert_eq!(at(&ed), want, "{profile:?}");
+        }
+        for want in [2, 1, 0, 0] {
+            plain(&mut ed, KeyCode::Left);
+            assert_eq!(at(&ed), want, "{profile:?}");
+        }
+        assert_eq!(*ed.doc.score(), before, "selecting changes nothing");
+        assert!(ed.doc.undo_label().is_none() && !ed.doc.is_dirty());
+        // A fermata goes on the rest, and one Undo takes both away.
+        click(&mut ed, 1);
+        let _ = ed.update(Message::Run(Cmd::Fermata));
+        assert_ne!(*ed.doc.score(), before);
+        assert!(notare_model::validate(ed.doc.score()).is_empty());
+        let _ = ed.update(Message::Undo);
+        assert_eq!(*ed.doc.score(), before, "{profile:?}");
+        // Delete leaves the empty bar as it was.
+        click(&mut ed, 1);
+        plain(&mut ed, KeyCode::Delete);
+        assert_eq!(*ed.doc.score(), before, "{profile:?}");
+        // Delete bars from the right-click menu.
+        click(&mut ed, 1);
+        assert!(
+            ed.context_commands(false, true)
+                .contains(&Some(Cmd::DeleteBars))
+        );
+        let _ = ed.update(Message::Run(Cmd::DeleteBars));
+        let s = &ed.doc.score().sections[&section];
+        assert_eq!(notare_engine::bars::section_bars(s).len(), 3);
+    }
+}
+
+/// A middle bar's right-click menu deletes it, and a click on empty canvas
+/// clears the selection.
+#[test]
+fn bar_menu_and_a_click_on_empty_canvas() {
+    let mut ed = editor(Template::LeadSheet);
+    let section = ed.selected_section().unwrap().to_owned();
+    let b = block_of_section(&ed, &section);
+    click_bar(&mut ed, b, 0, 1);
+    assert!(ed.input.range.is_some());
+    assert!(ed.can(Cmd::DeleteBars));
+    assert!(
+        ed.context_commands(false, false)
+            .contains(&Some(Cmd::DeleteBars))
+    );
+    ed.click(iced::Point::new(-5000.0, -5000.0), false);
+    assert!(ed.input.range.is_none() && ed.input.selected.is_none());
+}
+
+/// During note input the caret shows and the selected note does not.
+#[test]
+fn only_the_caret_shows_during_note_input() {
+    let (mut ed, _, _) = four_notes(Profile::Sibelius);
+    assert_eq!(ed.marks().events.len(), 1);
+    let _ = ed.update(Message::ToggleInput);
+    let marks = ed.marks();
+    assert!(marks.events.is_empty() && marks.caret.is_some());
+    assert!(ed.input.selected.is_some(), "it is still selected");
+    plain(&mut ed, KeyCode::Escape);
+    assert_eq!(ed.marks().events.len(), 1);
 }

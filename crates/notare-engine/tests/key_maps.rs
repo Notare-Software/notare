@@ -113,7 +113,17 @@ fn typed(profile: Profile, active: bool) -> (Document, NoteInput) {
 fn state(doc: &Document, input: &NoteInput) -> Vec<(&'static str, String)> {
     let selected = input.selected.as_ref().and_then(|(section, event)| {
         let s = &doc.score().sections[section];
-        let (staff, voice, i) = find_event(s, event)?;
+        let Some((staff, voice, i)) = find_event(s, event) else {
+            // A rest that only fills a gap.
+            let (_, _, at, dur) = notare_engine::input::extent(doc.score(), section, event)?;
+            return Some(format!(
+                "gap rest {}/{} at {}/{}",
+                dur.num(),
+                dur.den(),
+                at.num(),
+                at.den()
+            ));
+        };
         let e = &s.staves[&staff].voices[voice][i];
         let notes: Vec<String> = e
             .notes

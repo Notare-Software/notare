@@ -72,8 +72,8 @@ Ctrl+Shift+Alt+L (on): popover: Lyrics
 Ctrl+Shift+Alt+L (off): popover: Lyrics
 N (on): state; input off
 N (off): state; input on; caret s-voice voice 1 at 1/4
-O (on): says: Force Duration off: notes are split and tied to show the beats; force duration false
-O (off): says: Force Duration off: notes are split and tied to show the beats; force duration false
+O (on): says: Force Duration on: notes are written exactly as typed; force duration true
+O (off): says: Force Duration on: notes are written exactly as typed; force duration true
 Q (on): popover: Clef
 Q (off): popover: Clef
 R (on): edit: Copy; caret s-voice voice 1 at 1/2; selected E5 G5 1/8 at 3/8
@@ -245,37 +245,37 @@ Ctrl+Alt+Keypad 4 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; durat
 Ctrl+Shift+Alt+Keypad 4 (on): state; duration 1/4 dots 0
 Ctrl+Shift+Alt+Keypad 4 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/4 dots 0
 Keypad 5 (on): state; duration 1/2 dots 0
-Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Keypad 5 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/2 dots 0
 Shift+Keypad 5 (on): state; duration 1/2 dots 0
-Shift+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Shift+Keypad 5 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/2 dots 0
 Ctrl+Keypad 5 (on): state; duration 1/2 dots 0
-Ctrl+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Ctrl+Keypad 5 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/2 dots 0
 Ctrl+Shift+Keypad 5 (on): state; duration 1/2 dots 0
-Ctrl+Shift+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Ctrl+Shift+Keypad 5 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/2 dots 0
 Alt+Keypad 5 (on): state; duration 1/2 dots 0
-Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/2 dots 0
 Shift+Alt+Keypad 5 (on): state; duration 1/2 dots 0
-Shift+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Shift+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/2 dots 0
 Ctrl+Alt+Keypad 5 (on): state; duration 1/2 dots 0
-Ctrl+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Ctrl+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/2 dots 0
 Ctrl+Shift+Alt+Keypad 5 (on): state; duration 1/2 dots 0
-Ctrl+Shift+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/2 at 1/4; duration 1/2 dots 0
+Ctrl+Shift+Alt+Keypad 5 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/2 dots 0
 Keypad 6 (on): state; duration 1/1 dots 0
-Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Keypad 6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/1 dots 0
 Shift+Keypad 6 (on): state; duration 1/1 dots 0
-Shift+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Shift+Keypad 6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/1 dots 0
 Ctrl+Keypad 6 (on): state; duration 1/1 dots 0
-Ctrl+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Ctrl+Keypad 6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/1 dots 0
 Ctrl+Shift+Keypad 6 (on): state; duration 1/1 dots 0
-Ctrl+Shift+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Ctrl+Shift+Keypad 6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/1 dots 0
 Alt+Keypad 6 (on): state; duration 1/1 dots 0
-Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/1 dots 0
 Shift+Alt+Keypad 6 (on): state; duration 1/1 dots 0
-Shift+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Shift+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/1 dots 0
 Ctrl+Alt+Keypad 6 (on): state; duration 1/1 dots 0
-Ctrl+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Ctrl+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/1 dots 0
 Ctrl+Shift+Alt+Keypad 6 (on): state; duration 1/1 dots 0
-Ctrl+Shift+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 3/4 at 1/4; duration 1/1 dots 0
+Ctrl+Shift+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/1 dots 0
 Keypad 7 (on): state; accidental 0
 Keypad 7 (off): edit: Add note to chord
 Shift+Keypad 7 (on): state; accidental 0
@@ -474,12 +474,12 @@ Ctrl+Left (on): state; caret s-voice voice 1 at 0/1; selected C5 1/8 at 0/1
 Ctrl+Left (off): state; caret s-voice voice 1 at 0/1; selected C5 1/8 at 0/1
 Ctrl+Shift+Left (on): state; range s-voice from 0/1 to 3/8
 Ctrl+Shift+Left (off): state; range s-voice from 0/1 to 3/8
-Right (on): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
-Right (off): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
-Shift+Right (on): state; range s-voice from 1/4 to 4/1
-Shift+Right (off): state; range s-voice from 1/4 to 4/1
-Ctrl+Right (on): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
-Ctrl+Right (off): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
+Right (on): state; caret s-voice voice 1 at 1/2; selected gap rest 1/8 at 3/8
+Right (off): state; caret s-voice voice 1 at 1/2; selected gap rest 1/8 at 3/8
+Shift+Right (on): state; range s-voice from 1/4 to 1/2
+Shift+Right (off): state; range s-voice from 1/4 to 1/2
+Ctrl+Right (on): state; caret s-voice voice 1 at 2/1; selected gap rest 1/1 at 1/1
+Ctrl+Right (off): state; caret s-voice voice 1 at 2/1; selected gap rest 1/1 at 1/1
 Ctrl+Shift+Right (on): state; range s-voice from 1/4 to 1/1
 Ctrl+Shift+Right (off): state; range s-voice from 1/4 to 1/1
 Shift+PageUp (on): edit: Change pitch; selected E#5 G#5 1/8 at 1/4

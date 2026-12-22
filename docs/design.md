@@ -111,7 +111,7 @@ On macOS the menu bar will be the system one (through the `muda` crate); until t
 
 ### Context menus
 
-Right-click shows commands for what is under the pointer only, at most 12 items, grouped by separators: a note (Respell, Flip stem, Add to chord, Voice, Delete), a section header (Rename, Linked repeat, Duplicate, Add alternate ending, Transpose, Collapse, Delete), an Arrangement entry (the same, plus Make independent), and empty canvas (Paste, Add section, Fit).
+Right-click shows commands for what is under the pointer only, at most 12 items, grouped by separators: a note (Respell, Flip stem, Add to chord, Voice, Delete), a bar (Cut, Copy, Paste, Insert bar, Delete bars), a section header (Rename, Linked repeat, Duplicate, Add alternate ending, Transpose, Collapse, Delete), an Arrangement entry (the same, plus Make independent), and empty canvas (Paste, Add section, Fit).
 
 ### Shortcuts
 
@@ -241,7 +241,7 @@ The editor’s interaction design rests on one rule: the user can always see wha
 ### Note input
 
 - **Input on** paints a 2 px accent caret, tints the active section header with `accent.tint`, and shows “Note input · Voice 1 · Quarter · Overwrite” in the status bar. Esc turns it off and the tint clears.
-- The **caret** shows how notes will be typed: a bar across each end for Insert, a plus at the top for chords, a block in the middle for rests, dots for re-input pitches, half the height for grace notes, and a ring at the foot when Force Duration is off. The status bar says the same in words.
+- The **caret** shows how notes will be typed: a bar across each end for Insert, a plus at the top for chords, a block in the middle for rests, dots for re-input pitches, half the height for grace notes, and a ring at the foot when Force Duration is on. The status bar says the same in words. The selected note is not highlighted while the caret shows.
 - A **popover** is one text field with a title, a hint and a Done button on `surface.raised`, under the caret, note or marking it belongs to. Choices, where there are any, are listed under the field. A mistake replaces the hint with the reason and keeps the text. Return writes the entry and Esc closes it.
 - The **Keypad** is a floating 4 × 5 grid in Bravura glyphs, laid out as Sibelius’s numeric keypad, with layout tabs (common notes, more notes, beams and tremolos, articulations, accidentals). It docks to the lower right by default and remembers its position.
 - Mouse entry shows the shadow note at 50% accent; Shift adds a small + badge beside it to show it will join the chord.

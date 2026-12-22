@@ -58,8 +58,8 @@ Ctrl+L (on): popover: Lyrics
 Ctrl+L (off): popover: Lyrics
 N (on): edit: Add note to chord
 N (off): edit: Add note to chord
-Shift+O (on): says: Force Duration off: notes are split and tied to show the beats; force duration false
-Shift+O (off): says: Force Duration off: notes are split and tied to show the beats; force duration false
+Shift+O (on): says: Force Duration on: notes are written exactly as typed; force duration true
+Shift+O (off): says: Force Duration on: notes are written exactly as typed; force duration true
 R (on): edit: Rest; selected rest 1/8 at 1/4
 R (off): edit: Rest; selected rest 1/8 at 1/4
 Ctrl+R (on): popover: RehearsalMark
@@ -132,24 +132,24 @@ Ctrl+Shift+Alt+5 (off): state; duration 1/4 dots 0
 6 (off): edit: Add note to chord; selected E5 G5 E6 1/8 at 1/4
 Shift+6 (on): edit: Add note to chord; selected G4 E5 G5 1/8 at 1/4
 Shift+6 (off): edit: Add note to chord; selected G4 E5 G5 1/8 at 1/4
-Alt+6 (on): edit: Change duration; caret s-voice voice 1 at 3/4; selected E5 G5 1/2 at 1/4
-Alt+6 (off): edit: Change duration; selected E5 G5 1/2 at 1/4
+Alt+6 (on): edit: Change duration; caret s-voice voice 1 at 3/4; selected E5 G5 1/4 at 1/4
+Alt+6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4
 Ctrl+Shift+Alt+6 (on): state; duration 1/2 dots 0
 Ctrl+Shift+Alt+6 (off): state; duration 1/2 dots 0
 7 (on): edit: Add note to chord; selected E5 G5 F6 1/8 at 1/4
 7 (off): edit: Add note to chord; selected E5 G5 F6 1/8 at 1/4
 Shift+7 (on): edit: Add note to chord; selected F4 E5 G5 1/8 at 1/4
 Shift+7 (off): edit: Add note to chord; selected F4 E5 G5 1/8 at 1/4
-Alt+7 (on): edit: Change duration; caret s-voice voice 1 at 5/4; selected E5 G5 3/4 at 1/4
-Alt+7 (off): edit: Change duration; selected E5 G5 3/4 at 1/4
+Alt+7 (on): edit: Change duration; caret s-voice voice 1 at 5/4; selected E5 G5 1/4 at 1/4
+Alt+7 (off): edit: Change duration; selected E5 G5 1/4 at 1/4
 Ctrl+Shift+Alt+7 (on): state; duration 1/1 dots 0
 Ctrl+Shift+Alt+7 (off): state; duration 1/1 dots 0
 8 (on): edit: Add note to chord; selected E5 G5 G6 1/8 at 1/4
 8 (off): edit: Add note to chord; selected E5 G5 G6 1/8 at 1/4
 Shift+8 (on): edit: Add note to chord; selected E4 E5 G5 1/8 at 1/4
 Shift+8 (off): edit: Add note to chord; selected E4 E5 G5 1/8 at 1/4
-Alt+8 (on): edit: Change duration; caret s-voice voice 1 at 9/4; selected E5 G5 3/4 at 1/4
-Alt+8 (off): edit: Change duration; selected E5 G5 3/4 at 1/4
+Alt+8 (on): edit: Change duration; caret s-voice voice 1 at 9/4; selected E5 G5 1/4 at 1/4
+Alt+8 (off): edit: Change duration; selected E5 G5 1/4 at 1/4
 Ctrl+Shift+Alt+8 (on): state; duration 2/1 dots 0
 Ctrl+Shift+Alt+8 (off): state; duration 2/1 dots 0
 9 (on): edit: Tuplet; caret s-voice voice 1 at 1/3; selected E5 G5 1/12 at 1/4
@@ -250,13 +250,13 @@ Ctrl+Left (on): state; caret s-voice voice 1 at 0/1; selected C5 1/8 at 0/1
 Ctrl+Left (off): state; caret s-voice voice 1 at 0/1; selected C5 1/8 at 0/1
 Ctrl+Shift+Left (on): state; caret s-voice voice 1 at 0/1; selected C5 1/8 at 0/1
 Ctrl+Shift+Left (off): state; range s-voice from 0/1 to 3/8
-Right (on): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
-Right (off): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
-Shift+Right (on): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
-Shift+Right (off): state; range s-voice from 1/4 to 4/1
-Ctrl+Right (on): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
-Ctrl+Right (off): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
-Ctrl+Shift+Right (on): state; caret s-voice voice 1 at 4/1; selected rest 1/1 at 3/1
+Right (on): state; caret s-voice voice 1 at 1/2; selected gap rest 1/8 at 3/8
+Right (off): state; caret s-voice voice 1 at 1/2; selected gap rest 1/8 at 3/8
+Shift+Right (on): state; caret s-voice voice 1 at 1/2; selected gap rest 1/8 at 3/8
+Shift+Right (off): state; range s-voice from 1/4 to 1/2
+Ctrl+Right (on): state; caret s-voice voice 1 at 2/1; selected gap rest 1/1 at 1/1
+Ctrl+Right (off): state; caret s-voice voice 1 at 2/1; selected gap rest 1/1 at 1/1
+Ctrl+Shift+Right (on): state; caret s-voice voice 1 at 2/1; selected gap rest 1/1 at 1/1
 Ctrl+Shift+Right (off): state; range s-voice from 1/4 to 1/1
 Enter (on): edit: Note; caret s-voice voice 1 at 1/2; selected B4 1/8 at 3/8
 Enter (off): edit: Note; caret s-voice voice 1 at 1/2; selected B4 1/8 at 3/8

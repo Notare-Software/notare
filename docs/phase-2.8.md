@@ -78,7 +78,7 @@ does with them:
 | Insert mode; cycle its scope; set a stop position | I; Alt+I; Shift+Alt+I |
 | Pitch before duration | K |
 | Lock duration: re-pitch an existing rhythm | L |
-| Force Duration on or off (on by default; see section 3) | O |
+| Force Duration on or off (off by default; see section 3) | O |
 | Tuplet popover (`3:2`, `3:2e`, `5:4x`); end the tuplet | `;`; `:` |
 | Grace notes on or off; slashed or not | `/`; Alt+/ |
 | New voice; new slash voice; next voice | Shift+V; Shift+Alt+V; V |
@@ -199,14 +199,13 @@ of these is typed into it.
 6. **Lock duration** (re-pitch over an existing rhythm, ending at the last
    note on the staff), shared with Sibelius's re-input pitches in Phase 2.6.
 7. **Force Duration, in every profile.** An app-wide setting that works the
-   same way in every key map; only the key differs. It is **on** by default:
-   the note is written exactly as typed (one half note on beat 2 of 4/4) and
-   split only at barlines, as Notare has always done. Off, Notare writes a
-   typed value the standard way for the meter (that half note becomes two
-   tied quarters). The file stores what is shown, with no flag on the note,
-   so later edits treat it like any other note. The toggle is on the Note
-   Input tab and in the palette, and Notare remembers it. Dorico itself
-   starts with it off.
+   same way in every key map; only the key differs. It is **off** by default,
+   as in Dorico: Notare writes a typed value the standard way for the meter
+   (one half note on beat 2 of 4/4 becomes two tied quarters). On, the note
+   is written exactly as typed and split only at barlines. The file stores
+   what is shown, with no flag on the note, so later edits treat it like any
+   other note. The toggle is on the Note Input tab and in the palette, and
+   Notare remembers it.
 8. **Force Duration keys.** O in the Dorico profile, as in Dorico. Neither
    Sibelius nor Finale has a Force Duration key, so each gets one:
    O in the Sibelius profile, where O is free, and Shift+O in the Finale
@@ -216,8 +215,8 @@ of these is typed into it.
 9. **Caret shapes.** Each state shows on the caret itself, and in the status
    bar: a bar across each end for Insert, a plus at the top for chords, a
    block in the middle for rests, dots for Lock duration and half the height
-   for grace notes. Force Duration is on by default, so the caret shows when
-   it is **off**, with a ring at the foot.
+   for grace notes, and a ring at the foot when Force Duration is on. The
+   selected note is hidden during note input, so only the caret shows.
 10. **Later, with Phase 3 playback:** Space and P to play, Alt+P to move the
    playhead, F7 and F9 to wind, Ctrl+R to record MIDI.
 
@@ -243,9 +242,12 @@ once Notare has pages, print and playback to switch between.
 - Clicking a dynamic, text, line, tempo, clef, key or time signature,
   Rehearsal Mark or Chord Symbol on the score selects it. Delete removes it
   where it can be removed.
+- A rest that only fills a gap, such as the whole rest of an empty bar, can
+  be clicked and reached with the arrows like any other. It is stored in the
+  score only when something is done to it.
 - Known differences from Dorico: the caret covers one staff, three and four
-  dots are written as tied notes (file format v1 has up to two dots), Force
-  Duration starts on, and the entries that wait for file format v2 say that
+  dots are written as tied notes (file format v1 has up to two dots), and the
+  entries that wait for file format v2 say that
   they are not supported yet.
 
 ## 6. Behaviors to keep

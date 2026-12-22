@@ -67,7 +67,7 @@ impl Default for Preferences {
             laptop_keys: false,
             duration_commits: false,
             short_last_bars: false,
-            force_duration: true,
+            force_duration: false,
             arrangement_width: notare_theme::tokens::size::PANEL_ARRANGEMENT,
             inspector_width: notare_theme::tokens::size::PANEL_INSPECTOR,
             recent: Vec::new(),
@@ -128,6 +128,6 @@ mod tests {
             serde_json::from_str(r#"{"forceCpuRendering":true,"later":1}"#).unwrap();
         assert!(p.force_cpu_rendering);
         assert_eq!(p.keyboard, "sibelius");
-        assert!(p.force_duration);
+        assert!(!p.force_duration);
     }
 }

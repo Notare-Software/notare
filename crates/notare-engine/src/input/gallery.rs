@@ -49,10 +49,8 @@ pub fn gallery_items(gallery: Gallery) -> Vec<String> {
 impl NoteInput {
     /// Applies a gallery choice (by index into [`gallery_items`]).
     pub fn pick(&mut self, doc: &mut Document, gallery: Gallery, index: usize) -> Effect {
-        match self.try_pick(doc, gallery, index) {
-            Ok(effect) => effect,
-            Err(e) => Effect::Status(e.to_string()),
-        }
+        self.on_gap_rest(doc, |input, doc| input.try_pick(doc, gallery, index))
+            .unwrap_or_else(|e| Effect::Status(e.to_string()))
     }
 
     pub(super) fn try_pick(

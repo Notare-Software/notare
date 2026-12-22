@@ -78,7 +78,7 @@ impl NoteInput {
     pub fn run(&mut self, doc: &mut Document, action: Action) -> Effect {
         // A button pressed after Finale's articulation key is not its letter.
         self.articulation_key = None;
-        self.try_run(doc, action)
+        self.on_gap_rest(doc, |input, doc| input.try_run(doc, action))
             .unwrap_or_else(|e| Effect::Status(e.to_string()))
     }
 

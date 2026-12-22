@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use notare_engine::PerformedEntry;
-use notare_engine::bars::{PerformedBar, performed_bars};
+use notare_engine::bars::{PerformedBar, gap_rests, performed_bars};
 use notare_engine::transpose::{
     UNISON, add_intervals, interval_from_semitones, respell_for_key, transpose_pitch,
     transposed_key, written_interval,
@@ -446,25 +446,15 @@ impl Builder<'_> {
 
         // Fill gaps in the first voice with rests, so every bar is complete.
         let bar_len = pb.bar.length;
-        let mut filled = Vec::new();
-        let mut cursor = start;
-        let first_voice: Vec<&Ev<'a>> = out.iter().filter(|e| e.voice == 0).collect();
-        for e in first_voice
+        let taken: Vec<_> = out
             .iter()
+            .filter(|e| e.voice == 0)
             .map(|e| (e.at, e.at + e.dur))
-            .chain(std::iter::once((end, end)))
-        {
-            if e.0 > cursor {
-                if cursor == start && e.0 == end && !pb.bar.pickup {
-                    filled.push(self.rest(cursor, bar_len, true));
-                } else {
-                    for (at, dur) in rest_values(cursor - start, e.0 - cursor, pb.bar.time) {
-                        filled.push(self.rest(start + at, dur, false));
-                    }
-                }
-            }
-            cursor = cursor.max(e.1);
-        }
+            .collect();
+        let filled: Vec<Ev<'a>> = gap_rests(&pb.bar, taken)
+            .into_iter()
+            .map(|r| self.rest(r.at, r.dur, r.whole_bar))
+            .collect();
         for ev in &mut out {
             if ev.is_rest()
                 && ev.voice == 0
@@ -601,37 +591,6 @@ fn tuplet_scales(content: &notare_model::StaffContent) -> HashMap<&str, Fraction
                 );
             }
         }
-    }
-    out
-}
-
-/// Splits a gap into rests of plain values that start on their own beat.
-pub(crate) fn rest_values(
-    from: Fraction,
-    len: Fraction,
-    _time: TimeSignature,
-) -> Vec<(Fraction, Fraction)> {
-    let mut out = Vec::new();
-    let mut at = from;
-    let end = from + len;
-    let mut guard = 0;
-    while at < end && guard < 64 {
-        guard += 1;
-        let mut value = Fraction::new(1, 1);
-        loop {
-            let fits = at + value <= end;
-            let aligned = {
-                let q = Fraction::new(at.num() * value.den(), at.den() * value.num());
-                q.reduced().den() == 1
-            };
-            if (fits && aligned) || value <= Fraction::new(1, 128) {
-                break;
-            }
-            value = Fraction::new(value.num(), value.den() * 2);
-        }
-        let value = value.min(end - at);
-        out.push((at, value));
-        at = at + value;
     }
     out
 }
@@ -990,23 +949,6 @@ mod tests {
         assert_eq!(note_value(f(1, 1)), (f(1, 1), 0));
         assert_eq!(note_value(f(1, 6)), (f(1, 4), 0));
         assert_eq!(note_value(f(1, 12)), (f(1, 8), 0));
-    }
-
-    #[test]
-    fn rests_start_on_their_own_beat() {
-        let t = TimeSignature {
-            beats: 4,
-            beat_type: 4,
-        };
-        assert_eq!(rest_values(f(0, 1), f(1, 1), t), vec![(f(0, 1), f(1, 1))]);
-        assert_eq!(
-            rest_values(f(1, 4), f(3, 4), t),
-            vec![(f(1, 4), f(1, 4)), (f(1, 2), f(1, 2))]
-        );
-        assert_eq!(
-            rest_values(f(1, 8), f(3, 8), t),
-            vec![(f(1, 8), f(1, 8)), (f(1, 4), f(1, 4))]
-        );
     }
 
     #[test]

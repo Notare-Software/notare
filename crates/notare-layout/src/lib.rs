@@ -211,7 +211,8 @@ pub struct EditorMap {
     pub staves: Vec<StaffBox>,
     /// Every bar on every line.
     pub bars: Vec<BarBox>,
-    /// Every event drawn (not grace notes or filler rests).
+    /// Every event drawn, except grace notes. A rest that only fills a gap
+    /// has a [`notare_engine::input::gap_rest_id`].
     pub events: Vec<EventBox>,
     /// Every text, line, clef and signature that can be selected.
     pub marks: Vec<MarkBox>,

@@ -16,7 +16,9 @@ fn f(n: i64, d: i64) -> Fraction {
 }
 
 fn start(profile: Profile, template: Template, staff: usize) -> (Document, NoteInput) {
-    let doc = Document::new(new_score(template, "T"));
+    let mut doc = Document::new(new_score(template, "T"));
+    // Most of these tests are about what a key does, not how a note splits.
+    doc.force_duration = true;
     let mut input = NoteInput::default();
     input.profile = profile;
     let section = doc.score().arrangement[0].section_id.clone();
@@ -415,10 +417,11 @@ fn a_tuplet_moves_whole_and_never_over_a_barline() {
 
 #[test]
 fn force_duration_works_the_same_in_every_key_map() {
+    let new = Document::new(new_score(Template::LeadSheet, "T"));
+    assert!(!new.force_duration, "it is off by default");
     for profile in Profile::ALL {
         let type_half_on_two = |force: bool| {
             let (mut doc, mut input) = start(profile, Template::LeadSheet, 0);
-            assert!(doc.force_duration, "it is on by default");
             doc.force_duration = force;
             input.choose_duration(&mut doc, f(1, 4));
             keys(&mut doc, &mut input, "c");

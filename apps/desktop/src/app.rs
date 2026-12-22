@@ -476,7 +476,10 @@ impl Editor {
         };
         // The selected event, on the selected block when it shows that
         // section (a linked repeat), otherwise on the section's own block.
-        if let Some((section, event)) = &self.input.selected {
+        // During note input only the caret shows: it often runs ahead of the
+        // selected note, and two marks read as two places.
+        let hidden = self.input.active && self.input.caret.is_some();
+        if let Some((section, event)) = self.input.selected.as_ref().filter(|_| !hidden) {
             let block = self
                 .selected_block
                 .filter(|b| {
@@ -544,7 +547,7 @@ impl Editor {
             chord: self.input.chord_mode,
             rest: self.input.rest_mode,
             grace: self.input.grace.is_some(),
-            split: !self.doc.force_duration,
+            forced: self.doc.force_duration,
         };
         if self.input.active {
             marks.input_block = self
@@ -1270,16 +1273,10 @@ impl Editor {
     /// After undo or redo: drop a selection that no longer exists.
     fn fix_selection(&mut self) {
         self.selected_mark = None;
-        if let Some((section, event)) = &self.input.selected {
-            let gone = self
-                .doc
-                .score()
-                .sections
-                .get(section)
-                .is_none_or(|s| notare_engine::edit::find_event(s, event).is_none());
-            if gone {
-                self.input.selected = None;
-            }
+        if let Some((section, event)) = &self.input.selected
+            && notare_engine::input::extent(self.doc.score(), section, event).is_none()
+        {
+            self.input.selected = None;
         }
         if let Some(c) = &self.input.caret
             && !self.doc.score().sections.contains_key(&c.loc.section)
@@ -1977,6 +1974,8 @@ impl Editor {
         let (bx, by) = self.camera.to_board(at.x, at.y);
         let Some(hit) = self.board.hit(bx, by) else {
             self.input.selected = None;
+            self.input.range = None;
+            self.input.chord_note = None;
             return;
         };
         let block = self.board.blocks[hit.block].clone();
@@ -2220,15 +2219,13 @@ impl Editor {
     /// for Shift-click.
     fn passage_to(&self, section: &str, event: &str) -> Option<notare_engine::input::Range> {
         let score = self.doc.score();
-        let s = score.sections.get(section)?;
-        let (staff, v, i) = notare_engine::edit::find_event(s, event)?;
-        let e = &s.staves[&staff].voices[v][i];
+        let extent = |event: &str| notare_engine::input::extent(score, section, event);
+        let (staff, _, at, dur) = extent(event)?;
         let (anchor_staff, from, to) = match (&self.input.range, &self.input.selected) {
             (Some(r), _) if r.section == section => (r.staves.first()?.clone(), r.from, r.to),
             (_, Some((sec, sel))) if sec == section => {
-                let (ast, av, ai) = notare_engine::edit::find_event(s, sel)?;
-                let a = &s.staves[&ast].voices[av][ai];
-                (ast, a.at, a.at + a.dur)
+                let (staff, _, at, dur) = extent(sel)?;
+                (staff, at, at + dur)
             }
             _ => return None,
         };
@@ -2243,8 +2240,8 @@ impl Editor {
         Some(notare_engine::input::Range {
             section: section.to_owned(),
             staves,
-            from: from.min(e.at),
-            to: to.max(e.at + e.dur),
+            from: from.min(at),
+            to: to.max(at + dur),
         })
     }
 

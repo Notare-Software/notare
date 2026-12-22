@@ -824,6 +824,15 @@ struct Step {
     before: Score,
 }
 
+/// A rest stored for the time one key or button runs.
+pub(crate) struct HeldRest {
+    /// Its id while it is stored.
+    pub event: String,
+    before: Score,
+    held: Score,
+    revision: u64,
+}
+
 /// A score being edited, with undo and redo.
 pub struct Document {
     score: Score,
@@ -835,9 +844,9 @@ pub struct Document {
     /// Lets a section end in a short bar. Off by default: an edit that leaves
     /// a section's last bar short fills the rest of the bar with rests.
     pub short_last_bars: bool,
-    /// Force Duration, on by default: a typed note is written exactly as
-    /// typed, split only at barlines. Off, it is also split and tied the
-    /// standard way for the meter.
+    /// Force Duration, off by default: a typed note is split and tied the
+    /// standard way for the meter. On, it is written exactly as typed, split
+    /// only at barlines.
     pub force_duration: bool,
 }
 
@@ -851,8 +860,52 @@ impl Document {
             revision: 0,
             saved_revision: 0,
             short_last_bars: false,
-            force_duration: true,
+            force_duration: false,
         }
+    }
+
+    /// Stores a rest that so far only fills a gap, without an undo step, until
+    /// [`Document::release_rest`].
+    pub(crate) fn hold_rest(&mut self, section: &str, id: &str) -> Option<HeldRest> {
+        let s = self.score.sections.get(section)?;
+        let (staff, at, dur) = crate::input::gap_rest(s, id)?;
+        let event = format!("e{}", next_event_number(s));
+        let before = self.score.clone();
+        let content = self
+            .score
+            .sections
+            .get_mut(section)?
+            .staves
+            .entry(staff)
+            .or_default();
+        ensure_voice(content, 0);
+        insert_sorted(&mut content.voices[0], rest_event(event.clone(), at, dur));
+        Some(HeldRest {
+            event,
+            before,
+            held: self.score.clone(),
+            revision: self.revision,
+        })
+    }
+
+    /// Ends [`Document::hold_rest`]. The rest stays if the score was changed
+    /// meanwhile, as part of that change's undo step; otherwise it goes.
+    /// Returns whether the score changed.
+    pub(crate) fn release_rest(&mut self, rest: HeldRest) -> bool {
+        if self.revision == rest.revision {
+            self.score = rest.before;
+            return false;
+        }
+        if let Some(i) = self.undo.iter().rposition(|s| s.before == rest.held) {
+            if self.undo.len() == i + 1 && self.score == rest.before {
+                // Deleting the rest leaves the gap as it was.
+                self.undo.pop();
+                self.revision = rest.revision;
+                return false;
+            }
+            self.undo[i].before = rest.before;
+        }
+        true
     }
 
     /// The current score.

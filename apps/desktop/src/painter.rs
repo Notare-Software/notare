@@ -145,9 +145,8 @@ pub struct CaretShape {
     pub rest: bool,
     /// Grace notes: half the height.
     pub grace: bool,
-    /// Force Duration off: a ring at the foot. On is the usual state and
-    /// adds nothing.
-    pub split: bool,
+    /// Force Duration on: a ring at the foot.
+    pub forced: bool,
 }
 
 impl CaretShape {
@@ -193,7 +192,7 @@ impl CaretShape {
             let y = (top + bottom) / 2.0;
             rect(mid - arm, y - 0.25 * s, mid + arm, y + 0.25 * s);
         }
-        if self.split {
+        if self.forced {
             let r = 0.45 * s;
             let y = bottom + r + 0.2 * s;
             out.push(Layer::RoundOutline {

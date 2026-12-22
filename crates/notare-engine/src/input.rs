@@ -31,6 +31,7 @@ mod lines;
 mod passage;
 mod popover;
 mod profile;
+mod rests;
 mod sibelius;
 mod tuplets;
 
@@ -40,6 +41,7 @@ pub use gallery::{Gallery, gallery_items};
 pub use passage::{Clip, Range};
 pub use popover::{Marking, Popover, next_mark};
 pub use profile::{KeyUse, Profile};
+pub use rests::{extent, gap_rest, gap_rest_id};
 pub use sibelius::PadLayout;
 pub use tuplets::{parse_ratio, tuplet_ratio};
 
@@ -606,10 +608,8 @@ impl NoteInput {
 
     /// Handles one key press.
     pub fn key(&mut self, doc: &mut Document, key: KeyPress) -> Effect {
-        match self.try_key(doc, key) {
-            Ok(effect) => effect,
-            Err(e) => Effect::Status(e.to_string()),
-        }
+        self.on_gap_rest(doc, |input, doc| input.try_key(doc, key))
+            .unwrap_or_else(|e| Effect::Status(e.to_string()))
     }
 
     fn try_key(&mut self, doc: &mut Document, key: KeyPress) -> Result<Effect, EditError> {
@@ -1216,7 +1216,7 @@ impl NoteInput {
         if let Some((section, event)) = self.selected.clone() {
             let (loc, at) = locate(score, &section, &event)?;
             let s = &score.sections[&section];
-            let voice = &s.staves[&loc.staff].voices[loc.voice];
+            let voice = rests::shown_events(s, &loc.staff, loc.voice);
             let target = if by_bar {
                 let (start, end) = edit::bar_at(s, at);
                 let goal = if forward {
@@ -1229,13 +1229,17 @@ impl NoteInput {
                 } else {
                     goal
                 };
-                voice.iter().find(|e| e.grace.is_none() && e.at >= goal)
+                voice.into_iter().find(|e| e.1 >= goal)
+            } else if forward {
+                // From a grace note, its own main note comes next.
+                let main = voice.iter().any(|e| e.0 == event);
+                voice
+                    .into_iter()
+                    .find(|e| if main { e.1 > at } else { e.1 >= at })
             } else {
-                neighbour(score, &section, &event, forward)
-                    .and_then(|(id, _, _)| voice.iter().find(|e| e.id == id))
+                voice.into_iter().rev().find(|e| e.1 < at)
             };
-            if let Some(e) = target {
-                let (id, e_at, e_dur) = (e.id.clone(), e.at, e.dur);
+            if let Some((id, e_at, e_dur)) = target {
                 self.selected = Some((section.clone(), id));
                 if let Some(c) = &mut self.caret {
                     c.loc = loc.clone();
@@ -1518,15 +1522,14 @@ fn event_ref<'a>(
     Ok(&s.staves[&staff].voices[v][i])
 }
 
-/// An event's staff, voice and position.
+/// An event's staff, voice and position. The event can be a rest that only
+/// fills a gap.
 pub fn locate(score: &Score, section: &str, event: &str) -> Result<(Loc, Fraction), EditError> {
-    let s = score
-        .sections
-        .get(section)
-        .ok_or_else(|| EditError::NoSection(section.into()))?;
-    let (staff, voice, i) =
-        edit::find_event(s, event).ok_or_else(|| EditError::NoEvent(event.into()))?;
-    let at = s.staves[&staff].voices[voice][i].at;
+    if !score.sections.contains_key(section) {
+        return Err(EditError::NoSection(section.into()));
+    }
+    let (staff, voice, at, _) =
+        extent(score, section, event).ok_or_else(|| EditError::NoEvent(event.into()))?;
     Ok((
         Loc {
             section: section.into(),
@@ -1650,6 +1653,7 @@ mod tests {
     #[test]
     fn sibelius_letters_take_the_nearest_octave_and_the_key() {
         let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.force_duration = true;
         doc.short_last_bars = true;
         let section = doc.score().arrangement[0].section_id.clone();
         doc.apply(Command::SetKey { section, fifths: 1 }).unwrap();
@@ -1682,6 +1686,7 @@ mod tests {
     #[test]
     fn sibelius_chords_ties_rests_and_octaves() {
         let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.force_duration = true;
         doc.short_last_bars = true;
         let mut input = NoteInput::default();
         start(&doc, &mut input, "s-voice");
@@ -1714,6 +1719,7 @@ mod tests {
     #[test]
     fn sibelius_triplets_and_voices() {
         let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.force_duration = true;
         doc.short_last_bars = true;
         let mut input = NoteInput::default();
         start(&doc, &mut input, "s-voice");
@@ -1755,6 +1761,7 @@ mod tests {
         let tpt = templates::instrument("Trumpet in Bb").unwrap();
         edit::apply(&mut score, Command::AddInstrument { instrument: tpt }).unwrap();
         let mut doc = Document::new(score);
+        doc.force_duration = true;
         doc.short_last_bars = true;
         let mut input = NoteInput::default();
         start(&doc, &mut input, "s-trumpet-in-bb");
@@ -1934,6 +1941,7 @@ mod tests {
     #[test]
     fn finale_duration_commits_and_staff_moves() {
         let mut doc = Document::new(bare(Template::ChoirSatb));
+        doc.force_duration = true;
         doc.short_last_bars = true;
         let mut input = NoteInput {
             profile: Profile::FinaleSimple,
@@ -1974,6 +1982,7 @@ mod tests {
     #[test]
     fn editing_outside_note_input() {
         let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.force_duration = true;
         doc.short_last_bars = true;
         let mut input = NoteInput::default();
         start(&doc, &mut input, "s-voice");
@@ -2065,6 +2074,7 @@ mod tests {
 
     fn lead_sheet() -> (Document, NoteInput) {
         let mut doc = Document::new(bare(Template::LeadSheet));
+        doc.force_duration = true;
         doc.short_last_bars = true;
         let mut input = NoteInput {
             mac_keypad: false,
@@ -2327,6 +2337,7 @@ mod tests {
     #[test]
     fn passages_flip_swap_move_and_repeat() {
         let mut doc = Document::new(bare(Template::ChoirSatb));
+        doc.force_duration = true;
         doc.short_last_bars = true;
         let mut input = NoteInput::default();
         start(&doc, &mut input, "s-soprano");
@@ -2464,6 +2475,7 @@ mod tests {
     fn a_triplet_after_a_slur_fills_its_three_places() {
         // As in a new score: four empty bars, the last bar kept full.
         let mut doc = Document::new(templates::new_score(Template::LeadSheet, "T"));
+        doc.force_duration = true;
         let mut input = NoteInput {
             mac_keypad: false,
             ..NoteInput::default()

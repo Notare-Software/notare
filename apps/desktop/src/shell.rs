@@ -709,7 +709,7 @@ impl Editor {
             ];
         }
         if on_event {
-            return vec![
+            let mut items = vec![
                 Some(Voice(0)),
                 Some(Voice(1)),
                 Some(Voice(2)),
@@ -722,6 +722,28 @@ impl Editor {
                 Some(Lyrics),
                 Some(ChordSymbol),
                 Some(Expression),
+            ];
+            // During note input a right-click selects nothing, so this would
+            // delete the caret's bar, not the one under the pointer.
+            if !self.input.active {
+                items.extend([None, Some(DeleteBars)]);
+            }
+            return items;
+        }
+        if self.input.range.is_some() {
+            return vec![
+                Some(Cut),
+                Some(Copy),
+                Some(Paste),
+                None,
+                Some(InsertBar),
+                Some(DeleteBars),
+                None,
+                Some(NewSection),
+                Some(Duplicate),
+                Some(DeleteSection),
+                None,
+                Some(Fit),
             ];
         }
         vec![

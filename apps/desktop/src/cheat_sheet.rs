@@ -691,8 +691,6 @@ fn dorico_sheet() -> String {
         To change a marking that is there, click it and press Return, or\n\
         double-click it. Delete removes it.\n\n\
         ## Different from Dorico\n\n\
-        - **Force Duration** starts on. Press O to have Notare split and tie notes\n  \
-          the way that shows the beats, as Dorico starts.\n\
         - **Ctrl+1 to Ctrl+5** do nothing: Notare has no Setup, Write, Engrave, Play\n  \
           and Print modes.\n\
         - **Shift+Up and Shift+Down** do nothing during note input: the caret stays\n  \

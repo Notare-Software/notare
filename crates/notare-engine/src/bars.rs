@@ -109,6 +109,93 @@ pub fn section_bars(section: &Section) -> Vec<SectionBar> {
     bars
 }
 
+/// A rest drawn where the first voice of a staff has nothing. It is not
+/// stored in the score.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GapRest {
+    /// Start, from the beginning of the section.
+    pub at: Fraction,
+    /// Length.
+    pub dur: Fraction,
+    /// True for the whole rest of an empty bar.
+    pub whole_bar: bool,
+}
+
+/// The rests that complete a bar, given where the first voice's events start
+/// and end in it, in order.
+pub fn gap_rests(
+    bar: &SectionBar,
+    taken: impl IntoIterator<Item = (Fraction, Fraction)>,
+) -> Vec<GapRest> {
+    let (start, end) = (bar.start, bar.end());
+    let mut out = Vec::new();
+    let mut cursor = start;
+    for (from, to) in taken.into_iter().chain(std::iter::once((end, end))) {
+        if from > cursor {
+            if cursor == start && from == end && !bar.pickup {
+                out.push(GapRest {
+                    at: start,
+                    dur: bar.length,
+                    whole_bar: true,
+                });
+            } else {
+                out.extend(rest_values(cursor - start, from - cursor).into_iter().map(
+                    |(at, dur)| GapRest {
+                        at: start + at,
+                        dur,
+                        whole_bar: false,
+                    },
+                ));
+            }
+        }
+        cursor = cursor.max(to);
+    }
+    out
+}
+
+/// Every rest that fills a gap in the first voice of a staff.
+pub fn staff_gap_rests(section: &Section, staff: &str) -> Vec<GapRest> {
+    let voice = section.staves.get(staff).and_then(|c| c.voices.first());
+    section_bars(section)
+        .iter()
+        .flat_map(|bar| {
+            let taken = voice
+                .into_iter()
+                .flatten()
+                .filter(|e| e.grace.is_none() && e.at >= bar.start && e.at < bar.end())
+                .map(|e| (e.at, e.at + e.dur));
+            gap_rests(bar, taken)
+        })
+        .collect()
+}
+
+/// Splits a gap into rests of plain values that start on their own beat.
+fn rest_values(from: Fraction, len: Fraction) -> Vec<(Fraction, Fraction)> {
+    let mut out = Vec::new();
+    let mut at = from;
+    let end = from + len;
+    let mut guard = 0;
+    while at < end && guard < 64 {
+        guard += 1;
+        let mut value = Fraction::new(1, 1);
+        loop {
+            let fits = at + value <= end;
+            let aligned = {
+                let q = Fraction::new(at.num() * value.den(), at.den() * value.num());
+                q.reduced().den() == 1
+            };
+            if (fits && aligned) || value <= Fraction::new(1, 128) {
+                break;
+            }
+            value = Fraction::new(value.num(), value.den() * 2);
+        }
+        let value = value.min(end - at);
+        out.push((at, value));
+        at = at + value;
+    }
+    out
+}
+
 /// One bar in performance order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PerformedBar {
@@ -261,5 +348,18 @@ mod tests {
         // The bridge has a 2/4 bar between its time changes.
         let two_four: Vec<_> = bars.iter().filter(|b| b.bar.time.beats == 2).collect();
         assert_eq!(two_four.len(), 1);
+    }
+
+    #[test]
+    fn rests_start_on_their_own_beat() {
+        assert_eq!(rest_values(f(0, 1), f(1, 1)), vec![(f(0, 1), f(1, 1))]);
+        assert_eq!(
+            rest_values(f(1, 4), f(3, 4)),
+            vec![(f(1, 4), f(1, 4)), (f(1, 2), f(1, 2))]
+        );
+        assert_eq!(
+            rest_values(f(1, 8), f(3, 8)),
+            vec![(f(1, 8), f(1, 8)), (f(1, 4), f(1, 4))]
+        );
     }
 }
