@@ -331,7 +331,7 @@ impl NoteInput {
     }
 
     /// The chord being typed in chord mode, when the caret is still at it.
-    fn chord_here(&self, score: &Score) -> Option<(String, String)> {
+    pub(super) fn chord_here(&self, score: &Score) -> Option<(String, String)> {
         let (event, at) = self.chord_at.as_ref()?;
         let caret = self.caret.as_ref()?;
         let (loc, _) = locate(score, &event.0, &event.1).ok()?;

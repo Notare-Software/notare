@@ -4,11 +4,11 @@
 //! [`gap_rest_id`], and [`NoteInput::on_gap_rest`] stores the rest only when
 //! a key or button changes the score.
 
-use notare_model::{Fraction, Score, Section};
+use notare_model::{Event, Fraction, Score, Section};
 
-use super::NoteInput;
+use super::{Caret, Effect, NoteInput};
 use crate::bars;
-use crate::edit::Document;
+use crate::edit::{Command, Document, EditError, EntryMode, Loc};
 
 const PREFIX: &str = "gap:";
 
@@ -86,7 +86,96 @@ pub fn extent(
     Some((staff, voice, at, dur))
 }
 
+/// True for a stored rest: no notes, and not a rhythm slash.
+fn is_silent(e: &Event) -> bool {
+    e.is_rest() && !e.slash
+}
+
+/// True if an event is a rest, stored or filling a gap.
+pub(super) fn is_rest(section: &Section, id: &str) -> bool {
+    id.starts_with(PREFIX)
+        || crate::edit::find_event(section, id)
+            .is_some_and(|(staff, v, i)| is_silent(&section.staves[&staff].voices[v][i]))
+}
+
 impl NoteInput {
+    /// The empty bar that is selected, by its whole rest or as a bar on one
+    /// staff: where it starts, and its length.
+    fn empty_bar(&self, score: &Score) -> Option<(Loc, Fraction, Fraction)> {
+        if let Some(r) = &self.range {
+            let [staff] = r.staves.as_slice() else {
+                return None;
+            };
+            let s = score.sections.get(&r.section)?;
+            let bar = bars::section_bars(s)
+                .into_iter()
+                .find(|b| b.start == r.from && b.end() == r.to)?;
+            let mut music = s.staves.get(staff).into_iter().flat_map(|c| &c.voices);
+            let empty = !music.any(|v| {
+                v.iter()
+                    .any(|e| !is_silent(e) && e.at < r.to && r.from < e.at + e.dur)
+            });
+            let loc = Loc {
+                section: r.section.clone(),
+                staff: staff.clone(),
+                voice: 0,
+            };
+            return empty.then_some((loc, bar.start, bar.length));
+        }
+        let (section, event) = self.selected.as_ref()?;
+        let s = score.sections.get(section)?;
+        let (staff, voice, at, dur) = extent(score, section, event)?;
+        let whole = bars::section_bars(s)
+            .iter()
+            .any(|b| b.start == at && b.length == dur);
+        let loc = Loc {
+            section: section.clone(),
+            staff,
+            voice,
+        };
+        (whole && is_rest(s, event)).then_some((loc, at, dur))
+    }
+
+    /// A duration on the Keypad. With an empty bar selected outside note
+    /// input it starts note input on the bar's first beat, which becomes a
+    /// rest of that value.
+    pub(super) fn keypad_duration(
+        &mut self,
+        doc: &mut Document,
+        dur: Fraction,
+    ) -> Result<Effect, EditError> {
+        let bar = self.empty_bar(doc.score()).filter(|_| !self.active);
+        let Some((loc, at, length)) = bar else {
+            return self.set_duration(doc, dur);
+        };
+        // A value as long as the bar leaves its whole rest as it is.
+        let out = if dur < length {
+            Some(doc.apply(Command::PlaceEvent {
+                loc: loc.clone(),
+                at,
+                dur,
+                pitches: Vec::new(),
+                mode: EntryMode::Overwrite,
+            })?)
+        } else {
+            None
+        };
+        self.duration = dur;
+        self.dots = 0;
+        self.start(Caret {
+            loc,
+            at,
+            pitch: None,
+        });
+        Ok(match out {
+            Some(out) => {
+                self.selected.clone_from(&out.event);
+                Effect::Edited(out)
+            }
+            None => Effect::State,
+        })
+    }
+
     /// Runs a key or button. When a rest that only fills a gap is selected,
     /// it is a stored rest while `f` runs, and stays one only if `f` changed
     /// the score. Undo takes back both at once.

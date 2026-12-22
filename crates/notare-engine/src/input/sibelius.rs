@@ -217,11 +217,11 @@ impl NoteInput {
                 Digit(0) => self.type_rest(doc),
                 Digit(d @ 1..=6) => {
                     let dur = duration(d).expect("1 to 6");
-                    self.set_duration(doc, dur)
+                    self.keypad_duration(doc, dur)
                 }
-                Digit(7) => self.accidental(doc, 0),
-                Digit(8) => self.accidental(doc, 1),
-                Digit(9) => self.accidental(doc, -1),
+                Digit(7) => self.keypad_accidental(doc, 0),
+                Digit(8) => self.keypad_accidental(doc, 1),
+                Digit(9) => self.keypad_accidental(doc, -1),
                 Dot => self.toggle_dot(doc),
                 // The top row: / * - on Windows and Linux, = / * on a Mac.
                 Equal if self.mac_keypad => self.articulation(doc, Articulation::Accent),
@@ -234,8 +234,8 @@ impl NoteInput {
             },
             PadLayout::More => match pad {
                 Digit(0) => self.bar_rest(doc),
-                Digit(1) => self.set_duration(doc, Fraction::new(1, 64)),
-                Digit(6) => self.set_duration(doc, Fraction::new(2, 1)),
+                Digit(1) => self.keypad_duration(doc, Fraction::new(1, 64)),
+                Digit(6) => self.keypad_duration(doc, Fraction::new(2, 1)),
                 Digit(7) => self.toggle_grace(doc, Grace::Acciaccatura),
                 Digit(8) => self.toggle_grace(doc, Grace::Appoggiatura),
                 Dot => self.double_dot(doc),

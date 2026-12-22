@@ -166,6 +166,27 @@ dynamics. **Force Duration** (Note Input tab, Preferences) is off by default
 in every key map: Notare splits and ties notes the standard way for the meter.
 On, they are written exactly as typed.
 
+In the **Chord Symbols** popover, Space goes to the next note or rest and Tab
+to the next bar, with Shift back. An empty bar has two stops, its first beat
+and its middle one; Dorico's key map stops on every beat as well. Space in the
+empty field moves on without writing anything. Roots can be typed in lower
+case: `gm`, `bb`, `c#m7`, `f/a`.
+
+While typing notes, an **accidental** holds for the rest of the bar on its own
+line or space, as it reads on the page: after C sharp, C types C sharp again,
+until a natural or flat is chosen. Typing a note's own letter over it keeps its
+accidental, and during note input the accidental buttons (Sibelius and Dorico)
+show the one on the note at the caret: turn it off, or choose another, to
+change it. Left and Right move the caret to the next note or rest. Outside note input, the accidental buttons
+show the one printed on the selected note. Pressing a lit button takes the
+accidental off, and pressing another puts it on. A note that has the pitch
+already, from the key signature or earlier in the bar, then shows it as well.
+The Sibelius map's Keypad 7, 8 and 9 do the same.
+
+A duration on the Keypad or the ribbon, with an **empty bar** selected outside
+note input, starts note input on the bar's first beat and puts a rest of that
+value there. The Sibelius map's own duration keys do the same.
+
 Voices are Alt+1–4 (Finale: Shift+Alt+1–4; Dorico: V) and a grace note is `;`
 (Finale: Ctrl+G; Dorico: `/`). Sibelius and Finale: Ctrl+L lyrics, Ctrl+K Chord Symbols, Ctrl+E expression, Ctrl+T
 technique, Ctrl+R Rehearsal Mark, Delete, Left and Right to move, Escape to

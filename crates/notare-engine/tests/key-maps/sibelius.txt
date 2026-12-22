@@ -277,21 +277,21 @@ Ctrl+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; durat
 Ctrl+Shift+Alt+Keypad 6 (on): state; duration 1/1 dots 0
 Ctrl+Shift+Alt+Keypad 6 (off): edit: Change duration; selected E5 G5 1/4 at 1/4; duration 1/1 dots 0
 Keypad 7 (on): state; accidental 0
-Keypad 7 (off): edit: Add note to chord
+Keypad 7 (off): edit: Accidental
 Shift+Keypad 7 (on): state; accidental 0
-Shift+Keypad 7 (off): edit: Add note to chord
+Shift+Keypad 7 (off): edit: Accidental
 Ctrl+Keypad 7 (on): state; accidental 0
-Ctrl+Keypad 7 (off): edit: Add note to chord
+Ctrl+Keypad 7 (off): edit: Accidental
 Ctrl+Shift+Keypad 7 (on): state; accidental 0
-Ctrl+Shift+Keypad 7 (off): edit: Add note to chord
+Ctrl+Shift+Keypad 7 (off): edit: Accidental
 Alt+Keypad 7 (on): state; accidental 0
-Alt+Keypad 7 (off): edit: Add note to chord
+Alt+Keypad 7 (off): edit: Accidental
 Shift+Alt+Keypad 7 (on): state; accidental 0
-Shift+Alt+Keypad 7 (off): edit: Add note to chord
+Shift+Alt+Keypad 7 (off): edit: Accidental
 Ctrl+Alt+Keypad 7 (on): state; accidental 0
-Ctrl+Alt+Keypad 7 (off): edit: Add note to chord
+Ctrl+Alt+Keypad 7 (off): edit: Accidental
 Ctrl+Shift+Alt+Keypad 7 (on): state; accidental 0
-Ctrl+Shift+Alt+Keypad 7 (off): edit: Add note to chord
+Ctrl+Shift+Alt+Keypad 7 (off): edit: Accidental
 Keypad 8 (on): state; accidental 1
 Keypad 8 (off): edit: Change pitch; selected E#5 G#5 1/8 at 1/4
 Shift+Keypad 8 (on): state; accidental 1

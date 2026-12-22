@@ -23,7 +23,9 @@ use crate::bars::{self, SectionBar};
 use crate::edit::{self, Command, Document, EditError, EntryMode, InsertScope, Loc, Outcome};
 use crate::transpose;
 
+mod accidentals;
 mod action;
+mod chords;
 mod dorico;
 mod finale;
 mod gallery;
@@ -172,6 +174,9 @@ pub struct NoteInput {
     pub dots: u8,
     /// Accidental for the next typed note: -1 flat, 0 natural, 1 sharp.
     pub accidental: Option<i8>,
+    /// The accidental of the note at the caret was turned off, so typing its
+    /// letter again doesn't keep it.
+    accidental_off: bool,
     /// Overwrite or Insert.
     pub mode: EntryMode,
     /// Show pitches as the player reads them (and type them that way).
@@ -251,6 +256,7 @@ impl Default for NoteInput {
             duration: Fraction::new(1, 4),
             dots: 0,
             accidental: None,
+            accidental_off: false,
             mode: EntryMode::Overwrite,
             instrument_pitch: true,
             articulation_key: None,
@@ -414,20 +420,6 @@ fn beats(bar: &SectionBar) -> Vec<Fraction> {
     out
 }
 
-/// Where a voice's tuplets start and end.
-fn tuplet_spans(section: &Section, staff: &str, voice: usize) -> Vec<(Fraction, Fraction)> {
-    let Some(content) = section.staves.get(staff) else {
-        return Vec::new();
-    };
-    let events = content.voices.get(voice).map_or(&[][..], Vec::as_slice);
-    let find = |id: &str| events.iter().find(|e| e.id == id);
-    content
-        .tuplets
-        .iter()
-        .filter_map(|t| Some((find(&t.from)?.at, find(&t.to).map(|e| e.at + e.dur)?)))
-        .collect()
-}
-
 /// The key in force at a position, in fifths, as stored (concert).
 pub fn key_at(section: &Section, at: Fraction) -> i8 {
     section
@@ -463,6 +455,7 @@ impl NoteInput {
     /// Starts note input at a caret.
     pub fn start(&mut self, caret: Caret) {
         self.active = true;
+        self.accidental_off = false;
         self.caret = Some(caret);
         // A bar selection gives the caret its start and then goes.
         self.range = None;
@@ -474,6 +467,7 @@ impl NoteInput {
     pub fn stop(&mut self) {
         self.active = false;
         self.accidental = None;
+        self.accidental_off = false;
         self.articulation_key = None;
         self.sticky_articulations.clear();
         self.grace = None;
@@ -488,7 +482,7 @@ impl NoteInput {
     }
 
     /// The letter of a key press as a pitch, as written: near the last note
-    /// typed, with the accidental chosen for it or the key signature's.
+    /// typed, with the accidental chosen for it or the one in force there.
     fn letter_pitch(
         &mut self,
         score: &Score,
@@ -496,17 +490,14 @@ impl NoteInput {
         letter: char,
     ) -> Result<Pitch, EditError> {
         let step = step_of(letter).expect("a to g");
-        let section = score
-            .sections
-            .get(&caret.loc.section)
-            .ok_or_else(|| EditError::NoSection(caret.loc.section.clone()))?;
+        if !score.sections.contains_key(&caret.loc.section) {
+            return Err(EditError::NoSection(caret.loc.section.clone()));
+        }
         let reference = self
             .last
             .unwrap_or_else(|| self.middle(score, &caret.loc.staff));
-        let mut pitch = self.in_octave(step, reference);
-        let fifths = self.shown_key(score, section, &caret.loc.staff, caret.at);
-        pitch.alter = self.accidental.take().unwrap_or(key_alter(fifths, step));
-        Ok(pitch)
+        let pitch = self.in_octave(step, reference);
+        Ok(self.spell_letter(score, &caret.loc, caret.at, pitch))
     }
 
     /// The pitch with letter `step` in the octave asked for.
@@ -905,8 +896,7 @@ impl NoteInput {
     /// Chooses a duration from a button: the next note's during input, else
     /// the selected note's.
     pub fn choose_duration(&mut self, doc: &mut Document, dur: Fraction) -> Effect {
-        self.set_duration(doc, dur)
-            .unwrap_or_else(|e| Effect::Status(e.to_string()))
+        self.run(doc, Action::Duration(dur))
     }
 
     fn toggle_dot(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
@@ -1061,10 +1051,8 @@ impl NoteInput {
             .last()
             .map(|n| self.to_shown(score, &loc.staff, n.pitch))
             .unwrap_or_else(|| self.middle(score, &loc.staff));
-        let mut pitch = nearest(step, reference);
-        let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
-        pitch.alter = key_alter(fifths, step);
         let dur = e.dur;
+        let pitch = self.spell_letter(score, &loc, at, nearest(step, reference));
         let stored = self.to_stored(score, &loc.staff, pitch);
         let out = doc.apply(Command::PlaceEvent {
             loc: loc.clone(),
@@ -1100,9 +1088,7 @@ impl NoteInput {
             .last()
             .map(|n| self.to_shown(score, &loc.staff, n.pitch))
             .unwrap_or_else(|| self.middle(score, &loc.staff));
-        let mut pitch = nearest(step, reference);
-        let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
-        pitch.alter = key_alter(fifths, step);
+        let pitch = self.unmarked(score, &loc, at, nearest(step, reference));
         let stored = self.to_stored(score, &loc.staff, pitch);
         let events = self.pieces_of(doc.score(), &section, &event);
         let out = doc.apply(Command::AddPitches {
@@ -1138,6 +1124,7 @@ impl NoteInput {
             if above { high.pitch } else { low.pitch },
         );
         let pitch = diatonic_shift(from, if above { steps } else { -steps }, fifths);
+        let pitch = self.unmarked(score, &loc, at, pitch);
         let stored = self.to_stored(score, &loc.staff, pitch);
         let events = self.pieces_of(doc.score(), &section, &event);
         let out = doc.apply(Command::AddPitches {
@@ -1245,10 +1232,10 @@ impl NoteInput {
     }
 
     /// Left and Right during note input: moves the caret to the next or
-    /// previous place, with Ctrl or Cmd to the next or previous bar. Every
-    /// note and rest is a place, and so is every beat inside one that is
-    /// longer than a beat. The note or rest at the caret is selected, or at
-    /// the end of the section the last one.
+    /// previous note or rest, with Ctrl or Cmd to the next or previous bar. An
+    /// empty bar is one rest. Where a second voice shows nothing, it stops on
+    /// the beats. The note or rest at the caret is selected, or at the end of
+    /// the section the last one.
     fn move_caret(&mut self, score: &Score, caret: &Caret, forward: bool, by_bar: bool) -> Effect {
         let Some(s) = score.sections.get(&caret.loc.section) else {
             return Effect::Unhandled;
@@ -1263,15 +1250,10 @@ impl NoteInput {
             stops.extend(events.iter().map(|e| e.1));
             // Retyping pitches goes from note to note.
             if !self.reinput {
-                let tuplets = tuplet_spans(s, staff, voice);
+                // Where a voice shows nothing, not even rests, its beats.
+                let covered = |at: Fraction| events.iter().any(|e| e.1 <= at && at < e.1 + e.2);
                 for bar in &bars {
-                    let beat = beat_length(bar.time);
-                    stops.extend(beats(bar).into_iter().filter(|at| {
-                        let inside = |(from, to): (Fraction, Fraction)| from < *at && *at < to;
-                        let mut short = events.iter().filter(|e| e.2 <= beat);
-                        !short.any(|e| inside((e.1, e.1 + e.2)))
-                            && !tuplets.iter().any(|t| inside(*t))
-                    }));
+                    stops.extend(beats(bar).into_iter().filter(|at| !covered(*at)));
                 }
             }
         }
@@ -1286,6 +1268,7 @@ impl NoteInput {
         if let Some(c) = &mut self.caret {
             c.at = to;
         }
+        self.accidental_off = false;
         self.chord_note = None;
         self.selected = events
             .iter()
@@ -1360,7 +1343,7 @@ impl NoteInput {
 
     /// Where an added object goes: the caret during input, else the start
     /// of the selection.
-    fn position(&self, score: &Score) -> Option<(Loc, Fraction)> {
+    pub fn position(&self, score: &Score) -> Option<(Loc, Fraction)> {
         if self.active
             && let Some(c) = &self.caret
         {
@@ -1412,9 +1395,8 @@ impl NoteInput {
                 |n| self.to_shown(score, &caret.loc.staff, n.pitch),
             )
         });
-        let mut pitch = self.in_octave(step, reference);
-        let fifths = self.shown_key(score, section, &caret.loc.staff, e.at);
-        pitch.alter = self.accidental.take().unwrap_or(key_alter(fifths, step));
+        let pitch = self.in_octave(step, reference);
+        let pitch = self.spell_letter(score, &caret.loc, e.at, pitch);
         let stored = self.to_stored(score, &caret.loc.staff, pitch);
         let voice = &section.staves[&caret.loc.staff].voices[caret.loc.voice];
         // Notes tied together are one note to retype.
@@ -2074,10 +2056,10 @@ mod tests {
         }
     }
 
-    /// Left and Right move the caret a beat at a time during note input, in
-    /// both directions and in every key map that shares them.
+    /// Left and Right move the caret to the next note or rest during note
+    /// input, in both directions and in every key map that shares them.
     #[test]
-    fn arrows_move_the_caret_one_beat_at_a_time() {
+    fn arrows_move_the_caret_by_note_and_rest() {
         for profile in [
             Profile::Sibelius,
             Profile::FinaleSimple,
@@ -2114,10 +2096,10 @@ mod tests {
                 steps(&mut input, &mut doc, Left, 4),
                 [f(1, 2), f(1, 4), f(0, 1), f(0, 1)]
             );
-            // On through the empty second bar, beat by beat.
+            // An empty bar is one whole rest.
             assert_eq!(
                 steps(&mut input, &mut doc, Right, 6),
-                [f(1, 4), f(1, 2), f(3, 4), f(1, 1), f(5, 4), f(3, 2)]
+                [f(1, 4), f(1, 2), f(3, 4), f(1, 1), f(2, 1), f(3, 1)]
             );
             // The caret stops at the end of the section.
             assert_eq!(steps(&mut input, &mut doc, Right, 20)[19], f(4, 1));
@@ -2132,6 +2114,32 @@ mod tests {
             let caret = input.caret.clone().unwrap();
             assert_eq!(caret.at, f(2, 1), "{profile:?}: {:?}", input.selected);
         }
+    }
+
+    /// From a half note on beat 1, Right goes to beat 3.
+    #[test]
+    fn arrows_pass_over_the_beats_inside_a_note() {
+        let score = templates::new_score(Template::LeadSheet, "T");
+        let mut doc = Document::new(score);
+        let mut input = NoteInput::default();
+        start(&doc, &mut input, "s-voice");
+        press(&mut input, &mut doc, &[pad(5)]);
+        press(&mut input, &mut doc, &letters("c"));
+        press(&mut input, &mut doc, &[pad(4)]);
+        press(&mut input, &mut doc, &letters("d"));
+        press(&mut input, &mut doc, &[k(Left), k(Left)]);
+        assert_eq!(input.caret.as_ref().unwrap().at, Fraction::ZERO);
+        for at in [f(1, 2), f(3, 4), f(1, 1)] {
+            press(&mut input, &mut doc, &[k(Right)]);
+            assert_eq!(input.caret.as_ref().unwrap().at, at);
+        }
+        // A voice that shows nothing has its beats.
+        press(&mut input, &mut doc, &[k(Left)]);
+        input.caret.as_mut().unwrap().loc.voice = 1;
+        press(&mut input, &mut doc, &[k(Left)]);
+        assert_eq!(input.caret.as_ref().unwrap().at, f(1, 2));
+        press(&mut input, &mut doc, &[k(Left)]);
+        assert_eq!(input.caret.as_ref().unwrap().at, f(1, 4));
     }
 
     /// Eighths are stops of their own, a tuplet has no stops inside its
@@ -2377,7 +2385,7 @@ mod tests {
         press(&mut input, &mut doc, &[k(Enter)]);
         assert_eq!(names(&doc, "s-voice", 0), ["C#5"]);
         press(&mut input, &mut doc, &[k(Escape)]);
-        // A chord: C E G. Alt+Down picks G, Down moves only it.
+        // A chord: C (sharp from earlier in the bar) E G. Alt+Down picks G, Down moves only it.
         input.selected = None;
         start(&doc, &mut input, "s-voice");
         input.caret.as_mut().unwrap().at = f(1, 4);
@@ -2385,7 +2393,7 @@ mod tests {
         press(&mut input, &mut doc, &[k(Digit(3)), k(Digit(3))]);
         press(&mut input, &mut doc, &[mods(Down, false, false, true)]);
         press(&mut input, &mut doc, &[k(Down)]);
-        assert_eq!(names(&doc, "s-voice", 0)[1], "C5+E5+F5");
+        assert_eq!(names(&doc, "s-voice", 0)[1], "C#5+E5+F5");
         // Alt+Up from the bottom picks C; Up moves it to D.
         input.chord_note = None;
         press(&mut input, &mut doc, &[mods(Up, false, false, true)]);

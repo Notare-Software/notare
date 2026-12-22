@@ -1950,22 +1950,10 @@ impl Editor {
     }
 
     /// A pitch clicked on a staff line or space, with the Keypad's chosen
-    /// accidental (used up) or the key signature's.
+    /// accidental (used up) or the one in force there.
     fn spelled(&mut self, caret: &Caret, pitch: notare_model::Pitch) -> notare_model::Pitch {
-        if let Some(alter) = self.input.accidental.take() {
-            return notare_model::Pitch { alter, ..pitch };
-        }
-        let score = self.doc.score();
-        let Some(section) = score.sections.get(&caret.loc.section) else {
-            return pitch;
-        };
-        let fifths = self
-            .input
-            .shown_key(score, section, &caret.loc.staff, caret.at);
-        notare_model::Pitch {
-            alter: notare_engine::input::key_alter(fifths, pitch.step),
-            ..pitch
-        }
+        self.input
+            .spell(self.doc.score(), &caret.loc, caret.at, pitch)
     }
 
     /// A click on the canvas.
@@ -2006,7 +1994,7 @@ impl Editor {
             return;
         }
         // Mouse entry in note input. Like a typed letter, the note takes
-        // the Keypad's accidental if one is chosen, otherwise the key's.
+        // the Keypad's accidental if one is chosen, else the one in force.
         if self.input.active && block.editable() {
             if let (Some(event), true) = (hit.event.as_ref().or(hit.column.as_ref()), shift) {
                 // Shift-click adds the pitch to the chord under the pointer.
