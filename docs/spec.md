@@ -149,7 +149,7 @@ Every input mode calls the same command layer in the core, so modes only differ 
 | Ctrl+= and Ctrl+-, Ctrl+scroll | Zoom in and out |
 | Esc | Leave note input, then clear the selection |
 | Ctrl+F1 | Collapse the ribbon |
-| F6 | Move focus between ribbon, panels, canvas and status bar |
+| F6 | Move focus between ribbon, panels, canvas and status bar (planned). In the Finale Laptop Set, F6 adds a sixth, so moving focus will have another key there |
 
 Every other key belongs to the profile, including Space, the panel keys, the Command palette key, Find, Fit, Edit or Preview, Ctrl+Shift+Z, and the text, grace note and voice keys. A key press goes to the selected profile first and reaches the app-wide list only if the profile does not bind it. The command table's test fails when a profile binds an app-wide key to a different command, so any override is a deliberate, documented choice. Every command stays reachable from the ribbon, the menus and the Command palette, whatever key the profile gives it.
 
@@ -157,7 +157,7 @@ Every other key belongs to the profile, including Space, the panel keys, the Com
 | --- | --- | --- |
 | Sibelius style | Press N, choose duration on the numeric Keypad layout, type A to G for pitch, digits for intervals above, Ctrl or Cmd plus arrows for octaves | 2 |
 | Finale Simple Entry | Duration keys plus letter names, Finale default key map, with Finale's Full keyboard and Laptop sets | 2, sets in 2.7 |
-| Finale Speedy style | Not a separate key map, because its keys clash with Simple Entry. An option in the Finale map lets a numpad duration enter a note at the caret's height; with MIDI, held keys plus a duration enter a note or chord (see [Phase 2.7](phase-2.7.md)) | 2.7, MIDI in 3 |
+| Finale Speedy style | Not a separate key map, because its keys clash with Simple Entry. An option in the Finale map lets a duration key enter a note at the caret's height; with MIDI, held keys plus a duration enter a note or chord (see [Phase 2.7](phase-2.7.md)) | 2.7, MIDI in 3 |
 | Dorico style | Duration on the number row (6 is a quarter), A to G for pitch, Shift plus a letter opens a popover for dynamics, key, time, tempo and other notations, Q for chords, I for Insert, K for pitch before duration, L to re-pitch over a rhythm (see [Phase 2.8](phase-2.8.md)) | 2.8 |
 | MIDI step-time | MIDI keyboard gives pitch, Keypad gives duration; chords by holding keys; a duration with no keys held enters a rest. Works the same in every key map | 3 |
 | Mouse | Choose a duration, hover to see a shadow note, click to place | 2 |

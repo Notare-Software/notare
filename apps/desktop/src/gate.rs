@@ -12,6 +12,7 @@ use notare_vello::backend::{Backend, Decision};
 
 use crate::app::{Editor, EntryAction, Message, Mode};
 use crate::board::BlockKind;
+use crate::commands::Cmd;
 use crate::painter::BoardPainter;
 use crate::prefs::Preferences;
 use crate::surface::{Painter, SurfaceEvent};
@@ -79,6 +80,26 @@ fn letters(ed: &mut Editor, s: &str) {
 
 fn pad(ed: &mut Editor, d: u8) {
     plain(ed, KeyCode::Pad(PadKey::Digit(d)));
+}
+
+/// Picks a duration with the profile's own key: 3 a 16th, 4 an eighth, up to
+/// 7 a whole (Finale's numbers; Sibelius's keypad is one lower).
+fn value(ed: &mut Editor, n: u8) {
+    match ed.input.profile {
+        Profile::Sibelius => pad(ed, n - 1),
+        Profile::FinaleSimple => pad(ed, n),
+        Profile::FinaleLaptop => plain(ed, KeyCode::Digit(n)),
+    }
+}
+
+/// Starts note input with a duration: N and the Keypad in Sibelius, just the
+/// duration in Finale.
+fn begin(ed: &mut Editor, n: u8) {
+    if ed.input.profile == Profile::Sibelius {
+        plain(ed, KeyCode::Letter('n'));
+    }
+    value(ed, n);
+    assert!(ed.input.active, "{}", ed.status);
 }
 
 /// Clicks a board position (staff spaces).
@@ -223,7 +244,24 @@ pub(crate) fn board_painter(ed: &Editor) -> BoardPainter {
 
 #[test]
 fn a_lead_sheet_end_to_end() {
+    lead_sheet(Profile::Sibelius);
+}
+
+/// The Phase 2.7 gate: the same lead sheet with each of Finale's key sets.
+#[test]
+fn a_lead_sheet_with_finale_full_keyboard_keys() {
+    lead_sheet(Profile::FinaleSimple);
+}
+
+#[test]
+fn a_lead_sheet_with_finale_laptop_keys() {
+    lead_sheet(Profile::FinaleLaptop);
+}
+
+fn lead_sheet(profile: Profile) {
+    let sibelius = profile == Profile::Sibelius;
     let mut ed = editor(Template::LeadSheet);
+    ed.input.profile = profile;
     let _ = ed.update(Message::Info(
         notare_engine::edit::InfoField::Title,
         "Harbor Song".into(),
@@ -238,33 +276,48 @@ fn a_lead_sheet_end_to_end() {
     let _ = ed.update(Message::SubmitTempo);
     let _ = ed.update(Message::SectionPickup(1, 4));
 
-    // Sibelius: N starts note input at the section's start.
-    plain(&mut ed, KeyCode::Letter('n'));
-    assert!(ed.input.active);
-    // Pick-up: one quarter C.
-    pad(&mut ed, 4);
+    // Pick-up: one quarter C at the section's start.
+    begin(&mut ed, 5);
     letters(&mut ed, "c");
     // Bar 1: F G A C (quarters).
     letters(&mut ed, "f g a c");
     // Bar 2: D (half), C (half).
-    pad(&mut ed, 5);
+    if !sibelius {
+        // Finale's Alt+G turns the note just typed into a grace note on the
+        // next one; the Sibelius one is added below.
+        letters(&mut ed, "e");
+        keys(&mut ed, KeyCode::Letter('g'), false, false, true);
+    }
+    value(&mut ed, 6);
     letters(&mut ed, "d c");
     // Bar 3: B flat, A, G, a dotted... plain quarters with a flat.
-    pad(&mut ed, 4);
-    pad(&mut ed, 9); // flat
-    letters(&mut ed, "b");
+    value(&mut ed, 5);
+    if sibelius {
+        pad(&mut ed, 9); // flat, chosen before the note
+        letters(&mut ed, "b");
+    } else {
+        // Finale sets it after the note: up to a natural and back.
+        letters(&mut ed, "b");
+        plain(&mut ed, KeyCode::Letter('n'));
+        let laptop = profile == Profile::FinaleLaptop;
+        keys(&mut ed, KeyCode::Symbol('-'), false, false, laptop);
+    }
     letters(&mut ed, "a g");
     // An eighth-note pair.
-    pad(&mut ed, 3);
+    value(&mut ed, 4);
     letters(&mut ed, "f e");
     // Bar 4: a whole-note F, tied from nothing; then stop.
-    pad(&mut ed, 6);
+    value(&mut ed, 7);
     letters(&mut ed, "f");
     plain(&mut ed, KeyCode::Escape);
     assert!(!ed.input.active);
 
     let score = ed.doc.score();
-    let ids = notes(score, &verse, staff);
+    let ids: Vec<String> = voice(score, &verse, staff, 0)
+        .iter()
+        .filter(|e| !e.notes.is_empty() && e.grace.is_none())
+        .map(|e| e.id.clone())
+        .collect();
     assert_eq!(ids.len(), 13, "{:?}", voice(score, &verse, staff, 0));
     let flat = voice(score, &verse, staff, 0)
         .iter()
@@ -328,7 +381,9 @@ fn a_lead_sheet_end_to_end() {
     // A grace note before bar 2's D, and a tie on the last two notes' pitch.
     let block = block_of_section(&ed, &verse);
     click_event(&mut ed, block, &ids[5]);
-    plain(&mut ed, KeyCode::Symbol(';'));
+    if sibelius {
+        plain(&mut ed, KeyCode::Symbol(';'));
+    }
     let graces = voice(ed.doc.score(), &verse, staff, 0)
         .iter()
         .filter(|e| e.grace.is_some())
@@ -342,9 +397,7 @@ fn a_lead_sheet_end_to_end() {
     assert_ne!(chorus, verse);
     let cb = block_of_section(&ed, &chorus);
     click_bar(&mut ed, cb, 0, 0);
-    plain(&mut ed, KeyCode::Letter('n'));
-    assert!(ed.input.active);
-    pad(&mut ed, 5);
+    begin(&mut ed, 6);
     for k in 0..2 {
         // Click on the middle line at the caret's position: one half note each.
         let b = &ed.board.blocks[cb];
@@ -370,7 +423,8 @@ fn a_lead_sheet_end_to_end() {
     );
     // Shift-click adds a pitch to the chord under the pointer.
     {
-        plain(&mut ed, KeyCode::Letter('n'));
+        plain(&mut ed, KeyCode::Escape);
+        begin(&mut ed, 6);
         let b = &ed.board.blocks[cb];
         let strip = b.strip.as_ref().unwrap();
         let (ox, oy) = b.strip_origin();
@@ -421,8 +475,7 @@ fn a_lead_sheet_end_to_end() {
     for ending in &endings {
         let eb = block_of_section(&ed, ending);
         click_bar(&mut ed, eb, 0, 0);
-        plain(&mut ed, KeyCode::Letter('n'));
-        pad(&mut ed, 6);
+        begin(&mut ed, 7);
         letters(&mut ed, "f");
         plain(&mut ed, KeyCode::Escape);
         assert_eq!(notes(ed.doc.score(), ending, staff).len(), 1);
@@ -475,25 +528,49 @@ fn a_lead_sheet_end_to_end() {
     assert_eq!(ed.doc.score(), &before);
 
     // Saved, opened again, valid, and painted with the CPU renderer.
-    let score = round_trip(&mut ed, "harbor-song.notare");
+    let score = round_trip(&mut ed, &format!("harbor-song-{profile:?}.notare"));
     assert_eq!(score.info.title.as_deref(), Some("Harbor Song"));
     let _ = ed.update(Message::FitWidth);
-    assert!(ink(&board_painter(&ed), 1200, 900, "lead-sheet-board") > 3000);
+    assert!(
+        ink(
+            &board_painter(&ed),
+            1200,
+            900,
+            &format!("lead-sheet-board-{profile:?}")
+        ) > 3000
+    );
     let _ = ed.update(Message::Mode(Mode::Preview));
     let preview = ed
         .preview_painter(crate::painter::Palette::new(ed.look()))
         .expect("Preview laid out");
-    assert!(ink(&preview, 900, 900, "lead-sheet-preview") > 3000);
+    assert!(
+        ink(
+            &preview,
+            900,
+            900,
+            &format!("lead-sheet-preview-{profile:?}")
+        ) > 3000
+    );
     // The viewer's layout plays through the arrangement: the verse twice.
     let timeline = notare_layout::layout(&score, &notare_layout::Options::default()).timeline;
     assert!(timeline.total_ms > 0.0);
 }
 
+/// The choir score with Finale's Full keyboard set, then with its Laptop Set.
 #[test]
-fn a_four_part_choir_score_end_to_end() {
+fn a_four_part_choir_score_with_finale_full_keyboard_keys() {
+    choir_with_finale(Profile::FinaleSimple);
+}
+
+#[test]
+fn a_four_part_choir_score_with_finale_laptop_keys() {
+    choir_with_finale(Profile::FinaleLaptop);
+}
+
+fn choir_with_finale(profile: Profile) {
     let mut ed = editor(Template::ChoirSatb);
     // Set directly: the Profile message also saves preferences to disk.
-    ed.input.profile = Profile::FinaleSimple;
+    ed.input.profile = profile;
     let _ = ed.update(Message::Info(
         notare_engine::edit::InfoField::Title,
         "Evening Hymn".into(),
@@ -507,16 +584,14 @@ fn a_four_part_choir_score_end_to_end() {
         .flat_map(|i| i.staves.iter().map(|s| s.id.clone()))
         .collect();
     assert_eq!(staves.len(), 4);
-    // Finale Simple: choose a value (5 = half) and type letters; Enter
-    // places a note at the caret's height.
+    // Choose a value (6 = half) and type letters. A duration starts input.
     let parts = [("e g", "c"), ("c d", "c"), ("g b", "e"), ("c g", "c")];
     for (i, (bar1, bar2)) in parts.iter().enumerate() {
         let b = block_of_section(&ed, &verse);
         click_bar(&mut ed, b, i, 0);
-        plain(&mut ed, KeyCode::Digit(5));
-        assert!(ed.input.active, "staff {i}: {}", ed.status);
+        begin(&mut ed, 6);
         letters(&mut ed, bar1);
-        plain(&mut ed, KeyCode::Digit(6));
+        value(&mut ed, 7);
         letters(&mut ed, bar2);
         plain(&mut ed, KeyCode::Escape);
         assert_eq!(
@@ -525,13 +600,13 @@ fn a_four_part_choir_score_end_to_end() {
             "staff {i}"
         );
     }
-    // A second voice in the alto: Alt+2, then two quarters and a half.
+    // A second voice in the alto: Shift+Alt+2, then two quarters and a half.
     let b = block_of_section(&ed, &verse);
     click_bar(&mut ed, b, 1, 0);
-    plain(&mut ed, KeyCode::Digit(4));
-    alt(&mut ed, 2);
+    begin(&mut ed, 5);
+    keys(&mut ed, KeyCode::Digit(2), true, false, true);
     letters(&mut ed, "a b");
-    plain(&mut ed, KeyCode::Digit(5));
+    value(&mut ed, 6);
     letters(&mut ed, "c");
     plain(&mut ed, KeyCode::Escape);
     let v2 = voice(ed.doc.score(), &verse, &staves[1], 1);
@@ -555,6 +630,25 @@ fn a_four_part_choir_score_end_to_end() {
             .count();
         assert_eq!(with, 3);
     }
+    // An accent (Alt+A or `, then A) and a key change from Alt+K.
+    let ids = notes(ed.doc.score(), &verse, &staves[0]);
+    let b = block_of_section(&ed, &verse);
+    click_event(&mut ed, b, &ids[2]);
+    if profile == Profile::FinaleLaptop {
+        plain(&mut ed, KeyCode::Symbol('`'));
+    } else {
+        keys(&mut ed, KeyCode::Letter('a'), false, false, true);
+    }
+    letters(&mut ed, "a");
+    let e = voice(ed.doc.score(), &verse, &staves[0], 0)
+        .iter()
+        .find(|e| e.id == ids[2])
+        .unwrap();
+    assert_eq!(e.articulations, [notare_model::Articulation::Accent]);
+    keys(&mut ed, KeyCode::Letter('k'), false, false, true);
+    let _ = ed.update(Message::ListPick(8));
+    assert_eq!(ed.doc.score().sections[&verse].key_changes.len(), 1);
+
     // A second section and a linked repeat, so the arrangement reads
     // Verse, Verse (2), Amen.
     let _ = ed.update(Message::SelectEntry(0));
@@ -566,7 +660,7 @@ fn a_four_part_choir_score_end_to_end() {
     for (i, pitch) in ["f", "c", "a", "f"].iter().enumerate() {
         let b = block_of_section(&ed, &amen);
         click_bar(&mut ed, b, i, 0);
-        plain(&mut ed, KeyCode::Digit(6));
+        begin(&mut ed, 7);
         letters(&mut ed, pitch);
         plain(&mut ed, KeyCode::Escape);
         assert_eq!(notes(ed.doc.score(), &amen, &staves[i]).len(), 1);
@@ -583,16 +677,23 @@ fn a_four_part_choir_score_end_to_end() {
     let _ = ed.update(Message::ToggleViewInstrument(view.clone(), bass));
     assert_eq!(ed.doc.score().views[0].instruments.len(), 2);
 
-    let score = round_trip(&mut ed, "evening-hymn.notare.json");
+    let score = round_trip(&mut ed, &format!("evening-hymn-{profile:?}.notare.json"));
     assert_eq!(score.instruments.len(), 4);
     let _ = ed.update(Message::FitWidth);
-    assert!(ink(&board_painter(&ed), 1200, 900, "choir-board") > 3000);
+    assert!(
+        ink(
+            &board_painter(&ed),
+            1200,
+            900,
+            &format!("choir-board-{profile:?}")
+        ) > 3000
+    );
     let _ = ed.update(Message::Mode(Mode::Preview));
     let _ = ed.update(Message::PreviewTarget(Some(view)));
     let preview = ed
         .preview_painter(crate::painter::Palette::new(ed.look()))
         .expect("Preview laid out");
-    assert!(ink(&preview, 900, 900, "choir-preview") > 2000);
+    assert!(ink(&preview, 900, 900, &format!("choir-preview-{profile:?}")) > 2000);
 }
 
 fn keys(ed: &mut Editor, code: KeyCode, shift: bool, command: bool, alt: bool) {
@@ -776,6 +877,108 @@ fn sibelius_window_keys() {
     cmd(&mut ed, 'a');
     assert!(ed.input.range.is_some());
     assert!(!ed.marks().ranges.is_empty());
+}
+
+/// Finale's window keys, prompts and options.
+#[test]
+fn finale_window_keys() {
+    let mut ed = editor(Template::LeadSheet);
+    let _ = ed.update(Message::Run(Cmd::FinaleLaptop));
+    assert_eq!(ed.prefs.keyboard, "finale-laptop");
+    let _ = ed.update(Message::Run(Cmd::Finale));
+    assert_eq!(ed.prefs.keyboard, "finale");
+    assert!(ed.status.contains("Laptop"), "{}", ed.status);
+    // F9 is the Arrangement panel; Ctrl+Shift+K the palette.
+    let before = ed.prefs.arrangement_panel;
+    plain(&mut ed, KeyCode::F(9));
+    assert_eq!(ed.prefs.arrangement_panel, !before);
+    keys(&mut ed, KeyCode::Letter('k'), true, true, false);
+    assert!(ed.shell.palette.is_some());
+    plain(&mut ed, KeyCode::Escape);
+    // Alt+E respells rather than making endings.
+    let verse = ed.selected_section().unwrap().to_owned();
+    begin(&mut ed, 5);
+    letters(&mut ed, "c");
+    plain(&mut ed, KeyCode::Symbol('='));
+    keys(&mut ed, KeyCode::Letter('e'), false, false, true);
+    let first = |ed: &Editor| voice(ed.doc.score(), &verse, "s-voice", 0)[0].clone();
+    assert_eq!(first(&ed).notes[0].pitch.step, notare_model::Step::D);
+    assert!(ed.shell.find.is_none());
+    // Alt+C opens the clefs.
+    keys(&mut ed, KeyCode::Letter('c'), false, false, true);
+    assert!(ed.shell.list.is_some());
+    plain(&mut ed, KeyCode::Escape);
+    assert!(ed.input.active, "the caret stays");
+    // Alt+9 asks for a ratio and starts the tuplet on the note just typed.
+    keys(&mut ed, KeyCode::Digit(9), false, false, true);
+    let _ = ed.update(Message::FindQuery("nonsense".into()));
+    let _ = ed.update(Message::FindSubmit);
+    assert!(ed.shell.find.is_some(), "it asks again");
+    let _ = ed.update(Message::FindQuery("5:4".into()));
+    let _ = ed.update(Message::FindSubmit);
+    assert!(ed.shell.find.is_none());
+    let tuplets = &ed.doc.score().sections[&verse].staves["s-voice"].tuplets;
+    assert_eq!(tuplets[0].ratio, [5, 4]);
+    // Undo after Alt+G brings the note back and forgets the grace note.
+    letters(&mut ed, "e f g a");
+    letters(&mut ed, "c");
+    let count = notes(ed.doc.score(), &verse, "s-voice").len();
+    keys(&mut ed, KeyCode::Letter('g'), false, false, true);
+    cmd(&mut ed, 'z');
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), count);
+    letters(&mut ed, "d");
+    let v = voice(ed.doc.score(), &verse, "s-voice", 0);
+    assert!(v.iter().all(|e| e.grace.is_none()));
+    // Ctrl+Shift+Z lists the edits; Ctrl+F is free until ties can flip.
+    keys(&mut ed, KeyCode::Letter('z'), true, true, false);
+    assert!(ed.shell.list.is_some());
+    plain(&mut ed, KeyCode::Escape);
+    cmd(&mut ed, 'f');
+    assert!(ed.shell.find.is_none());
+    // The ribbon's 128th works in every key map.
+    let _ = ed.update(Message::Run(Cmd::Duration(8)));
+    assert_eq!(ed.input.duration, Fraction::new(1, 128));
+    // Duration keys can enter notes.
+    let _ = ed.update(Message::Run(Cmd::DurationCommits));
+    let count = notes(ed.doc.score(), &verse, "s-voice").len();
+    value(&mut ed, 5);
+    assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), count + 1);
+}
+
+/// Every value from a double whole to a 128th, as notes and rests, beamed
+/// and alone, is drawn with its own glyph.
+#[test]
+fn every_duration_is_drawn() {
+    let mut ed = editor(Template::LeadSheet);
+    ed.input.profile = Profile::FinaleLaptop;
+    let _ = ed.update(Message::SectionTime(4, 2));
+    let verse = ed.selected_section().unwrap().to_owned();
+    for n in (0..=8).rev() {
+        plain(&mut ed, KeyCode::Digit(n));
+        letters(&mut ed, "c");
+        plain(&mut ed, KeyCode::Tab);
+    }
+    for n in [2, 1, 0] {
+        plain(&mut ed, KeyCode::Digit(n));
+        letters(&mut ed, "d e f g");
+    }
+    let score = round_trip(&mut ed, "durations.notare.json");
+    let v = voice(&score, &verse, "s-voice", 0);
+    assert_eq!(v[0].dur, Fraction::new(2, 1));
+    assert!(v.iter().any(|e| e.dur == Fraction::new(1, 128)));
+    let list = notare_layout::layout(&score, &notare_layout::Options::default()).display_list;
+    let glyphs = format!("{:?}", list.items);
+    // A double whole note, then 64th and 128th rests and flags. (A rest that
+    // fills the bar is a whole rest, whatever its length.)
+    let drawn = |code: u32| glyphs.contains(&code.to_string());
+    for code in [0xE0A0, 0xE4E9, 0xE4EA] {
+        assert!(drawn(code), "{code:X} is not drawn");
+    }
+    for flag in [0xE246, 0xE248] {
+        assert!(drawn(flag) || drawn(flag + 1), "{flag:X} is not drawn");
+    }
+    let _ = ed.update(Message::FitWidth);
+    assert!(ink(&board_painter(&ed), 1600, 700, "durations") > 1000);
 }
 
 #[test]

@@ -9,7 +9,7 @@ use std::time::Instant;
 use iced::{Point, Size, Task, Vector};
 use notare_engine::edit::{Command, Document, EntryMode, InfoField, Loc, LyricTarget, Outcome};
 use notare_engine::input::{
-    Caret, Effect, KeyCode, KeyPress, Mods, NoteInput, PadKey, Profile, TextRequest,
+    Caret, Effect, KeyCode, KeyPress, NoteInput, PadKey, Profile, TextRequest,
 };
 use notare_engine::templates::{self, Template};
 use notare_model::{Fraction, Score, Syllabic, Tempo, TextType, TimeSignature};
@@ -335,10 +335,10 @@ impl Editor {
         renderer: Decision,
         prefs: Preferences,
     ) -> Self {
-        let profile = if prefs.keyboard == "finale" {
-            Profile::FinaleSimple
-        } else {
-            Profile::Sibelius
+        let profile = match prefs.keyboard.as_str() {
+            "finale" => Profile::FinaleSimple,
+            "finale-laptop" => Profile::FinaleLaptop,
+            _ => Profile::Sibelius,
         };
         let mut editor = Editor {
             clipboard: None,
@@ -353,6 +353,7 @@ impl Editor {
                 let mut input = NoteInput::default();
                 input.profile = profile;
                 input.laptop = prefs.laptop_keys;
+                input.duration_commits = prefs.duration_commits;
                 input
             },
             board: Arc::new(Board::default()),
@@ -731,6 +732,7 @@ impl Editor {
             Message::Undo => {
                 let before = self.doc.score().clone();
                 if let Some(label) = self.doc.undo() {
+                    self.input.forget_graces();
                     self.status = format!("Undid {label}");
                     self.follow_edit(&before, false);
                     self.fix_selection();
@@ -780,6 +782,17 @@ impl Editor {
                 self.prefs.keyboard = match p {
                     Profile::Sibelius => "sibelius".into(),
                     Profile::FinaleSimple => "finale".into(),
+                    Profile::FinaleLaptop => "finale-laptop".into(),
+                };
+                self.status = match p {
+                    Profile::Sibelius => String::new(),
+                    Profile::FinaleSimple => "Finale keys, Full keyboard: durations are on the \
+                         numeric keypad. Without one, choose Finale Laptop"
+                        .into(),
+                    Profile::FinaleLaptop => {
+                        "Finale keys, Laptop Set: 0 to 8 choose durations, F2 to F8 add intervals"
+                            .into()
+                    }
                 };
                 self.save_prefs();
             }
@@ -1087,7 +1100,16 @@ impl Editor {
                 let Some(f) = self.shell.find.clone() else {
                     return Task::none();
                 };
-                if f.endings {
+                if f.tuplet {
+                    match notare_engine::input::parse_ratio(&f.query) {
+                        Some(ratio) => {
+                            self.shell.find = None;
+                            let effect = self.input.custom_tuplet(&mut self.doc, ratio);
+                            return self.effect(effect);
+                        }
+                        None => self.status = "Type a ratio such as 5:4, or 5".into(),
+                    }
+                } else if f.endings {
                     match f.query.trim().parse::<u32>() {
                         Ok(n) if n >= 2 => {
                             self.shell.find = None;
@@ -1391,6 +1413,7 @@ impl Editor {
             .into_iter()
             .find(|(k, _)| *k == key)
         {
+            self.input.articulation_key = None;
             // Finale's Ctrl+Shift+P goes between Edit and Preview.
             if cmd == Cmd::PreviewMode && self.mode == Mode::Preview {
                 return self.run(Cmd::EditMode);
@@ -1427,10 +1450,17 @@ impl Editor {
             return Task::none();
         }
         // Finale's caret is on as soon as a duration is chosen.
-        if profile == Profile::FinaleSimple
+        let bare = !m.alt && !m.command && !m.shift;
+        let duration = match key.code {
+            KeyCode::Pad(PadKey::Digit(1..=8)) => profile == Profile::FinaleSimple && bare,
+            KeyCode::Digit(0..=8) => {
+                (profile == Profile::FinaleLaptop && bare)
+                    || (profile.is_finale() && m.alt && m.command && m.shift)
+            }
+            _ => false,
+        };
+        if duration
             && !self.input.active
-            && matches!(key.code, KeyCode::Digit(1..=7))
-            && !m.alt
             && self.input.selected.is_none()
             && let Some(caret) = self.input.caret.clone().or_else(|| self.default_caret())
         {
@@ -1442,7 +1472,7 @@ impl Editor {
 
     /// Keys refused where notes can't change: a linked repeat (only its
     /// lyrics are its own) and a read-only file.
-    fn blocked(&mut self, key: KeyPress) -> bool {
+    pub(crate) fn blocked(&mut self, key: KeyPress) -> bool {
         let navigation = matches!(
             key.code,
             KeyCode::Left | KeyCode::Right | KeyCode::Escape | KeyCode::Tab
@@ -1473,6 +1503,15 @@ impl Editor {
                 self.status.clear();
                 self.refresh_board();
                 self.follow_caret();
+            }
+            Effect::TupletRatio => {
+                self.shell.find = Some(FindBar {
+                    query: "3:2".into(),
+                    goto: false,
+                    endings: false,
+                    tuplet: true,
+                });
+                return iced::widget::operation::focus(crate::overlays::FIND_INPUT);
             }
             Effect::Request(kind) => {
                 self.open_text(kind);
@@ -1547,6 +1586,7 @@ impl Editor {
             },
             goto,
             endings: false,
+            tuplet: false,
         });
         iced::widget::operation::focus(crate::overlays::FIND_INPUT)
     }
@@ -1655,6 +1695,7 @@ impl Editor {
             query: "2".into(),
             goto: false,
             endings: true,
+            tuplet: false,
         });
         iced::widget::operation::focus(crate::overlays::FIND_INPUT)
     }
@@ -2457,7 +2498,7 @@ impl Editor {
         })
     }
 
-    /// The Keypad duration buttons send the key for the current profile.
+    /// The Keypad duration buttons send the Sibelius key.
     pub fn duration_key(&self, dur: Fraction) -> KeyPress {
         let sib = [
             (Fraction::new(1, 32), 1),
@@ -2468,23 +2509,7 @@ impl Editor {
             (Fraction::new(1, 1), 6),
         ];
         let d = sib.iter().find(|(f, _)| *f == dur).map_or(4, |x| x.1);
-        match self.input.profile {
-            Profile::Sibelius => KeyPress::plain(KeyCode::Pad(PadKey::Digit(d))),
-            Profile::FinaleSimple => {
-                let k = KeyPress::plain(KeyCode::Digit(d + 1));
-                if self.input.active {
-                    k
-                } else {
-                    KeyPress::with(
-                        KeyCode::Digit(d + 1),
-                        Mods {
-                            alt: true,
-                            ..Default::default()
-                        },
-                    )
-                }
-            }
-        }
+        KeyPress::plain(KeyCode::Pad(PadKey::Digit(d)))
     }
 }
 

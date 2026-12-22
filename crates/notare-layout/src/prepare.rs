@@ -624,7 +624,7 @@ pub(crate) fn rest_values(
                 let q = Fraction::new(at.num() * value.den(), at.den() * value.num());
                 q.reduced().den() == 1
             };
-            if (fits && aligned) || value <= Fraction::new(1, 64) {
+            if (fits && aligned) || value <= Fraction::new(1, 128) {
                 break;
             }
             value = Fraction::new(value.num(), value.den() * 2);
@@ -928,7 +928,9 @@ const NOTEHEAD: f32 = crate::metrics::NOTEHEAD_BLACK.advance;
 
 /// Width of an event's notehead, as engraving draws it.
 fn head_width(ev: &Ev<'_>) -> f32 {
-    if ev.written >= Fraction::new(1, 1) {
+    if ev.written >= Fraction::new(2, 1) {
+        crate::metrics::NOTEHEAD_BREVE.advance
+    } else if ev.written >= Fraction::new(1, 1) {
         crate::metrics::NOTEHEAD_WHOLE.advance
     } else {
         NOTEHEAD

@@ -67,6 +67,19 @@ pub fn key_press(
         {
             return Some(KeyPress::with(KeyCode::Letter(letter), mods));
         }
+        // The same for the punctuation the Finale map uses with Alt.
+        if mods.alt {
+            let symbol = match code {
+                Code::Equal => Some('='),
+                Code::Minus => Some('-'),
+                Code::Slash => Some('/'),
+                Code::Backquote => Some('`'),
+                _ => None,
+            };
+            if let Some(ch) = symbol {
+                return Some(KeyPress::with(KeyCode::Symbol(ch), mods));
+            }
+        }
     }
     let code = match key {
         Key::Named(named) => match named {

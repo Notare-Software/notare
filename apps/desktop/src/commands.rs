@@ -87,7 +87,7 @@ pub enum Cmd {
     /// Show or hide the Keypad.
     Keypad,
     /// A duration: 0 whole, 1 half, 2 quarter, 3 eighth, 4 16th, 5 32nd,
-    /// 6 64th, 7 breve.
+    /// 6 64th, 7 breve, 8 128th.
     Duration(u8),
     /// Dot the duration.
     Dot,
@@ -103,6 +103,10 @@ pub enum Cmd {
     Sharp,
     /// Flat.
     Flat,
+    /// Raise the selected note a half step.
+    HalfStepUp,
+    /// Lower the selected note a half step.
+    HalfStepDown,
     /// Voice 1 to 4 (0 to 3).
     Voice(u8),
     /// Triplet.
@@ -141,8 +145,12 @@ pub enum Cmd {
     Tie,
     /// Sibelius keyboard profile.
     Sibelius,
-    /// Finale Simple keyboard profile.
+    /// Finale keyboard profile, Full keyboard set.
     Finale,
+    /// Finale keyboard profile, Laptop Set.
+    FinaleLaptop,
+    /// Finale: duration keys enter notes at the caret's height.
+    DurationCommits,
 
     // ---- Notations
     /// Clefs (Phase 3).
@@ -307,11 +315,16 @@ pub enum Face {
 }
 
 /// The duration [`Cmd::Duration`] stands for: 0 whole to 5 32nd, 6 64th,
-/// 7 breve.
+/// 7 breve, 8 128th.
 pub fn duration(d: u8) -> (Fraction, &'static str, Glyph) {
     match d {
         6 => (Fraction::new(1, 64), "64th note", Glyph::SIXTY_FOURTH),
         7 => (Fraction::new(2, 1), "Breve", Glyph::BREVE),
+        8 => (
+            Fraction::new(1, 128),
+            "128th note",
+            Glyph::HUNDRED_TWENTY_EIGHTH,
+        ),
         0 => (Fraction::new(1, 1), "Whole note", Glyph::WHOLE),
         1 => (Fraction::new(1, 2), "Half note", Glyph::HALF),
         2 => (Fraction::new(1, 4), "Quarter note", Glyph::QUARTER),
@@ -350,7 +363,7 @@ fn alt(key: &str) -> String {
     }
 }
 
-fn press(code: KeyCode, shift: bool, command: bool, alt: bool) -> KeyPress {
+pub fn press(code: KeyCode, shift: bool, command: bool, alt: bool) -> KeyPress {
     KeyPress::with(
         code,
         Mods {
@@ -469,13 +482,12 @@ pub fn profile_keys(profile: Profile) -> Vec<(KeyPress, Cmd)> {
             // Sibelius leaves Alt+E free.
             (press(KeyCode::Letter('e'), false, false, true), MakeEndings),
         ],
-        Profile::FinaleSimple => vec![
+        Profile::FinaleSimple | Profile::FinaleLaptop => vec![
             (press(KeyCode::Letter('k'), true, true, false), Palette),
             (press(KeyCode::F(9), false, false, false), ArrangementPanel),
             (press(KeyCode::F(10), false, false, false), InspectorPanel),
             (press(KeyCode::Letter('p'), true, true, false), PreviewMode),
-            (press(KeyCode::Letter('z'), true, true, false), Redo),
-            (press(KeyCode::Letter('e'), false, false, true), MakeEndings),
+            (press(KeyCode::Letter('z'), true, true, false), UndoHistory),
         ],
     }
 }
@@ -518,8 +530,9 @@ impl Cmd {
             Insert,
             Keypad,
         ]);
-        all.extend([7, 0, 1, 2, 3, 4, 5, 6].map(Duration));
+        all.extend([7, 0, 1, 2, 3, 4, 5, 6, 8].map(Duration));
         all.extend([Dot, DoubleDot, Rest, BarRest, Natural, Sharp, Flat]);
+        all.extend([HalfStepUp, HalfStepDown]);
         all.extend((0..4).map(Voice));
         all.push(Triplet);
         all.extend([2, 4, 5, 6, 7, 8, 9].map(Tuplet));
@@ -543,6 +556,8 @@ impl Cmd {
             ShortLastBars,
             Sibelius,
             Finale,
+            FinaleLaptop,
+            DurationCommits,
             Clef,
             KeySignature,
             TimeSignature,
@@ -662,6 +677,8 @@ impl Cmd {
             Natural => "Natural",
             Sharp => "Sharp",
             Flat => "Flat",
+            HalfStepUp => "Raise a half step",
+            HalfStepDown => "Lower a half step",
             Voice(v) => return format!("Voice {}", v + 1),
             Triplet => "Triplet",
             Tuplet(n) => return format!("Tuplet of {n}"),
@@ -683,7 +700,9 @@ impl Cmd {
             ShortLastBars => "Allow a short last bar",
             Tie => "Tie",
             Sibelius => "Sibelius keys",
-            Finale => "Finale Simple keys",
+            Finale => "Finale keys, Full keyboard",
+            FinaleLaptop => "Finale keys, Laptop Set",
+            DurationCommits => "Duration keys enter notes",
             Clef => "Clef",
             KeySignature => "Key signature",
             TimeSignature => "Time signature",
@@ -799,6 +818,7 @@ impl Cmd {
             Ribbon => "Ribbon".into(),
             Sibelius => "Sibelius".into(),
             Finale => "Finale".into(),
+            FinaleLaptop => "Finale Laptop".into(),
             RenameSection => "Rename".into(),
             SelectSection => "Section".into(),
             SelectNone => "None".into(),
@@ -855,6 +875,8 @@ impl Cmd {
             Natural => G(Glyph::NATURAL),
             Sharp => G(Glyph::SHARP),
             Flat => G(Glyph::FLAT),
+            HalfStepUp => T("½↑"),
+            HalfStepDown => T("½↓"),
             Voice(0) => T("1"),
             Voice(1) => T("2"),
             Voice(2) => T("3"),
@@ -884,7 +906,7 @@ impl Cmd {
             LaptopKeys => I(Icon::Keyboard),
             ShortLastBars => I(Icon::Settings),
             Tie => G(Glyph::TIE),
-            Sibelius | Finale => I(Icon::Keyboard),
+            Sibelius | Finale | FinaleLaptop | DurationCommits => I(Icon::Keyboard),
             Clef => G(Glyph::TREBLE),
             KeySignature => G(Glyph::SHARP),
             TimeSignature => G(Glyph::COMMON_TIME),
@@ -982,31 +1004,30 @@ impl Cmd {
             return Some(display(k));
         }
         let sib = profile == Profile::Sibelius;
+        let laptop = profile == Profile::FinaleLaptop;
+        if !sib && let Some(s) = self.finale_shortcut(laptop) {
+            return Some(s);
+        }
         let mac = cfg!(target_os = "macos");
         let f8 = |key: &str| format!("F8, Keypad {key}");
         let f10 = |key: &str| format!("F10, Keypad {key}");
         Some(match self {
             SelectNone => "Esc".into(),
             NoteInput if sib => "N".into(),
-            NoteInput => "Enter".into(),
+            NoteInput => display(press(KeyCode::Enter, false, false, false)),
             Duration(6) if sib => f8("1"),
             Duration(7) if sib => f8("6"),
             Duration(d @ 0..=5) if sib => format!("Keypad {}", 6 - d),
-            Duration(d @ 0..=5) => format!("{}", 7 - d),
-            Duration(6) => "1".into(),
             Dot if sib => "Keypad .".into(),
             Dot => ".".into(),
             DoubleDot if sib => f8("."),
             Rest if sib => "Keypad 0".into(),
-            Rest => "0".into(),
             BarRest if sib => f8("0"),
             Natural if sib => "Keypad 7".into(),
             Natural => "N".into(),
             Sharp if sib => "Keypad 8".into(),
-            Sharp => "+".into(),
             Flat if sib => "Keypad 9".into(),
-            Flat => "-".into(),
-            Voice(v) => alt(&(v + 1).to_string()),
+            Voice(v) if sib => alt(&(v + 1).to_string()),
             Triplet if sib => ctrl("3"),
             Triplet => "9".into(),
             Tuplet(n) if sib => ctrl(&n.to_string()),
@@ -1057,6 +1078,56 @@ impl Cmd {
         })
     }
 
+    /// The keys of Finale's two sets (see `docs/phase-2.7.md`).
+    fn finale_shortcut(self, laptop: bool) -> Option<String> {
+        use Cmd::*;
+        let of = |code, shift, command, alt| display(press(code, shift, command, alt));
+        let sign = |symbol| of(KeyCode::Symbol(symbol), false, false, laptop);
+        let half = |symbol, pad| {
+            if laptop {
+                KeyCode::Symbol(symbol)
+            } else {
+                KeyCode::Pad(pad)
+            }
+        };
+        let digit = |d| {
+            if laptop {
+                KeyCode::Digit(d)
+            } else {
+                KeyCode::Pad(PadKey::Digit(d))
+            }
+        };
+        let articulation = |letter| {
+            if laptop {
+                format!("`, then {letter}")
+            } else {
+                format!("{}, then {letter}", alt("A"))
+            }
+        };
+        Some(match self {
+            Duration(7) => of(digit(8), false, false, false),
+            Duration(8) if laptop => of(KeyCode::Digit(0), false, false, false),
+            Duration(8) => of(KeyCode::Digit(0), true, true, true),
+            Duration(d) => of(digit(7 - d), false, false, false),
+            Rest if laptop => "Tab".into(),
+            Rest => "Keypad 0".into(),
+            Sharp => sign('='),
+            Flat => sign('-'),
+            HalfStepUp => of(half('=', PadKey::Plus), false, false, false),
+            HalfStepDown => of(half('-', PadKey::Minus), false, false, false),
+            Voice(v) => of(KeyCode::Digit(v + 1), true, false, true),
+            Respell => alt("E"),
+            Flip => "L".into(),
+            Accent => articulation("A"),
+            Staccato => articulation("S"),
+            Tenuto => articulation("T"),
+            Clef => alt("C"),
+            KeySignature => alt("K"),
+            TimeSignature => alt("T"),
+            _ => return None,
+        })
+    }
+
     /// The articulation an articulation command toggles.
     pub fn articulation(self) -> Option<Articulation> {
         match self {
@@ -1084,7 +1155,7 @@ mod tests {
         for c in &all {
             assert!(names.insert(c.name()), "{c:?} repeats a name");
         }
-        for profile in [Profile::Sibelius, Profile::FinaleSimple] {
+        for profile in Profile::ALL {
             let mut seen = std::collections::HashMap::<String, Cmd>::new();
             for c in &all {
                 if let Some(s) = c.shortcut(profile)
@@ -1105,11 +1176,10 @@ mod tests {
     }
 
     /// The spec: a profile may only bind an app-wide key to the same command,
-    /// so any override is a deliberate, documented choice. Finale's
-    /// Ctrl+Shift+Z for Redo is not on the app-wide list.
+    /// so any override is a deliberate, documented choice.
     #[test]
     fn profiles_never_rebind_an_app_wide_key() {
-        for profile in [Profile::Sibelius, Profile::FinaleSimple] {
+        for profile in Profile::ALL {
             for (key, cmd) in profile_keys(profile) {
                 if let Some((_, wide)) = app_wide().into_iter().find(|(k, _)| *k == key) {
                     assert_eq!(wide, cmd, "{} in {profile:?}", display(key));
@@ -1124,7 +1194,7 @@ mod tests {
         use notare_engine::edit::Document;
         use notare_engine::input::{Effect, NoteInput};
         use notare_engine::templates::{Template, new_score};
-        for profile in [Profile::Sibelius, Profile::FinaleSimple] {
+        for profile in Profile::ALL {
             for (key, _) in app_wide() {
                 let mut doc = Document::new(new_score(Template::LeadSheet, "T"));
                 let mut input = NoteInput::default();

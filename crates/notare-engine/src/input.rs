@@ -15,8 +15,10 @@ use notare_model::{
 use crate::edit::{self, Command, Document, EditError, EntryMode, Loc, Outcome};
 use crate::transpose;
 
+mod finale;
 mod sibelius;
 
+pub use finale::{ArticulationKey, parse_ratio};
 pub use sibelius::{Clip, Gallery, PadLayout, Range, gallery_items, tuplet_ratio};
 
 /// Which key map is in use.
@@ -26,20 +28,33 @@ pub enum Profile {
     /// accidentals, A to G type notes, 1 to 9 add intervals.
     #[default]
     Sibelius,
-    /// Finale Simple Entry: 1 to 7 pick durations, A to G type notes, F2 to
-    /// F8 add intervals, = and - raise and lower.
+    /// Finale Simple Entry, Full keyboard: the numeric keypad picks
+    /// durations, A to G type notes, 1 to 8 add intervals.
     FinaleSimple,
+    /// Finale Simple Entry, Laptop Set: 0 to 8 pick durations and F2 to F8
+    /// add intervals.
+    FinaleLaptop,
 }
 
 impl Profile {
-    /// Both profiles, in menu order.
-    pub const ALL: [Profile; 2] = [Profile::Sibelius, Profile::FinaleSimple];
+    /// Every profile, in menu order.
+    pub const ALL: [Profile; 3] = [
+        Profile::Sibelius,
+        Profile::FinaleSimple,
+        Profile::FinaleLaptop,
+    ];
+
+    /// True for both of Finale's key sets.
+    pub fn is_finale(self) -> bool {
+        self != Profile::Sibelius
+    }
 
     /// The name shown in Preferences.
     pub fn name(self) -> &'static str {
         match self {
             Profile::Sibelius => "Sibelius",
-            Profile::FinaleSimple => "Finale Simple Entry",
+            Profile::FinaleSimple => "Finale Simple Entry, Full keyboard",
+            Profile::FinaleLaptop => "Finale Simple Entry, Laptop Set",
         }
     }
 }
@@ -154,6 +169,9 @@ pub enum Effect {
     Edited(Outcome),
     /// The editor should open a text box.
     Request(TextRequest),
+    /// The editor should ask for a tuplet's ratio, for
+    /// [`NoteInput::custom_tuplet`].
+    TupletRatio,
     /// The key did nothing useful here; show this in the status bar.
     Status(String),
     /// The editor should offer a list to pick from (clefs, lines and so on);
@@ -183,8 +201,13 @@ pub struct NoteInput {
     pub mode: EntryMode,
     /// Show pitches as the player reads them (and type them that way).
     pub instrument_pitch: bool,
-    /// Finale: the next notes form a triplet.
-    pub tuplet_pending: bool,
+    /// Finale: the articulation key was pressed and the next letter picks one.
+    pub articulation_key: Option<ArticulationKey>,
+    /// Finale: articulations added to every note typed.
+    pub sticky_articulations: Vec<Articulation>,
+    /// Finale: a duration key also enters a note at the caret's height, as
+    /// in Speedy Entry.
+    pub duration_commits: bool,
     /// Sibelius: the Keypad layout the numeric keypad types from.
     pub layout: PadLayout,
     /// Read the keypad's top row the Mac way (= accent, / staccato, * tenuto).
@@ -225,7 +248,9 @@ impl Default for NoteInput {
             accidental: None,
             mode: EntryMode::Overwrite,
             instrument_pitch: true,
-            tuplet_pending: false,
+            articulation_key: None,
+            sticky_articulations: Vec::new(),
+            duration_commits: false,
             layout: PadLayout::Notes,
             mac_keypad: cfg!(target_os = "macos"),
             laptop: false,
@@ -251,20 +276,6 @@ fn sibelius_duration(digit: u8) -> Option<Fraction> {
         4 => Some(Fraction::new(1, 4)),
         5 => Some(Fraction::new(1, 2)),
         6 => Some(Fraction::new(1, 1)),
-        _ => None,
-    }
-}
-
-/// Finale Simple Entry: 1 = 64th up to 7 = whole.
-fn finale_duration(digit: u8) -> Option<Fraction> {
-    match digit {
-        1 => Some(Fraction::new(1, 64)),
-        2 => Some(Fraction::new(1, 32)),
-        3 => Some(Fraction::new(1, 16)),
-        4 => Some(Fraction::new(1, 8)),
-        5 => Some(Fraction::new(1, 4)),
-        6 => Some(Fraction::new(1, 2)),
-        7 => Some(Fraction::new(1, 1)),
         _ => None,
     }
 }
@@ -395,14 +406,15 @@ impl NoteInput {
         // A bar selection gives the caret its start and then goes.
         self.range = None;
         self.last = None;
-        self.tuplet_pending = false;
+        self.articulation_key = None;
     }
 
     /// Stops note input. The selection stays.
     pub fn stop(&mut self) {
         self.active = false;
         self.accidental = None;
-        self.tuplet_pending = false;
+        self.articulation_key = None;
+        self.sticky_articulations.clear();
         self.grace = None;
         self.pending_graces.clear();
     }
@@ -451,7 +463,14 @@ impl NoteInput {
     fn try_key(&mut self, doc: &mut Document, key: KeyPress) -> Result<Effect, EditError> {
         use KeyCode::*;
         let m = key.mods;
-        // Shared by both profiles.
+        // The letter after Finale's articulation key.
+        if let Some(sticky) = self.articulation_key.take() {
+            return self.pick_articulation(doc, key, sticky);
+        }
+        // Finale uses some of the text keys with Shift or Alt for its own
+        // commands, or leaves them free.
+        let text = m.command && !(self.profile.is_finale() && (m.shift || m.alt));
+        // Shared by every profile.
         match key.code {
             Escape => {
                 self.close_lines(doc)?;
@@ -464,19 +483,22 @@ impl NoteInput {
                 }
                 return Ok(Effect::State);
             }
-            Digit(v @ 1..=4) if m.alt && !m.command && !m.shift => {
+            // Finale's layer keys are Shift+Alt; its Alt+1 to 8 change durations.
+            Digit(v @ 1..=4) if m.alt && !m.command && m.shift == self.profile.is_finale() => {
                 if let Some(c) = &mut self.caret {
                     c.loc.voice = usize::from(v - 1);
                 }
                 return Ok(Effect::State);
             }
-            Letter('l') if m.command => return Ok(Effect::Request(TextRequest::Lyric)),
-            Letter('k') if m.command => return Ok(Effect::Request(TextRequest::ChordSymbol)),
-            Letter('e') if m.command => return Ok(Effect::Request(TextRequest::Expression)),
-            Letter('t') if m.command => return Ok(Effect::Request(TextRequest::Technique)),
-            Letter('r') if m.command => return Ok(Effect::Request(TextRequest::RehearsalMark)),
+            Letter('l') if text => return Ok(Effect::Request(TextRequest::Lyric)),
+            Letter('k') if text => return Ok(Effect::Request(TextRequest::ChordSymbol)),
+            Letter('e') if text => return Ok(Effect::Request(TextRequest::Expression)),
+            Letter('t') if text => return Ok(Effect::Request(TextRequest::Technique)),
+            Letter('r') if text => return Ok(Effect::Request(TextRequest::RehearsalMark)),
             Delete | Backspace if !m.command => return self.delete(doc),
-            Left | Right if !m.alt && !(m.shift && self.profile == Profile::Sibelius) => {
+            Left | Right
+                if !m.alt && !(m.shift && (self.profile == Profile::Sibelius || !self.active)) =>
+            {
                 let forward = key.code == Right;
                 return self.step_selection(doc, forward, m.command);
             }
@@ -484,7 +506,7 @@ impl NoteInput {
         }
         match self.profile {
             Profile::Sibelius => self.sibelius(doc, key),
-            Profile::FinaleSimple => self.finale(doc, key),
+            Profile::FinaleSimple | Profile::FinaleLaptop => self.finale(doc, key),
         }
     }
 
@@ -519,114 +541,6 @@ impl NoteInput {
             Up | Down => self.move_pitch(doc, if key.code == Up { 1 } else { -1 }, false),
             PageUp | PageDown if m.shift => {
                 self.chromatic(doc, if key.code == PageUp { 1 } else { -1 })
-            }
-            _ => Ok(Effect::Unhandled),
-        }
-    }
-
-    fn finale(&mut self, doc: &mut Document, key: KeyPress) -> Result<Effect, EditError> {
-        use KeyCode::*;
-        let m = key.mods;
-        match key.code {
-            Letter('g') if m.command && m.alt => self.grace_before(doc, Grace::Appoggiatura),
-            Letter('g') if m.command => self.grace_before(doc, Grace::Acciaccatura),
-            Digit(d @ 1..=7) if m.alt => {
-                let dur = finale_duration(d).expect("1 to 7");
-                let was = self.active;
-                self.active = false;
-                let r = self.set_duration(doc, dur);
-                self.active = was;
-                r
-            }
-            Digit(d @ 1..=7) if !m.command => {
-                let dur = finale_duration(d).expect("1 to 7");
-                if self.active {
-                    self.duration = dur;
-                    self.dots = 0;
-                    Ok(Effect::State)
-                } else {
-                    // With a note selected and no caret, numbers add intervals.
-                    self.interval(doc, d + 1, !m.shift)
-                }
-            }
-            Digit(9) if !m.command => {
-                self.tuplet_pending = !self.tuplet_pending;
-                if self.tuplet_pending && self.active {
-                    return self.tuplet(doc);
-                }
-                Ok(Effect::State)
-            }
-            Digit(0) | Tab => self.type_rest(doc),
-            F(n @ 2..=8) => self.interval(doc, n, !m.shift),
-            Letter(c @ 'a'..='g') if !m.command && !m.alt => {
-                if m.shift {
-                    return self.add_letter(doc, c);
-                }
-                self.type_letter(doc, c)
-            }
-            Letter('r') if !m.command => {
-                // Toggle note and rest on the selection.
-                let Some((section, event)) = self.selected.clone() else {
-                    return Ok(Effect::Unhandled);
-                };
-                let e = event_ref(doc.score(), &section, &event)?;
-                if e.is_rest() {
-                    let (loc, _) = locate(doc.score(), &section, &event)?;
-                    let pitch = self
-                        .last
-                        .unwrap_or_else(|| self.middle(doc.score(), &loc.staff));
-                    let pitch = self.to_stored(doc.score(), &loc.staff, pitch);
-                    let out = doc.apply(Command::AddPitch {
-                        section,
-                        event,
-                        pitch,
-                    })?;
-                    Ok(Effect::Edited(out))
-                } else {
-                    let n = e.notes.len();
-                    let mut last = Outcome::default();
-                    for _ in 0..n {
-                        last = doc.apply(Command::RemovePitch {
-                            section: section.clone(),
-                            event: event.clone(),
-                            note: 0,
-                        })?;
-                    }
-                    Ok(Effect::Edited(last))
-                }
-            }
-            Letter('t') if !m.command => self.tie(doc),
-            Letter('n') if !m.command => self.accidental(doc, 0),
-            Symbol('.') => self.toggle_dot(doc),
-            Symbol('=') | Symbol('+') => self.chromatic(doc, 1),
-            Symbol('-') => self.chromatic(doc, -1),
-            Enter => {
-                // Type a note at the caret's height.
-                let Some(caret) = &self.caret else {
-                    return Ok(Effect::Unhandled);
-                };
-                let pitch = caret
-                    .pitch
-                    .unwrap_or_else(|| self.middle(doc.score(), &caret.loc.staff));
-                self.place_pitch(doc, pitch)
-            }
-            Up | Down if m.alt && m.shift => {
-                self.move_pitch(doc, if key.code == Up { 7 } else { -7 }, false)
-            }
-            Up | Down if m.alt => self.move_pitch(doc, if key.code == Up { 1 } else { -1 }, false),
-            Up | Down => {
-                // Move the caret's height; Shift moves it an octave.
-                let steps = if m.shift { 7 } else { 1 } * if key.code == Up { 1 } else { -1 };
-                let middle = self
-                    .caret
-                    .as_ref()
-                    .map(|c| self.middle(doc.score(), &c.loc.staff));
-                let Some(caret) = &mut self.caret else {
-                    return Ok(Effect::Unhandled);
-                };
-                let from = caret.pitch.or(middle).expect("caret has a staff");
-                caret.pitch = Some(diatonic_shift(from, steps, 0));
-                Ok(Effect::State)
             }
             _ => Ok(Effect::Unhandled),
         }
@@ -713,6 +627,7 @@ impl NoteInput {
         if let Some((section, event)) = &out.event {
             self.flush_graces(doc, section, event)?;
             self.extend_lines(doc, section, event)?;
+            self.stick_articulations(doc, section, event)?;
         }
         Ok(Effect::Edited(out))
     }
@@ -811,6 +726,13 @@ impl NoteInput {
             self.selected = out.event.clone();
         }
         Ok(Effect::Edited(out))
+    }
+
+    /// Chooses a duration from a button: the next note's during input, else
+    /// the selected note's.
+    pub fn choose_duration(&mut self, doc: &mut Document, dur: Fraction) -> Effect {
+        self.set_duration(doc, dur)
+            .unwrap_or_else(|e| Effect::Status(e.to_string()))
     }
 
     fn toggle_dot(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
@@ -1087,14 +1009,9 @@ impl NoteInput {
         Ok(Effect::Edited(out))
     }
 
-    /// Starts a triplet. Sibelius (Ctrl+3): the note just typed becomes the
-    /// first of a triplet of its value. Otherwise, a triplet of the chosen
-    /// value starts at the caret.
-    fn tuplet(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
-        self.make_tuplet(doc, [3, 2])
-    }
-
-    /// Starts a tuplet of a ratio; see [`NoteInput::tuplet`].
+    /// Starts a tuplet: the note just typed becomes the first of a tuplet of
+    /// its value, as with Sibelius's Ctrl+3 and Finale's 9. With no note just
+    /// typed, a tuplet of the chosen value starts at the caret.
     fn make_tuplet(&mut self, doc: &mut Document, ratio: [u32; 2]) -> Result<Effect, EditError> {
         let Some(caret) = self.caret.clone() else {
             return Ok(Effect::Unhandled);
@@ -1111,7 +1028,7 @@ impl NoteInput {
             })
         });
         let (at, unit, pitches) = match just_typed {
-            Some((at, dur, pitches)) if self.profile == Profile::Sibelius => (at, dur, pitches),
+            Some((at, dur, pitches)) => (at, dur, pitches),
             _ => (caret.at, self.value(), Vec::new()),
         };
         // Lines on the note (a slur being drawn) move to its first member.
@@ -1159,7 +1076,6 @@ impl NoteInput {
         if let Some(c) = &mut self.caret {
             c.at = next;
         }
-        self.tuplet_pending = false;
         Ok(Effect::Edited(out))
     }
 
@@ -1553,26 +1469,29 @@ mod tests {
         assert_eq!(pitches(&doc, "s-trumpet-in-bb", 0)[1].0, "D5");
     }
 
+    fn finale(profile: Profile) -> (Document, NoteInput) {
+        let (doc, mut input) = lead_sheet();
+        input.profile = profile;
+        (doc, input)
+    }
+
+    fn event(doc: &Document, i: usize) -> &notare_model::Event {
+        &section_of(doc).staves["s-voice"].voices[0][i]
+    }
+
     #[test]
-    fn finale_simple_entry() {
-        let mut doc = Document::new(bare(Template::LeadSheet));
-        doc.short_last_bars = true;
-        let mut input = NoteInput {
-            profile: Profile::FinaleSimple,
-            ..Default::default()
-        };
-        start(&doc, &mut input, "s-voice");
-        // 6 = half note, then E; 5 = quarter, then F and sharpen it; 4 = eighth, dot.
-        press(&mut input, &mut doc, &[k(Digit(6))]);
-        press(&mut input, &mut doc, &letters("e"));
-        press(&mut input, &mut doc, &[k(Digit(5))]);
-        press(&mut input, &mut doc, &letters("f"));
+    fn finale_full_keyboard() {
+        let (mut doc, mut input) = finale(Profile::FinaleSimple);
+        // Keypad 6 is a half; 5 a quarter, sharpened with =; 4 an eighth,
+        // dotted after it is typed.
+        press(&mut input, &mut doc, &[pad(6), k(Letter('e'))]);
+        press(&mut input, &mut doc, &[pad(5), k(Letter('f'))]);
         press(&mut input, &mut doc, &[k(Symbol('='))]);
-        press(&mut input, &mut doc, &[k(Digit(4)), k(Symbol('.'))]);
-        press(&mut input, &mut doc, &letters("g"));
-        // A third above with F4 (laptop table), tie with T, then a rest.
-        press(&mut input, &mut doc, &[k(F(3)), k(Letter('t'))]);
-        press(&mut input, &mut doc, &[k(Digit(3)), k(Digit(0))]);
+        press(&mut input, &mut doc, &[pad(4), k(Letter('g'))]);
+        press(&mut input, &mut doc, &[k(Symbol('.'))]);
+        // The number row adds a third above; T ties; keypad 0 is a rest.
+        press(&mut input, &mut doc, &[k(Digit(3)), k(Letter('t'))]);
+        press(&mut input, &mut doc, &[pad(3), pad(0)]);
         // Enter types at the caret's height: down a step from B4 is A4.
         press(&mut input, &mut doc, &[k(Down), k(Enter)]);
         let got = pitches(&doc, "s-voice", 0);
@@ -1580,6 +1499,174 @@ mod tests {
         assert_eq!(names, ["E5", "F#5", "G5+B5", "r", "A4"]);
         assert_eq!(got[2].1, f(3, 16));
         assert_eq!(got[3].1, f(1, 16));
+        // Without a selection the number row says where durations are.
+        input.selected = None;
+        assert!(matches!(
+            input.key(&mut doc, k(Digit(5))),
+            Effect::Status(_)
+        ));
+        assert!(notare_model::validate(doc.score()).is_empty());
+    }
+
+    #[test]
+    fn finale_laptop_set() {
+        let (mut doc, mut input) = finale(Profile::FinaleLaptop);
+        // 0 to 8 pick durations; F2 to F8 and Shift+F2 to F9 add intervals.
+        press(&mut input, &mut doc, &[k(Digit(0)), k(Letter('c'))]);
+        press(&mut input, &mut doc, &[k(Digit(1)), k(Letter('d')), k(Tab)]);
+        press(&mut input, &mut doc, &[k(Digit(5)), k(Letter('c'))]);
+        press(&mut input, &mut doc, &[k(F(6)), shift(F(3))]);
+        press(&mut input, &mut doc, &[mods(F(9), true, true, false)]);
+        let got = pitches(&doc, "s-voice", 0);
+        assert_eq!(got[0].1, f(1, 128));
+        assert_eq!(got[1].1, f(1, 64));
+        assert_eq!(got[3].0, "A4+C5+A5+B6");
+        // = and - go by half steps; Alt+= and Alt+- set a sharp and a flat.
+        press(&mut input, &mut doc, &[k(Letter('g')), k(Symbol('='))]);
+        assert_eq!(names(&doc, "s-voice", 0)[4], "G#4");
+        press(&mut input, &mut doc, &[k(Symbol('-')), k(Symbol('-'))]);
+        assert_eq!(names(&doc, "s-voice", 0)[4], "Gb4");
+        press(
+            &mut input,
+            &mut doc,
+            &[mods(Symbol('='), false, false, true)],
+        );
+        assert_eq!(names(&doc, "s-voice", 0)[4], "G#4");
+        // The numeric keypad is not part of this set.
+        assert_eq!(input.key(&mut doc, pad(5)), Effect::Unhandled);
+        assert!(notare_model::validate(doc.score()).is_empty());
+    }
+
+    #[test]
+    fn finale_changes_the_note_just_typed() {
+        let (mut doc, mut input) = finale(Profile::FinaleSimple);
+        let alt = |code| mods(code, false, false, true);
+        press(&mut input, &mut doc, &letters("c"));
+        // Alt+A then S; the staccato survives Alt+4, and the caret follows.
+        assert!(matches!(
+            input.key(&mut doc, alt(Letter('a'))),
+            Effect::Status(_)
+        ));
+        press(&mut input, &mut doc, &[k(Letter('s')), alt(Digit(4))]);
+        assert_eq!(event(&doc, 0).articulations, [Articulation::Staccato]);
+        assert_eq!(event(&doc, 0).dur, f(1, 8));
+        assert_eq!(input.caret.as_ref().unwrap().at, f(1, 8));
+        assert_eq!(input.duration, f(1, 4), "the next note keeps its value");
+        press(&mut input, &mut doc, &[pad(4), k(Letter('c'))]);
+        // Shift+T ties back.
+        press(&mut input, &mut doc, &[shift(Letter('t'))]);
+        assert!(event(&doc, 0).notes[0].tie);
+        // / breaks the automatic beam, joins it again; Shift+/ clears it.
+        press(&mut input, &mut doc, &[k(Symbol('/'))]);
+        assert_eq!(event(&doc, 1).beam, Some(notare_model::BeamMode::Start));
+        press(&mut input, &mut doc, &[k(Symbol('/'))]);
+        assert_eq!(event(&doc, 1).beam, Some(notare_model::BeamMode::Middle));
+        press(&mut input, &mut doc, &[shift(Symbol('?'))]);
+        assert_eq!(event(&doc, 1).beam, None);
+        // L flips the stem, Shift+L clears it.
+        press(&mut input, &mut doc, &[k(Letter('l'))]);
+        assert!(event(&doc, 1).stem.is_some());
+        press(&mut input, &mut doc, &[shift(Letter('l'))]);
+        assert!(event(&doc, 1).stem.is_none());
+        // Double accidentals, and \ and Alt+E respell.
+        press(&mut input, &mut doc, &[shift(Symbol('+'))]);
+        assert_eq!(names(&doc, "s-voice", 0)[1], "C##5");
+        press(&mut input, &mut doc, &[shift(Symbol('_'))]);
+        assert_eq!(names(&doc, "s-voice", 0)[1], "Cbb5");
+        press(&mut input, &mut doc, &[k(Symbol('=')), k(Symbol('\\'))]);
+        assert_eq!(names(&doc, "s-voice", 0)[1], "Db5");
+        press(&mut input, &mut doc, &[alt(Letter('e'))]);
+        assert_eq!(names(&doc, "s-voice", 0)[1], "C#5");
+        // 9 makes the note just typed the first of a triplet.
+        press(&mut input, &mut doc, &[k(Letter('d')), k(Digit(9))]);
+        press(&mut input, &mut doc, &letters("ef"));
+        assert_eq!(names(&doc, "s-voice", 0)[2..5], ["D5", "E5", "F5"]);
+        assert_eq!(section_of(&doc).staves["s-voice"].tuplets.len(), 1);
+        // Alt+9 asks for a ratio.
+        assert_eq!(input.key(&mut doc, alt(Digit(9))), Effect::TupletRatio);
+        press(&mut input, &mut doc, &letters("g"));
+        assert!(matches!(
+            input.custom_tuplet(&mut doc, [5, 4]),
+            Effect::Edited(_)
+        ));
+        assert_eq!(section_of(&doc).staves["s-voice"].tuplets[1].ratio, [5, 4]);
+        // Keys that need file format v2 do nothing.
+        for key in [k(Letter('h')), cmd(Letter('f')), alt(Symbol('/'))] {
+            assert_eq!(input.key(&mut doc, key), Effect::Unhandled, "{key:?}");
+        }
+        assert!(notare_model::validate(doc.score()).is_empty());
+    }
+
+    #[test]
+    fn finale_graces_layers_and_sticky_articulations() {
+        let (mut doc, mut input) = finale(Profile::FinaleSimple);
+        let alt = |code| mods(code, false, false, true);
+        // Alt+G: the D becomes a grace note on the next note typed.
+        press(&mut input, &mut doc, &[k(Letter('d')), alt(Letter('g'))]);
+        press(&mut input, &mut doc, &letters("c"));
+        assert_eq!(names(&doc, "s-voice", 0), ["D5", "C5"]);
+        assert!(event(&doc, 0).grace.is_some());
+        assert_eq!(event(&doc, 1).at, Fraction::ZERO);
+        // A dot keeps the grace note.
+        press(&mut input, &mut doc, &[k(Symbol('.'))]);
+        assert_eq!(names(&doc, "s-voice", 0), ["D5", "C5"]);
+        assert_eq!(event(&doc, 1).dur, f(3, 8));
+        // Sticky accents, until the same keys turn them off.
+        let sticky = mods(Letter('a'), true, true, true);
+        let _ = input.key(&mut doc, sticky);
+        press(&mut input, &mut doc, &letters("aef"));
+        let _ = input.key(&mut doc, sticky);
+        press(&mut input, &mut doc, &letters("ag"));
+        let accents: Vec<bool> = section_of(&doc).staves["s-voice"].voices[0]
+            .iter()
+            .map(|e| !e.articulations.is_empty())
+            .collect();
+        // The last G crosses the barline as two tied notes.
+        assert_eq!(accents, [false, true, true, true, false, false]);
+        // Shift+Alt+2 is the second voice.
+        press(&mut input, &mut doc, &[mods(Digit(2), true, false, true)]);
+        assert_eq!(input.caret.as_ref().unwrap().loc.voice, 1);
+        assert!(notare_model::validate(doc.score()).is_empty());
+    }
+
+    #[test]
+    fn finale_duration_commits_and_staff_moves() {
+        let mut doc = Document::new(bare(Template::ChoirSatb));
+        doc.short_last_bars = true;
+        let mut input = NoteInput {
+            profile: Profile::FinaleSimple,
+            duration_commits: true,
+            ..Default::default()
+        };
+        start(&doc, &mut input, "s-soprano");
+        // Up and a number enter music with no letters.
+        press(&mut input, &mut doc, &[k(Up), pad(5), k(Up), pad(4)]);
+        let got = pitches(&doc, "s-soprano", 0);
+        assert_eq!(got, [("C5".into(), f(1, 4)), ("D5".into(), f(1, 8))]);
+        // Ctrl+Down goes to the staff below, at the same place.
+        press(&mut input, &mut doc, &[cmd(Down)]);
+        let caret = input.caret.clone().unwrap();
+        assert_eq!((caret.loc.staff.as_str(), caret.at), ("s-alto", f(3, 8)));
+        // Outside input, arrows move the selected note and Shift extends.
+        press(&mut input, &mut doc, &[k(Escape)]);
+        let section = doc.score().arrangement[0].section_id.clone();
+        let first = section_of(&doc).staves["s-soprano"].voices[0][0].id.clone();
+        input.selected = Some((section, first));
+        press(&mut input, &mut doc, &[k(Up)]);
+        assert_eq!(names(&doc, "s-soprano", 0)[0], "D5");
+        press(&mut input, &mut doc, &[shift(Right), shift(Down)]);
+        let r = input.range.clone().unwrap();
+        assert_eq!((r.to, r.staves.len()), (f(3, 8), 2));
+    }
+
+    #[test]
+    fn tuplet_ratios_are_parsed() {
+        assert_eq!(parse_ratio("5:4"), Some([5, 4]));
+        assert_eq!(parse_ratio(" 7 : 8 "), Some([7, 8]));
+        assert_eq!(parse_ratio("6"), Some([6, 4]));
+        for bad in ["", "1", "4:4", "3:0", "300", "x:2"] {
+            assert_eq!(parse_ratio(bad), None, "{bad}");
+        }
     }
 
     #[test]

@@ -139,6 +139,8 @@ pub struct FindBar {
     pub goto: bool,
     /// How many alternate endings to make, rather than Find.
     pub endings: bool,
+    /// A tuplet's ratio, rather than Find.
+    pub tuplet: bool,
 }
 
 /// The Command palette.
@@ -322,7 +324,7 @@ impl Editor {
                 return Some(self.duration_key(duration(d).0));
             }
             Cmd::Rest if sib => KeyCode::Pad(PadKey::Digit(0)),
-            Cmd::Rest => KeyCode::Digit(0),
+            Cmd::Rest => KeyCode::Tab,
             Cmd::Dot if sib => KeyCode::Pad(PadKey::Dot),
             Cmd::Dot => KeyCode::Symbol('.'),
             Cmd::Tie if sib => KeyCode::Pad(PadKey::Enter),
@@ -330,9 +332,9 @@ impl Editor {
             Cmd::Natural if sib => KeyCode::Pad(PadKey::Digit(7)),
             Cmd::Natural => KeyCode::Letter('n'),
             Cmd::Sharp if sib => KeyCode::Pad(PadKey::Digit(8)),
-            Cmd::Sharp => KeyCode::Symbol('+'),
+            Cmd::Sharp => return Some(self.accidental_key('=')),
             Cmd::Flat if sib => KeyCode::Pad(PadKey::Digit(9)),
-            Cmd::Flat => KeyCode::Symbol('-'),
+            Cmd::Flat => return Some(self.accidental_key('-')),
             Cmd::Triplet if sib => return Some(command_key(KeyCode::Digit(3))),
             Cmd::Triplet => KeyCode::Digit(9),
             Cmd::Accent if sib => KeyCode::Pad(PadKey::Slash),
@@ -348,6 +350,17 @@ impl Editor {
             _ => return None,
         };
         Some(KeyPress::plain(code))
+    }
+
+    /// Finale's sharp (`=`) or flat (`-`) key; the Laptop Set adds Alt.
+    fn accidental_key(&self, symbol: char) -> KeyPress {
+        KeyPress::with(
+            KeyCode::Symbol(symbol),
+            Mods {
+                alt: self.input.profile == Profile::FinaleLaptop,
+                ..Default::default()
+            },
+        )
     }
 
     /// The instrument of the staff with the caret or selection, as an index.
@@ -372,6 +385,8 @@ impl Editor {
         let section = self.selected_section().is_some();
         match cmd {
             Save | SaveAs => !self.read_only,
+            // Finale has its own key sets.
+            LaptopKeys => !self.input.profile.is_finale(),
             Undo => self.doc.undo_label().is_some(),
             Redo => self.doc.redo_label().is_some(),
             RemoveInstrument => edit && self.current_instrument().is_some(),
@@ -399,7 +414,8 @@ impl Editor {
             RedoHistory => self.doc.redo_label().is_some(),
             FindNext => !self.shell.find_query.is_empty(),
             GoToBar => self.mode == Mode::Edit && section,
-            Repeat | Respell | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | DeleteBars => {
+            Repeat | Respell | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | DeleteBars
+            | HalfStepUp | HalfStepDown => {
                 edit && (self.input.selected.is_some() || self.input.range.is_some())
             }
             Slur | Hairpin | Diminuendo | Lines => {
@@ -462,6 +478,8 @@ impl Editor {
             Voice(v) => input.caret.as_ref().map_or(0, |c| c.loc.voice) == usize::from(v),
             Sibelius => input.profile == Profile::Sibelius,
             Finale => input.profile == Profile::FinaleSimple,
+            FinaleLaptop => input.profile == Profile::FinaleLaptop,
+            DurationCommits => input.duration_commits,
             EditMode => self.mode == Mode::Edit,
             PreviewMode => self.mode == Mode::Preview,
             ConcertPitch => !input.instrument_pitch,
@@ -492,6 +510,16 @@ impl Editor {
         }
         if !self.can(cmd) {
             return Task::none();
+        }
+        if let Duration(d) = cmd
+            && (d == 8 || self.input.profile.is_finale())
+        {
+            let bar = KeyPress::plain(KeyCode::Pad(PadKey::Digit(4)));
+            if self.mode == Mode::Preview || self.blocked(bar) {
+                return Task::none();
+            }
+            let effect = self.input.choose_duration(&mut self.doc, duration(d).0);
+            return self.effect(effect);
         }
         if let Some((key, layout)) = sibelius_key(cmd) {
             return self.engine_key(key, layout);
@@ -562,6 +590,12 @@ impl Editor {
             LaptopKeys => {
                 self.prefs.laptop_keys = !self.prefs.laptop_keys;
                 self.input.laptop = self.prefs.laptop_keys;
+                self.save_prefs();
+                return Task::none();
+            }
+            DurationCommits => {
+                self.prefs.duration_commits = !self.prefs.duration_commits;
+                self.input.duration_commits = self.prefs.duration_commits;
                 self.save_prefs();
                 return Task::none();
             }
@@ -638,8 +672,9 @@ impl Editor {
             Voice(v) => Message::Voice(usize::from(v)),
             Sibelius => Message::Profile(Profile::Sibelius),
             Finale => Message::Profile(Profile::FinaleSimple),
-            Accent | Staccato | Tenuto if self.input.profile == Profile::FinaleSimple => {
-                // Finale Simple has no articulation keys; apply it directly.
+            FinaleLaptop => Message::Profile(Profile::FinaleLaptop),
+            Accent | Staccato | Tenuto if self.input.profile.is_finale() => {
+                // Finale's articulation keys come in twos; apply it directly.
                 let Some((section, event)) = self.input.selected.clone() else {
                     self.status = "Select a note first".into();
                     return Task::none();
@@ -656,6 +691,19 @@ impl Editor {
                     self.refresh_board();
                 }
                 return Task::none();
+            }
+            HalfStepUp | HalfStepDown => {
+                // Shift+Page Up and Down in the Sibelius map.
+                let code = if cmd == HalfStepUp {
+                    KeyCode::PageUp
+                } else {
+                    KeyCode::PageDown
+                };
+                let shift = Mods {
+                    shift: true,
+                    ..Default::default()
+                };
+                return self.engine_key(KeyPress::with(code, shift), None);
             }
             Duration(_) | Dot | Rest | Natural | Sharp | Flat | Triplet | Grace | Tie | Accent
             | Staccato | Tenuto | Dynamic | Lyrics | ChordSymbol | Expression | Technique

@@ -14,7 +14,8 @@ pub struct Preferences {
     /// Skip the GPU and render with tiny-skia and vello_cpu. Takes effect at
     /// the next start.
     pub force_cpu_rendering: bool,
-    /// The note input key map: `"sibelius"` or `"finale"`.
+    /// The note input key map: `"sibelius"`, `"finale"` (Full keyboard) or
+    /// `"finale-laptop"`.
     pub keyboard: String,
     /// Chrome: `"system"` (follow the system), `"light"` or `"dark"`.
     pub theme: String,
@@ -32,6 +33,8 @@ pub struct Preferences {
     pub keypad: bool,
     /// Sibelius laptop keys: the number row acts as the Keypad.
     pub laptop_keys: bool,
+    /// Finale: a duration key also enters a note at the caret's height.
+    pub duration_commits: bool,
     /// A section may end in a short bar; otherwise the rest of a last bar
     /// left short is filled with rests.
     pub short_last_bars: bool,
@@ -59,6 +62,7 @@ impl Default for Preferences {
             inspector_panel: true,
             keypad: true,
             laptop_keys: false,
+            duration_commits: false,
             short_last_bars: false,
             arrangement_width: notare_theme::tokens::size::PANEL_ARRANGEMENT,
             inspector_width: notare_theme::tokens::size::PANEL_INSPECTOR,

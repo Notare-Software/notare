@@ -1,17 +1,26 @@
 # Backlog
 
 Ideas held for later. Nothing here is planned for a phase yet; each item is
-evaluated before it moves into one.
+evaluated before it moves into one. **For** names the program whose users expect
+the feature: a Finale or Sibelius item belongs to that key map.
 
-| Item | From | Why it waits | What it needs |
-| --- | --- | --- | --- |
-| Sibelius Keypad layout F9: beam groups, single-note and two-note tremolos, buzz rolls | [Phase 2.6](phase-2.6.md) | The model already holds beam overrides, but not tremolos or buzz rolls | Tremolos and buzz rolls in the model and layout; keys for the beam overrides that already exist |
-| Sibelius Keypad layout F11: jazz articulations (plop, scoop, fall, doit), arpeggio lines, repeat bars | [Phase 2.6](phase-2.6.md) | None of these are in the model yet | Jazz articulations, arpeggio lines and repeat bars in the model, layout and viewers |
-| Sibelius Keypad layout F12: quarter tones and other unusual accidentals | [Phase 2.6](phase-2.6.md) | Quarter tones and other microtonal accidentals aren't in the model yet | Microtonal accidentals in the model, layout, playback and MusicXML |
-| Sibelius hide or show (Ctrl+Shift+H) | [Phase 2.6](phase-2.6.md) | File format v1 is frozen and has no hidden flag | File format v2 with a hidden flag on events, text and lines; layout, viewers and MusicXML that skip hidden objects; the Sibelius key and a command |
-| Sibelius irregular bar (Alt+B): a short bar in the middle or at the end of a section, with no time signature shown | Phase 2.6 testing | File format v1 can hold a short bar only as the pick-up, as a short last bar, or next to a visible time signature change | File format v2 with irregular bars (with hide/show, in the same change); Alt+B asks for the bar's length and inserts it after the selected bar |
+| For | Item | From | Why it waits | What it needs |
+| --- | --- | --- | --- | --- |
+| Sibelius | Keypad layout F9: beam groups, single-note and two-note tremolos, buzz rolls | [Phase 2.6](phase-2.6.md) | The model already holds beam overrides, but not tremolos or buzz rolls | Tremolos and buzz rolls in the model and layout; keys for the beam overrides that already exist |
+| Sibelius | Keypad layout F11: jazz articulations (plop, scoop, fall, doit), arpeggio lines, repeat bars | [Phase 2.6](phase-2.6.md) | None of these are in the model yet | Jazz articulations, arpeggio lines and repeat bars in the model, layout and viewers |
+| Sibelius | Keypad layout F12: quarter tones and other unusual accidentals | [Phase 2.6](phase-2.6.md) | Quarter tones and other microtonal accidentals aren't in the model yet | Microtonal accidentals in the model, layout, playback and MusicXML |
+| Sibelius | Hide or show (Ctrl+Shift+H) | [Phase 2.6](phase-2.6.md) | File format v1 is frozen and has no hidden flag | File format v2 with a hidden flag on events, text and lines; layout, viewers and MusicXML that skip hidden objects; the Sibelius key and a command |
+| Sibelius | Irregular bar (Alt+B): a short bar in the middle or at the end of a section, with no time signature shown | Phase 2.6 testing | File format v1 can hold a short bar only as the pick-up, as a short last bar, or next to a visible time signature change | File format v2 with irregular bars (with hide/show, in the same change); Alt+B asks for the bar's length and inserts it after the selected bar |
+| Finale | Hide or show a note (H) | [Phase 2.7](phase-2.7.md) | File format v1 is frozen and has no hidden flag | The same file format v2 hidden flag as the Sibelius item; the Finale key |
+| Finale | Flip a tie (Ctrl+F) and return it to automatic (Ctrl+Shift+F) | [Phase 2.7](phase-2.7.md) | File format v1 has no tie direction | File format v2 with a direction on ties; layout and viewers that follow it; the Finale keys |
+| Finale | Flatten a beam (Alt+/) | [Phase 2.7](phase-2.7.md) | File format v1 has no beam slope | File format v2 with a flat beam setting; layout and viewers that follow it; the Finale key |
+| Finale | Programmable transpositions (6 to 9 on a selection) | [Phase 2.7](phase-2.7.md) | Not needed to enter music; the arrows and the Inspector already transpose | Four stored transpositions in Preferences, Finale's defaults for them, and the Finale keys |
+| Finale | Paste several times (Ctrl+Alt+V) | [Phase 2.7](phase-2.7.md) | Not needed to enter music; Ctrl+V can be repeated | A prompt for the number of copies; the Finale key |
+| Finale | Paste through a filter (Ctrl+Shift+V) | [Phase 2.7](phase-2.7.md) | The clipboard pastes everything it holds | A dialog that picks what to paste (notes, articulations, lyrics, lines, text); the Finale key |
 
-Until these layouts exist, F9, F11 and F12 are unbound in the Sibelius
+Until the Keypad layouts exist, F9, F11 and F12 are unbound in the Sibelius
 profile and keypad `+` cycles only through F7, F8 and F10.
 Ctrl+Shift+H and Alt+B are unbound in the Sibelius profile until hide and
 show, and irregular bars, exist.
+The keys of the Finale items are unbound in both Finale key sets until those
+features exist.

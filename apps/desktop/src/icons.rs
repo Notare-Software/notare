@@ -273,6 +273,8 @@ impl Glyph {
     pub const MEZZO_FORTE: Glyph = Glyph('\u{E52D}');
     /// 64th note.
     pub const SIXTY_FOURTH: Glyph = Glyph('\u{E1DD}');
+    /// 128th note.
+    pub const HUNDRED_TWENTY_EIGHTH: Glyph = Glyph('\u{E1DF}');
     /// Breve.
     pub const BREVE: Glyph = Glyph('\u{E1D0}');
     /// Whole (bar) rest.

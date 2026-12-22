@@ -16,8 +16,9 @@
   Keypad, Command palette, dark theme) and how its gate was met.
 - [Phase 2.6](phase-2.6.md): the Sibelius experience (the keys and
   behaviors Sibelius users expect) and how its gate was met.
-- [Phase 2.7](phase-2.7.md): planned. The Finale experience: fixes to the
-  Finale key map, Finale's two key sets, and the keys Finale users expect.
+- [Phase 2.7](phase-2.7.md): done. The Finale experience: Finale's Full
+  keyboard and Laptop key sets, and the keys Finale users expect. The
+  [Finale cheat sheet](finale-keys.md) lists them all.
 - [Phase 2.8](phase-2.8.md): planned. The Dorico experience: a third key
   map with Dorico's number-row durations, caret and Shift-plus-letter
   popovers.
