@@ -2,7 +2,7 @@
 //! notes, rests, beams, articulations, ties, slurs, tuplets and barlines.
 //! Coordinates are relative to the staff's top line.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use notare_engine::bars::gap_rest_id;
 use notare_model::{
@@ -85,8 +85,9 @@ pub(crate) struct EvGeom {
     pub is_rest: bool,
 }
 
-/// Records for spanners, keyed by (bar entry index, event id).
-pub(crate) type GeomMap = HashMap<(usize, String), EvGeom>;
+/// Records for spanners, keyed by (bar entry index, event id). Ordered, so
+/// that going through it gives the same layout every time.
+pub(crate) type GeomMap = BTreeMap<(usize, String), EvGeom>;
 
 /// One event in voice order, for ties and lyrics.
 #[derive(Debug, Clone)]

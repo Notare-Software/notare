@@ -74,16 +74,19 @@ impl Engraver<'_, '_> {
     ) -> Vec<SlurCurve> {
         let mut curves = Vec::new();
         // The highest and lowest ink over each notehead, staff lines aside.
-        let extents: HashMap<(usize, u32), (f32, f32)> = geoms
-            .values()
-            .map(|g| {
-                let ink = &outs[g.line][s];
-                let (x0, x1) = (g.x + 0.05, g.x + g.head_w - 0.05);
-                let top = notes_top(ink, x0, x1).unwrap_or(g.top).min(g.top);
-                let bottom = notes_bottom(ink, x0, x1).unwrap_or(g.bottom).max(g.bottom);
-                ((g.line, g.x.to_bits()), (top, bottom))
-            })
-            .collect();
+        // Notes of two voices at the same place share one record that covers
+        // both.
+        let mut extents: HashMap<(usize, u32), (f32, f32)> = HashMap::new();
+        for g in geoms.values() {
+            let ink = &outs[g.line][s];
+            let (x0, x1) = (g.x + 0.05, g.x + g.head_w - 0.05);
+            let top = notes_top(ink, x0, x1).unwrap_or(g.top).min(g.top);
+            let bottom = notes_bottom(ink, x0, x1).unwrap_or(g.bottom).max(g.bottom);
+            extents
+                .entry((g.line, g.x.to_bits()))
+                .and_modify(|(t, b)| (*t, *b) = (t.min(top), b.max(bottom)))
+                .or_insert((top, bottom));
+        }
         for (entry, performed) in self.order.iter().enumerate() {
             for line in &performed.section.lines {
                 if line.kind() != Some(LineKind::Slur) {
