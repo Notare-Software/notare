@@ -15,7 +15,7 @@ pub struct Preferences {
     /// the next start.
     pub force_cpu_rendering: bool,
     /// The note input key map: `"sibelius"`, `"finale"` (Full keyboard) or
-    /// `"finale-laptop"`.
+    /// `"finale-laptop"`, `"dorico"`.
     pub keyboard: String,
     /// Chrome: `"system"` (follow the system), `"light"` or `"dark"`.
     pub theme: String,
@@ -38,6 +38,9 @@ pub struct Preferences {
     /// A section may end in a short bar; otherwise the rest of a last bar
     /// left short is filled with rests.
     pub short_last_bars: bool,
+    /// Write notes exactly as typed. Off, a note is split and tied the way
+    /// that shows the beats of the meter.
+    pub force_duration: bool,
     /// The Arrangement panel's width.
     pub arrangement_width: f32,
     /// The Inspector's width.
@@ -64,6 +67,7 @@ impl Default for Preferences {
             laptop_keys: false,
             duration_commits: false,
             short_last_bars: false,
+            force_duration: false,
             arrangement_width: notare_theme::tokens::size::PANEL_ARRANGEMENT,
             inspector_width: notare_theme::tokens::size::PANEL_INSPECTOR,
             recent: Vec::new(),
@@ -124,5 +128,6 @@ mod tests {
             serde_json::from_str(r#"{"forceCpuRendering":true,"later":1}"#).unwrap();
         assert!(p.force_cpu_rendering);
         assert_eq!(p.keyboard, "sibelius");
+        assert!(!p.force_duration);
     }
 }

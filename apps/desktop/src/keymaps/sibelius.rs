@@ -104,6 +104,8 @@ fn shortcut(cmd: Cmd) -> Option<String> {
         ChordSymbol => ctrl("K"),
         Expression | Dynamic => ctrl("E"),
         Technique => ctrl("T"),
+        Tempo => display(press(KeyCode::Letter('t'), false, true, true)),
+        ForceDuration => "O".into(),
         RehearsalMark => ctrl("R"),
         _ => return None,
     })

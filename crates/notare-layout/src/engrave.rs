@@ -4,10 +4,12 @@
 
 use std::collections::HashMap;
 
+use notare_engine::input::gap_rest_id;
 use notare_model::{
     Articulation, BarlineType, BeamMode, Clef, Fraction, StemDirection, TimeSignature,
 };
 
+use crate::MarkRef;
 use crate::metrics::{self as m, GlyphMetrics};
 use crate::out::Out;
 use crate::prepare::{BarPlan, Ev, StaffRef, key_width, note_value, time_width};
@@ -226,13 +228,20 @@ pub(crate) fn engrave_staff(
     let first = &bars[line.from];
     let clef = crate::prepare::clef_at(first.section, staff.staff, first.start());
     let mut x = line.left + 0.6;
-    x = draw_clef(out, clef, x, 1.0) + 0.6;
+    let entry = first.entry_index;
+    out.selectable(entry, MarkRef::Clef(first.start()), |o| {
+        x = draw_clef(o, clef, x, 1.0) + 0.6;
+    });
     let key = first.staff_keys[staff_index];
     if key != 0 {
-        x = draw_key(out, key, clef, x) + 0.4;
+        out.selectable(entry, MarkRef::Key(first.start()), |o| {
+            x = draw_key(o, key, clef, x) + 0.4;
+        });
     }
     if line.header_time {
-        draw_time(out, first.time, x + 0.2);
+        out.selectable(entry, MarkRef::Time(first.start()), |o| {
+            draw_time(o, first.time, x + 0.2);
+        });
     }
 
     for b in line.from..line.to {
@@ -246,11 +255,15 @@ pub(crate) fn engrave_staff(
             if bar.show_key {
                 let k = bar.staff_keys[staff_index];
                 if k != 0 || bars[b - 1].staff_keys[staff_index] != 0 {
-                    hx = draw_key(out, k, clef_here, hx) + 0.8;
+                    out.selectable(bar.entry_index, MarkRef::Key(bar.start()), |o| {
+                        hx = draw_key(o, k, clef_here, hx) + 0.8;
+                    });
                 }
             }
             if bar.show_time {
-                draw_time(out, bar.time, hx);
+                out.selectable(bar.entry_index, MarkRef::Time(bar.start()), |o| {
+                    draw_time(o, bar.time, hx);
+                });
             }
         }
         if bar.double_before && b != line.from {
@@ -263,7 +276,9 @@ pub(crate) fn engrave_staff(
             for change in &content.clef_changes {
                 if change.at >= bar.start() && change.at < bar.end() && !change.at.is_zero() {
                     let cx = line.x(bars, b, change.at) - 2.8;
-                    draw_clef(out, change.clef, cx, 0.75);
+                    out.selectable(bar.entry_index, MarkRef::Clef(change.at), |o| {
+                        draw_clef(o, change.clef, cx, 0.75);
+                    });
                 }
             }
         }
@@ -275,7 +290,9 @@ pub(crate) fn engrave_staff(
                 );
                 let clef_here = crate::prepare::clef_at(bar.section, staff.staff, change.at);
                 let kx = line.x(bars, b, change.at) - key_width(k) - 1.0;
-                draw_key(out, k, clef_here, kx);
+                out.selectable(bar.entry_index, MarkRef::Key(change.at), |o| {
+                    draw_key(o, k, clef_here, kx);
+                });
             }
         }
 
@@ -307,8 +324,14 @@ pub(crate) fn engrave_staff(
             for (i, ev) in events.iter().enumerate() {
                 let g = drawn[i].expect("every event is drawn");
                 draw_after(out, ev, &g);
-                if let Some(src) = ev.src {
-                    geoms.insert((bar.entry_index, src.id.clone()), g);
+                // A rest that only fills a gap can be selected like any other.
+                let id = match ev.src {
+                    Some(src) => Some(src.id.clone()),
+                    None if ev.is_rest() => Some(gap_rest_id(&staff.staff.id, ev.at, ev.dur)),
+                    None => None,
+                };
+                if let Some(id) = id {
+                    geoms.insert((bar.entry_index, id), g);
                 }
                 seqs[v.min(3)].push(Seq {
                     geom: g,

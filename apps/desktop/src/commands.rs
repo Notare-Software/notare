@@ -9,7 +9,7 @@
 //! [`crate::keymaps`].
 
 use notare_engine::input::{
-    Action, Gallery, KeyCode, KeyPress, Mods, PadKey, Profile, TextRequest, tuplet_ratio,
+    Action, Gallery, KeyCode, KeyPress, Mods, PadKey, Popover, Profile, tuplet_ratio,
 };
 use notare_engine::templates::Template;
 use notare_model::{Articulation, Fraction};
@@ -118,6 +118,8 @@ pub enum Cmd {
     Triplet,
     /// Another tuplet: 2 and 4 to 9 notes.
     Tuplet(u8),
+    /// A tuplet of any ratio, typed.
+    TupletRatio,
     /// Sticky tuplets: each tuplet starts the next.
     StickyTuplets,
     /// Grace note (acciaccatura) before the selected note, or grace note entry.
@@ -130,6 +132,14 @@ pub enum Cmd {
     Respell,
     /// Retype pitches over the existing rhythm.
     ReinputPitches,
+    /// Write notes exactly as typed, rather than split to show the beats.
+    ForceDuration,
+    /// Dorico: letters stack into chords.
+    ChordMode,
+    /// Dorico: type the pitch, then its duration.
+    PitchFirst,
+    /// Add intervals or transpose, typed.
+    NoteTools,
     /// Flip stems and lines.
     Flip,
     /// Swap voices 1 and 2.
@@ -154,13 +164,13 @@ pub enum Cmd {
     DurationCommits,
 
     // ---- Notations
-    /// Clefs (Phase 3).
+    /// Clefs and octave lines.
     Clef,
     /// Key signature of the selected section.
     KeySignature,
     /// Time signature of the selected section.
     TimeSignature,
-    /// Barlines (Phase 3).
+    /// Barlines, and adding or deleting bars, typed.
     Barline,
     /// Accent.
     Accent,
@@ -180,6 +190,10 @@ pub enum Cmd {
     Caesura,
     /// Slur from the selection.
     Slur,
+    /// Trills and glissandos, typed.
+    Ornaments,
+    /// Fermatas, breath marks and caesuras, typed.
+    Holds,
     /// Crescendo hairpin from the selection.
     Hairpin,
     /// Diminuendo hairpin from the selection.
@@ -192,7 +206,7 @@ pub enum Cmd {
     InsertBar,
     /// Delete the selected bars.
     DeleteBars,
-    /// A dynamic, typed as Expression text.
+    /// Dynamics, hairpins and Expression text.
     Dynamic,
 
     // ---- Text
@@ -206,8 +220,12 @@ pub enum Cmd {
     Technique,
     /// Rehearsal Mark.
     RehearsalMark,
-    /// The selected section's tempo, in the Inspector.
+    /// A tempo mark, `rit.` or `accel.`.
     Tempo,
+    /// Text above a staff.
+    StaffText,
+    /// Text above the top staff.
+    SystemText,
     /// Text styles (later).
     TextStyles,
 
@@ -412,6 +430,7 @@ pub fn display(key: KeyPress) -> String {
         KeyCode::Delete => "Delete".into(),
         KeyCode::Backspace => "Backspace".into(),
         KeyCode::Tab => "Tab".into(),
+        KeyCode::Space => "Space".into(),
     };
     let m = key.mods;
     if cfg!(target_os = "macos") {
@@ -500,13 +519,18 @@ impl Cmd {
         all.push(Triplet);
         all.extend([2, 4, 5, 6, 7, 8, 9].map(Tuplet));
         all.extend([
+            TupletRatio,
             StickyTuplets,
             Grace,
             Appoggiatura,
             Tie,
             Repeat,
             Respell,
+            NoteTools,
             ReinputPitches,
+            ForceDuration,
+            ChordMode,
+            PitchFirst,
             Flip,
             SwapVoices,
             MoveStaffUp,
@@ -540,6 +564,8 @@ impl Cmd {
             Hairpin,
             Diminuendo,
             Lines,
+            Ornaments,
+            Holds,
             Dynamic,
             Lyrics,
             ChordSymbol,
@@ -547,6 +573,8 @@ impl Cmd {
             Technique,
             RehearsalMark,
             Tempo,
+            StaffText,
+            SystemText,
             TextStyles,
             NewSection,
             LinkedRepeat,
@@ -645,12 +673,17 @@ impl Cmd {
             Voice(v) => return format!("Voice {}", v + 1),
             Triplet => "Triplet",
             Tuplet(n) => return format!("Tuplet of {n}"),
+            TupletRatio => "Other tuplet…",
             StickyTuplets => "Sticky tuplets",
             Grace => "Grace note",
             Appoggiatura => "Appoggiatura",
             Repeat => "Repeat",
             Respell => "Respell enharmonically",
-            ReinputPitches => "Re-input pitches",
+            ReinputPitches => "Re-input pitches (Lock duration)",
+            ForceDuration => "Force Duration",
+            ChordMode => "Chord mode",
+            PitchFirst => "Pitch before duration",
+            NoteTools => "Add intervals or transpose…",
             Flip => "Flip",
             SwapVoices => "Swap voices 1 and 2",
             MoveStaffUp => "Move to staff above",
@@ -667,7 +700,7 @@ impl Cmd {
             Clef => "Clef",
             KeySignature => "Key signature",
             TimeSignature => "Time signature",
-            Barline => "Barline",
+            Barline => "Bars and barlines…",
             Accent => "Accent",
             Staccato => "Staccato",
             Tenuto => "Tenuto",
@@ -680,6 +713,8 @@ impl Cmd {
             Hairpin => "Crescendo",
             Diminuendo => "Diminuendo",
             Lines => "Lines…",
+            Ornaments => "Ornaments…",
+            Holds => "Holds and pauses…",
             AddBar => "Add bar at end",
             InsertBar => "Insert bar",
             DeleteBars => "Delete bars",
@@ -690,6 +725,8 @@ impl Cmd {
             Technique => "Technique",
             RehearsalMark => "Rehearsal Mark",
             Tempo => "Tempo",
+            StaffText => "Staff text",
+            SystemText => "System text",
             TextStyles => "Text styles",
             NewSection => "New section",
             LinkedRepeat => "Linked repeat",
@@ -759,6 +796,10 @@ impl Cmd {
             Zoom100 => "100%".into(),
             HidePanels => "Hide all".into(),
             SwapVoices => "Swap voices".into(),
+            ReinputPitches => "Re-input".into(),
+            NoteTools => "Intervals".into(),
+            Barline => "Barlines".into(),
+            Holds => "Holds".into(),
             Respell => "Respell".into(),
             MoveStaffUp => "Staff above".into(),
             MoveStaffDown => "Staff below".into(),
@@ -848,12 +889,17 @@ impl Cmd {
             Tuplet(7) => T("7"),
             Tuplet(8) => T("8"),
             Tuplet(_) => T("9"),
+            TupletRatio => T("n:m"),
             StickyTuplets => G(Glyph::TRIPLET),
             Grace => G(Glyph::GRACE),
             Appoggiatura => G(Glyph::APPOGGIATURA),
             Repeat => T("R"),
             Respell => T("♯♭"),
             ReinputPitches => I(Icon::TextCursorInput),
+            ForceDuration => T("!"),
+            ChordMode => T("Q"),
+            PitchFirst => T("K"),
+            NoteTools => T("+3"),
             Flip => T("⇅"),
             SwapVoices => T("1⇄2"),
             MoveStaffUp => I(Icon::ArrowUp),
@@ -879,6 +925,8 @@ impl Cmd {
             BreathMark => G(Glyph::BREATH),
             Caesura => G(Glyph::CAESURA),
             Slur => I(Icon::Slur),
+            Ornaments => T("tr"),
+            Holds => G(Glyph::FERMATA),
             Hairpin | Diminuendo | Lines => I(Icon::Hairpin),
             AddBar => I(Icon::Plus),
             InsertBar => I(Icon::ListPlus),
@@ -890,7 +938,7 @@ impl Cmd {
             Technique => I(Icon::Hand),
             RehearsalMark => T("A"),
             Tempo => I(Icon::Gauge),
-            TextStyles => I(Icon::Type),
+            StaffText | SystemText | TextStyles => I(Icon::Type),
             NewSection => I(Icon::Section),
             LinkedRepeat => I(Icon::LinkedRepeat),
             Duplicate => I(Icon::CopyPlus),
@@ -940,7 +988,6 @@ impl Cmd {
         match self {
             Import | Export => Some("MusicXML and MIDI arrive in Phase 3"),
             PasteLinked => Some("Paste as a linked repeat arrives in Phase 3"),
-            Barline => Some("Barline changes arrive in Phase 3"),
             TextStyles => Some("Text styles arrive with the page view in Phase 4"),
             Play | Rewind | Mixer | MidiInput => Some("Playback arrives in Phase 3"),
             _ => None,
@@ -966,6 +1013,30 @@ impl Cmd {
             return Some("Esc".into());
         }
         (keymaps::of(profile).shortcut)(self)
+    }
+
+    /// The popover the command opens, if it opens one.
+    pub fn popover(self) -> Option<Popover> {
+        use Cmd::*;
+        Some(match self {
+            Dynamic | Expression => Popover::Dynamics,
+            KeySignature => Popover::Key,
+            TimeSignature => Popover::Time,
+            Tempo => Popover::Tempo,
+            Clef => Popover::Clef,
+            Barline => Popover::Bars,
+            Ornaments => Popover::Ornaments,
+            Technique => Popover::Techniques,
+            Holds => Popover::Holds,
+            StaffText => Popover::StaffText,
+            SystemText => Popover::SystemText,
+            Lyrics => Popover::Lyrics,
+            ChordSymbol => Popover::Chords,
+            RehearsalMark => Popover::RehearsalMark,
+            NoteTools => Popover::NoteTools,
+            TupletRatio => Popover::Tuplet,
+            _ => return None,
+        })
     }
 
     /// What a note input command asks the engine to do. The other commands
@@ -998,16 +1069,14 @@ impl Cmd {
             Fermata => Action::Articulation(Articulation::Fermata),
             BreathMark => Action::Articulation(Articulation::BreathMark),
             Caesura => Action::Articulation(Articulation::Caesura),
-            Lyrics => Action::Text(TextRequest::Lyric),
-            ChordSymbol => Action::Text(TextRequest::ChordSymbol),
-            Expression | Dynamic => Action::Text(TextRequest::Expression),
-            Technique => Action::Text(TextRequest::Technique),
-            RehearsalMark => Action::Text(TextRequest::RehearsalMark),
+            ForceDuration => Action::ForceDuration,
+            ChordMode => Action::ChordMode,
+            PitchFirst => Action::PitchFirst,
+            _ if self.popover().is_some() => Action::Popover(self.popover()?),
             Slur => Action::Line("slur"),
             Hairpin => Action::Line("hairpin.cresc"),
             Diminuendo => Action::Line("hairpin.dim"),
             Lines => Action::Gallery(Gallery::Lines),
-            Clef => Action::Gallery(Gallery::Clefs),
             Repeat => Action::Repeat,
             Flip => Action::Flip,
             SwapVoices => Action::SwapVoices,
@@ -1037,6 +1106,10 @@ mod tests {
         let mut names = std::collections::HashSet::new();
         for c in &all {
             assert!(names.insert(c.name()), "{c:?} repeats a name");
+        }
+        // Every popover can be opened by name.
+        for popover in Popover::ALL {
+            assert!(all.iter().any(|c| c.popover() == Some(popover)));
         }
         for profile in Profile::ALL {
             let mut seen = std::collections::HashMap::<String, Cmd>::new();

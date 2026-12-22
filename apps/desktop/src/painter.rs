@@ -131,6 +131,81 @@ impl Camera {
     }
 }
 
+/// The states of note input the caret shows, each with its own shape, so they
+/// can show together.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CaretShape {
+    /// Re-input pitches (Lock duration): dotted.
+    pub locked: bool,
+    /// Insert mode: a bar across each end.
+    pub insert: bool,
+    /// Chord mode: a plus at the top.
+    pub chord: bool,
+    /// Rest mode: a short block at the middle.
+    pub rest: bool,
+    /// Grace notes: half the height.
+    pub grace: bool,
+    /// Force Duration on: a ring at the foot.
+    pub forced: bool,
+}
+
+impl CaretShape {
+    /// The parts of a caret of width `w` from `(x, top)` to `bottom`, with
+    /// `s` pixels to a staff space.
+    fn layers(self, x: f64, top: f64, bottom: f64, w: f64, s: f64, color: Color) -> Vec<Layer> {
+        let mut out = Vec::new();
+        let mut rect = |l: f64, t: f64, r: f64, b: f64| {
+            out.push(Layer::Rect {
+                rect: (l, t, r, b),
+                color,
+            });
+        };
+        let mid = x + w / 2.0;
+        let top = if self.grace {
+            (top + bottom) / 2.0
+        } else {
+            top
+        };
+        if self.locked {
+            let dash = 1.5 * w;
+            let mut y = top;
+            while y < bottom {
+                rect(x, y, x + w, (y + dash).min(bottom));
+                y += dash * 2.0;
+            }
+        } else {
+            rect(x, top, x + w, bottom);
+        }
+        let arm = 0.7 * s;
+        if self.insert {
+            for y in [top, bottom - w] {
+                rect(mid - arm, y, mid + arm, y + w);
+            }
+        }
+        if self.chord {
+            let y = top - 1.2 * s;
+            let arm = 0.5 * s;
+            rect(mid - arm, y - w / 2.0, mid + arm, y + w / 2.0);
+            rect(mid - w / 2.0, y - arm, mid + w / 2.0, y + arm);
+        }
+        if self.rest {
+            let y = (top + bottom) / 2.0;
+            rect(mid - arm, y - 0.25 * s, mid + arm, y + 0.25 * s);
+        }
+        if self.forced {
+            let r = 0.45 * s;
+            let y = bottom + r + 0.2 * s;
+            out.push(Layer::RoundOutline {
+                rect: (mid - r, y - r, mid + r, y + r),
+                radius: r,
+                color,
+                width: w,
+            });
+        }
+        out
+    }
+}
+
 /// The editor's marks on top of the music.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Marks {
@@ -144,8 +219,8 @@ pub struct Marks {
     pub input_block: Option<usize>,
     /// The note input caret: (block, x in the strip, staff top).
     pub caret: Option<(usize, f32, f32)>,
-    /// Re-input pitches: the caret is drawn dotted.
-    pub caret_dotted: bool,
+    /// What the caret shows about how notes are typed.
+    pub caret_shape: CaretShape,
     /// A selected passage: (block, left, top, right, bottom) in the strip.
     pub ranges: Vec<(usize, f32, f32, f32, f32)>,
     /// The shadow note under the mouse: (block, x, y) in the strip, centre
@@ -348,22 +423,9 @@ impl Painter for BoardPainter {
             let (cx, t) = px(sx + x - 0.4, sy + top - 1.5);
             let (_, b) = px(0.0, sy + top + 5.5);
             let w = 2.0 * f64::from(scale);
-            if self.marks.caret_dotted {
-                // Re-input pitches: a dotted caret over the existing rhythm.
-                let dash = 3.0 * f64::from(scale);
-                let mut y = t;
-                while y < b {
-                    frame.push(Layer::Rect {
-                        rect: (cx, y, cx + w, (y + dash).min(b)),
-                        color: colors.accent,
-                    });
-                    y += dash * 2.0;
-                }
-            } else {
-                frame.push(Layer::Rect {
-                    rect: (cx, t, cx + w, b),
-                    color: colors.accent,
-                });
+            let shape = self.marks.caret_shape;
+            for layer in shape.layers(cx, t, b, w, s, colors.accent) {
+                frame.push(layer);
             }
         }
         if let Some((bi, x, y)) = self.marks.shadow

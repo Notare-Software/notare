@@ -15,6 +15,8 @@ mod files;
 #[cfg(test)]
 mod gate;
 #[cfg(test)]
+mod gate_popovers;
+#[cfg(test)]
 mod gate_ribbon;
 mod icons;
 mod keymaps;
@@ -22,6 +24,7 @@ mod keys;
 mod menus;
 mod overlays;
 mod painter;
+mod popovers;
 mod prefs;
 mod renderer;
 mod ribbon;
@@ -37,6 +40,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use iced::{Element, Subscription, Task, Theme, event, keyboard, system, window};
+use notare_engine::input::Profile;
 use notare_engine::templates::{self, Template};
 use notare_vello::backend::Decision;
 
@@ -124,22 +128,38 @@ fn view(editor: &Editor) -> Element<'_, Message> {
 
 fn subscription(editor: &Editor) -> Subscription<Message> {
     // Keys no widget took (a focused text box keeps its own keys).
-    let keys = keyboard::listen().filter_map(|event| match event {
-        keyboard::Event::KeyPressed {
-            key,
-            physical_key,
-            modifiers,
-            ..
-        } => keys::key_press(&key, &physical_key, modifiers).map(Message::Key),
-        _ => None,
-    });
-    let scale = event::listen_with(|event, _, _| match event {
+    let dorico = editor.input.profile == Profile::Dorico;
+    let keys = keyboard::listen()
+        .with(dorico)
+        .filter_map(|(dorico, event)| match event {
+            keyboard::Event::KeyPressed {
+                key,
+                physical_key,
+                modifiers,
+                ..
+            } => {
+                let octave = dorico
+                    .then(|| keys::mac_octave_below(&physical_key, modifiers))
+                    .flatten();
+                octave
+                    .or_else(|| keys::key_press(&key, &physical_key, modifiers))
+                    .map(Message::Key)
+            }
+            _ => None,
+        });
+    let window = event::listen_with(|event, status, _| match event {
         iced::Event::Window(window::Event::Rescaled(s)) => Some(Message::ScaleFactor(s)),
+        iced::Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => Some(Message::Modifiers(m)),
+        // A text field takes Esc for itself; one that floats closes too.
+        iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Escape),
+            ..
+        }) if status == event::Status::Captured => Some(Message::FieldEscape),
         _ => None,
     });
     let theme =
         system::theme_changes().map(|mode| Message::SystemDark(mode == iced::theme::Mode::Dark));
-    let mut all = vec![keys, scale, theme];
+    let mut all = vec![keys, window, theme];
     if !editor.shell.toasts.is_empty() {
         all.push(iced::time::every(Duration::from_millis(250)).map(Message::Tick));
     }

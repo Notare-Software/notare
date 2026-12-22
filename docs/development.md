@@ -133,7 +133,8 @@ Linux).
 `cargo run -p notare-desktop` opens a new lead sheet;
 `cargo run -p notare-desktop -- path/to/song.notare` opens a file. Press **N**
 (Sibelius keys) to start note input at the selected section, or choose a
-value with keypad **1** to **8** (Finale) or **0** to **8** (Finale Laptop);
+value with keypad **1** to **8** (Finale) or **0** to **8** (Finale Laptop),
+or press **Shift+N** (Dorico);
 switch key maps in **Note Input › Keyboard** on the ribbon or in Preferences.
 
 Every command is also on the ribbon, in the menus and in the **Command
@@ -144,20 +145,29 @@ a tab) collapses the ribbon, and right-click offers the commands for what is
 under the pointer. Theme (System, Light, Dark), page color and Compact density
 are in **View** and Preferences.
 
-| | Sibelius | Finale (Full keyboard) |
-| --- | --- | --- |
-| Note value | Keypad 1–6 (32nd to whole) | Keypad 1–8 (64th to double whole) |
-| Dot, rest, tie | Keypad . , 0, Enter | . , 0 or Tab, T |
-| Natural, sharp, flat | Keypad 7, 8, 9 | N, =, − |
-| Note | A–G (Shift adds to the chord) | A–G, or Enter at the caret |
-| Interval | 1–9 above (Shift: below) | 1–8 above (Shift: below) |
-| Move pitch | Up, Down; Ctrl for an octave | Alt+Up, Alt+Down |
-| Triplet | Ctrl+3 | 9 |
+| | Sibelius | Finale (Full keyboard) | Dorico |
+| --- | --- | --- | --- |
+| Note value | Keypad 1–6 (32nd to whole) | Keypad 1–8 (64th to double whole) | 1–9 on the number row (128th to double whole) |
+| Dot, rest, tie | Keypad . , 0, Enter | . , 0 or Tab, T | . , T (the comma turns rests on) |
+| Natural, sharp, flat | Keypad 7, 8, 9 | N, =, − | 0, =, − before the note |
+| Note | A–G (Shift adds to the chord) | A–G, or Enter at the caret | A–G (Q stacks a chord) |
+| Interval | 1–9 above (Shift: below) | 1–8 above (Shift: below) | Shift+I, then 3 or -6 |
+| Move pitch | Up, Down; Ctrl for an octave | Alt+Up, Alt+Down | Alt+Up, Alt+Down; Ctrl+Alt for an octave |
+| Triplet | Ctrl+3 | 9 | `;`, then Return |
 
-[Finale keys](finale-keys.md) lists every key of both Finale sets.
+[Finale keys](finale-keys.md) lists every key of both Finale sets, and
+[Dorico keys](dorico-keys.md) every key of the Dorico map.
 
-Voices are Alt+1–4 (Finale: Shift+Alt+1–4) and a grace note is `;` (Finale:
-Ctrl+G). Both: Ctrl+L lyrics, Ctrl+K Chord Symbols, Ctrl+E expression, Ctrl+T
+Time and key signatures, clefs, dynamics, tempo and most other markings are
+typed into a **popover**, a small field at the caret or selection. It is the
+same in every key map, and opens from the ribbon, the menus, the palette or
+the key map's own key: Shift and a letter in Dorico, such as Shift+D for
+dynamics. **Force Duration** (Note Input tab, Preferences) is off by default
+in every key map: Notare splits and ties notes the standard way for the meter.
+On, they are written exactly as typed.
+
+Voices are Alt+1–4 (Finale: Shift+Alt+1–4; Dorico: V) and a grace note is `;`
+(Finale: Ctrl+G; Dorico: `/`). Sibelius and Finale: Ctrl+L lyrics, Ctrl+K Chord Symbols, Ctrl+E expression, Ctrl+T
 technique, Ctrl+R Rehearsal Mark, Delete, Left and Right to move, Escape to
 stop, Ctrl+Z and Ctrl+Y to undo and redo. With the mouse: in note input, click on the staff
 to place the shadow note and Shift-click to add to a chord; scroll to pan,
@@ -165,7 +175,8 @@ Ctrl-scroll to zoom, and hold Space or the middle button to drag.
 
 `cargo test -p notare-desktop gate` enters a lead sheet and a choir score
 through the editor with the CPU renderer, once with the keys
-(`gate.rs`) and once with only ribbon buttons and the mouse (`gate_ribbon.rs`);
+(`gate.rs`, and `gate_popovers.rs` for the popovers and the Dorico choir score)
+and once with only ribbon buttons and the mouse (`gate_ribbon.rs`);
 pictures of the result, in light and dark, are written to `target/gate/`.
 
 ## Adding a key map
@@ -175,7 +186,8 @@ in another. A key map is two files:
 
 - `crates/notare-engine/src/input/<name>.rs` says what each note input key
   does. It calls actions every key map shares: `lines.rs`, `tuplets.rs`,
-  `graces.rs`, `passage.rs` and `gallery.rs` beside it, and `input.rs` itself.
+  `graces.rs`, `passage.rs`, `gallery.rs` and `popover.rs` beside it, and
+  `input.rs` itself.
 - `apps/desktop/src/keymaps/<name>.rs` holds a `KeyMap`: its name, window keys
   (panels, Find, the palette), the shortcuts shown in menus and tooltips, its
   Keypad and its preferences.
@@ -194,3 +206,7 @@ Buttons, menus and the palette do not press keys. They run an `Action`
 (`input/action.rs`), which works the same in every key map. Where key maps
 differ, such as whether a dot is for the next note or the last one, an
 `Action` does what the chosen key map's own key does.
+
+Popovers belong to no key map. `input/popover.rs` in the engine reads what is
+typed and writes it to the score, `apps/desktop/src/popovers.rs` opens, places
+and closes the field, and a key map only says which key opens which popover.

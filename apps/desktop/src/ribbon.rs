@@ -90,7 +90,7 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                 vec![
                     L(NoteInput),
                     S(vec![Insert, Keypad, ReinputPitches]),
-                    S(vec![LaptopKeys]),
+                    S(vec![LaptopKeys, ForceDuration]),
                 ],
             ),
             group(
@@ -128,8 +128,8 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                 vec![
                     L(Triplet),
                     Q(vec![
-                        vec![Tuplet(2), Tuplet(4), Tuplet(5)],
-                        vec![Tuplet(6), Tuplet(7), StickyTuplets],
+                        vec![Tuplet(2), Tuplet(4), Tuplet(5), TupletRatio],
+                        vec![Tuplet(6), Tuplet(7), Tuplet(9), StickyTuplets],
                     ]),
                 ],
             ),
@@ -143,7 +143,7 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                 vec![
                     L(Repeat),
                     S(vec![Respell, Flip, SwapVoices]),
-                    S(vec![MoveStaffUp, MoveStaffDown]),
+                    S(vec![MoveStaffUp, MoveStaffDown, NoteTools]),
                 ],
             ),
             group("Keyboard", vec![P(Picker::Profile)]),
@@ -166,7 +166,9 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                     vec![Staccatissimo, Fermata, BreathMark, Caesura],
                 ])],
             ),
+            group("Holds", vec![L(Holds)]),
             group("Lines", vec![L(Slur), S(vec![Hairpin, Diminuendo, Lines])]),
+            group("Ornaments", vec![L(Ornaments)]),
             group("Dynamics", vec![L(Dynamic)]),
         ],
         Tab::Text => vec![
@@ -176,6 +178,7 @@ pub fn groups(tab: Tab) -> Vec<Group> {
             group("Technique", vec![L(Technique)]),
             group("Rehearsal Mark", vec![L(RehearsalMark)]),
             group("Tempo", vec![L(Tempo)]),
+            group("Text", vec![L(StaffText), L(SystemText)]),
             group("Text styles", vec![L(TextStyles)]),
         ],
         Tab::Sections => vec![

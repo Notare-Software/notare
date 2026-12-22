@@ -8,7 +8,9 @@
 use std::fmt::Write;
 
 use notare_engine::edit::{Document, Loc, find_event};
-use notare_engine::input::{Caret, Effect, KeyCode, KeyPress, Mods, NoteInput, PadKey, Profile};
+use notare_engine::input::{
+    Caret, Effect, KeyCode, KeyPress, Mods, NoteInput, PadKey, Popover, Profile,
+};
 use notare_engine::templates::{Template, new_score};
 use notare_model::Fraction;
 
@@ -31,10 +33,10 @@ fn keys() -> Vec<KeyPress> {
         .chain((0..=9).map(|d| Pad(PadKey::Digit(d))))
         .chain(pad.map(Pad))
         .chain((1..=12).map(F))
-        .chain("=+-_/?\\.,;:'`~[]".chars().map(Symbol))
+        .chain("=+-_/?\\.,;:'`~[]{}\"#@|".chars().map(Symbol))
         .chain([
             Up, Down, Left, Right, PageUp, PageDown, Home, End, Enter, Escape, Delete, Backspace,
-            Tab,
+            Tab, Space,
         ])
         .flat_map(|code| {
             (0..8).map(move |bits| {
@@ -89,11 +91,18 @@ fn typed(profile: Profile, active: bool) -> (Document, NoteInput) {
     for c in ['c', 'd', 'e'] {
         input.key(&mut doc, KeyPress::plain(Letter(c)));
     }
-    let shift = Mods {
-        shift: true,
-        ..Default::default()
-    };
-    input.key(&mut doc, KeyPress::with(Letter('g'), shift));
+    // Dorico adds notes with intervals or its chord mode, not with a key.
+    if profile == Profile::Dorico {
+        input
+            .enter(&mut doc, Popover::NoteTools, "3", false)
+            .expect("adds a third");
+    } else {
+        let shift = Mods {
+            shift: true,
+            ..Default::default()
+        };
+        input.key(&mut doc, KeyPress::with(Letter('g'), shift));
+    }
     if !active {
         input.stop();
     }
@@ -104,7 +113,17 @@ fn typed(profile: Profile, active: bool) -> (Document, NoteInput) {
 fn state(doc: &Document, input: &NoteInput) -> Vec<(&'static str, String)> {
     let selected = input.selected.as_ref().and_then(|(section, event)| {
         let s = &doc.score().sections[section];
-        let (staff, voice, i) = find_event(s, event)?;
+        let Some((staff, voice, i)) = find_event(s, event) else {
+            // A rest that only fills a gap.
+            let (_, _, at, dur) = notare_engine::input::extent(doc.score(), section, event)?;
+            return Some(format!(
+                "gap rest {}/{} at {}/{}",
+                dur.num(),
+                dur.den(),
+                at.num(),
+                at.den()
+            ));
+        };
         let e = &s.staves[&staff].voices[voice][i];
         let notes: Vec<String> = e
             .notes
@@ -181,6 +200,27 @@ fn state(doc: &Document, input: &NoteInput) -> Vec<(&'static str, String)> {
             "chord note",
             or_none(input.chord_note.as_ref().map(|(_, i)| i.to_string())),
         ),
+        ("force duration", doc.force_duration.to_string()),
+        ("lock duration", input.reinput.to_string()),
+        ("rests", input.rest_mode.to_string()),
+        ("chords", input.chord_mode.to_string()),
+        ("pitch first", input.pitch_first.to_string()),
+        (
+            "insert",
+            format!("{:?} {:?}", input.mode, input.insert_scope),
+        ),
+        (
+            "insert stop",
+            or_none(
+                input
+                    .insert_stop
+                    .as_ref()
+                    .map(|s| format!("{}/{}", s.1.num(), s.1.den())),
+            ),
+        ),
+        ("grid", format!("{}/{}", input.grid.num(), input.grid.den())),
+        ("grace kind", format!("{:?}", input.grace_kind)),
+        ("articulations", format!("{:?}", input.sticky_articulations)),
         ("open lines", input.open_lines.len().to_string()),
     ]
 }
@@ -194,8 +234,7 @@ fn outcome(profile: Profile, active: bool, key: KeyPress) -> Option<String> {
         Effect::Unhandled => return None,
         Effect::State => "state".into(),
         Effect::Edited(_) => format!("edit: {}", doc.undo_label().unwrap_or("amended")),
-        Effect::Request(kind) => format!("text: {kind:?}"),
-        Effect::TupletRatio => "asks for a tuplet ratio".into(),
+        Effect::Popover(kind) => format!("popover: {kind:?}"),
         Effect::Status(text) => format!("says: {text}"),
         Effect::Gallery(gallery) => format!("list: {gallery:?}"),
     };

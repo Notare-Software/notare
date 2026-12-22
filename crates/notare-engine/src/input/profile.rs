@@ -17,6 +17,9 @@ pub enum Profile {
     /// Finale Simple Entry, Laptop Set: 0 to 8 pick durations and F2 to F8
     /// add intervals.
     FinaleLaptop,
+    /// Dorico: the number row picks durations, A to G type notes, and Shift
+    /// with a letter opens a popover.
+    Dorico,
 }
 
 /// What a key is for, as far as protecting music that can't change goes.
@@ -32,10 +35,11 @@ pub enum KeyUse {
 
 impl Profile {
     /// Every profile, in menu order.
-    pub const ALL: [Profile; 3] = [
+    pub const ALL: [Profile; 4] = [
         Profile::Sibelius,
         Profile::FinaleSimple,
         Profile::FinaleLaptop,
+        Profile::Dorico,
     ];
 
     /// The profile's name in the preferences file. Never change one.
@@ -44,6 +48,7 @@ impl Profile {
             Profile::Sibelius => "sibelius",
             Profile::FinaleSimple => "finale",
             Profile::FinaleLaptop => "finale-laptop",
+            Profile::Dorico => "dorico",
         }
     }
 
@@ -53,12 +58,49 @@ impl Profile {
     }
 
     /// Whether accidentals, dots, grace notes and tuplets are chosen for the
-    /// next note during input, as in Sibelius. Otherwise they change the
+    /// next note during input, as in Sibelius and Dorico. Otherwise they change the
     /// note just typed, as in Finale.
     pub(super) fn marks_next_note(self) -> bool {
         match self {
-            Profile::Sibelius => true,
+            Profile::Sibelius | Profile::Dorico => true,
             Profile::FinaleSimple | Profile::FinaleLaptop => false,
+        }
+    }
+
+    /// Whether markings typed into a popover during input go at the caret,
+    /// on the note about to be typed, as in Dorico. Otherwise they go on the
+    /// note just typed.
+    pub fn marks_at_caret(self) -> bool {
+        match self {
+            Profile::Sibelius | Profile::FinaleSimple | Profile::FinaleLaptop => false,
+            Profile::Dorico => true,
+        }
+    }
+
+    /// Whether articulations are chosen for the notes to come during input,
+    /// and rests are a way of typing rather than a key.
+    pub fn latches(self) -> bool {
+        match self {
+            Profile::Sibelius | Profile::FinaleSimple | Profile::FinaleLaptop => false,
+            Profile::Dorico => true,
+        }
+    }
+
+    /// Whether Insert mode pushes a chosen scope along, up to a stop.
+    /// Otherwise it pushes the whole section.
+    pub fn scopes_insert(self) -> bool {
+        match self {
+            Profile::Sibelius | Profile::FinaleSimple | Profile::FinaleLaptop => false,
+            Profile::Dorico => true,
+        }
+    }
+
+    /// Whether notes tied together are edited as one note. Otherwise each
+    /// written note is its own.
+    pub(super) fn ties_make_one_note(self) -> bool {
+        match self {
+            Profile::Sibelius | Profile::FinaleSimple | Profile::FinaleLaptop => false,
+            Profile::Dorico => true,
         }
     }
 
@@ -68,7 +110,21 @@ impl Profile {
             Profile::Sibelius => Some(KeyPress::plain(KeyCode::Letter('n'))),
             // N is the natural sign; choosing a duration starts input.
             Profile::FinaleSimple | Profile::FinaleLaptop => None,
+            Profile::Dorico => Some(KeyPress::with(
+                KeyCode::Letter('n'),
+                Mods {
+                    shift: true,
+                    ..Default::default()
+                },
+            )),
         }
+    }
+
+    /// Whether a key starts note input at the selection: the
+    /// [`Profile::input_key`], and Return in Dorico.
+    pub fn toggles_input(self, key: KeyPress) -> bool {
+        self.input_key() == Some(key)
+            || (self == Profile::Dorico && key == KeyPress::plain(KeyCode::Enter))
     }
 
     /// Whether a key turns note input on by itself and then does its own
@@ -78,7 +134,7 @@ impl Profile {
         let plain = !m.alt && !m.command && !m.shift;
         let all = m.alt && m.command && m.shift;
         match self {
-            Profile::Sibelius => false,
+            Profile::Sibelius | Profile::Dorico => false,
             Profile::FinaleSimple => match key.code {
                 KeyCode::Pad(PadKey::Digit(1..=8)) => plain,
                 KeyCode::Digit(0..=8) => all,
@@ -92,6 +148,18 @@ impl Profile {
     /// change a linked repeat or a read-only file.
     pub fn key_use(self, key: KeyPress) -> KeyUse {
         use KeyCode::*;
+        let m = key.mods;
+        if self == Profile::Dorico {
+            return match key.code {
+                Escape | Space | Tab | Enter => KeyUse::Navigates,
+                Left | Right | Up | Down if !m.alt => KeyUse::Navigates,
+                Letter('d') if m.command => KeyUse::Navigates,
+                Letter('a') if m.command && m.shift => KeyUse::Navigates,
+                Letter('n') if m.shift && !m.alt => KeyUse::Navigates,
+                Letter('l') if m.shift && !m.alt && !m.command => KeyUse::Lyrics,
+                _ => KeyUse::Edits,
+            };
+        }
         match key.code {
             Left | Right | Escape => return KeyUse::Navigates,
             Letter('l') if key.mods.command => return KeyUse::Lyrics,
@@ -101,7 +169,9 @@ impl Profile {
             // Tab selects the next object.
             Profile::Sibelius if key.code == Tab => KeyUse::Navigates,
             // Finale's Tab types a rest.
-            Profile::Sibelius | Profile::FinaleSimple | Profile::FinaleLaptop => KeyUse::Edits,
+            Profile::Sibelius | Profile::FinaleSimple | Profile::FinaleLaptop | Profile::Dorico => {
+                KeyUse::Edits
+            }
         }
     }
 }

@@ -132,7 +132,7 @@ pub fn palette(editor: &Editor) -> Option<Element<'_, Message>> {
     Some(modal(editor, card, Vertical::Top))
 }
 
-/// A gallery (clefs, lines, keys, time signatures, instruments) or the
+/// A gallery (lines or instruments) or the
 /// undo history: a short list to pick from with the arrows and Enter.
 pub fn list(editor: &Editor) -> Option<Element<'_, Message>> {
     let l = editor.shell.list.as_ref()?;
@@ -187,12 +187,7 @@ pub fn list(editor: &Editor) -> Option<Element<'_, Message>> {
 pub fn find_bar(editor: &Editor) -> Option<Element<'_, Message>> {
     let f = editor.shell.find.as_ref()?;
     let look = editor.look();
-    let (placeholder, tip_text) = if f.tuplet {
-        (
-            "Ratio, such as 5:4",
-            "Enter to make the tuplet · Esc to close",
-        )
-    } else if f.endings {
+    let (placeholder, tip_text) = if f.endings {
         ("How many endings", "Enter to make them · Esc to close")
     } else if f.goto {
         ("Bar number", "Enter to go · Esc to close")
@@ -607,6 +602,14 @@ pub fn preferences(editor: &Editor) -> Option<Element<'_, Message>> {
                              section's last bar fills with rests"
                         )
                         .on_toggle(|_| Message::Run(Cmd::ShortLastBars))
+                        .text_size(text_size::BODY)
+                        .style(style::check(look)),
+                    checkbox(editor.doc.force_duration)
+                        .label(
+                            "Force Duration: notes are written exactly as typed; when \
+                             off, they are split and tied to show the beats"
+                        )
+                        .on_toggle(|_| Message::Run(Cmd::ForceDuration))
                         .text_size(text_size::BODY)
                         .style(style::check(look)),
                 ]

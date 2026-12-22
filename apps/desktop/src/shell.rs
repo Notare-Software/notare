@@ -107,7 +107,7 @@ pub struct Toast {
 /// What a list overlay offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ListKind {
-    /// Clefs, lines, keys, time signatures or instruments.
+    /// Lines or instruments.
     Gallery(Gallery),
     /// Steps Undo can take back.
     Undo,
@@ -138,8 +138,6 @@ pub struct FindBar {
     pub goto: bool,
     /// How many alternate endings to make, rather than Find.
     pub endings: bool,
-    /// A tuplet's ratio, rather than Find.
-    pub tuplet: bool,
 }
 
 /// The Command palette.
@@ -317,17 +315,22 @@ impl Editor {
             Slur | Hairpin | Diminuendo | Lines => {
                 edit && (self.input.selected.is_some() || self.input.range.is_some())
             }
-            AddBar | InsertBar | Clef => edit && (section || self.input.caret.is_some()),
+            AddBar | InsertBar | Clef | Barline | StaffText | SystemText => {
+                edit && (section || self.input.caret.is_some())
+            }
             Duration(_) | DoubleDot | BarRest | Appoggiatura | Tuplet(_) | StickyTuplets
-            | ReinputPitches | Marcato | Staccatissimo | Fermata | BreathMark | Caesura
-            | PadLayout(_) | NextPadLayout => edit,
+            | ReinputPitches | ForceDuration | NoteTools | TupletRatio | Ornaments | Holds
+            | Marcato | Staccatissimo | Fermata | BreathMark | Caesura | PadLayout(_)
+            | NextPadLayout => edit,
             NoteInput | Insert | Dot | Rest | Natural | Sharp | Flat | Voice(_) | Triplet
             | Grace | Tie | Accent | Staccato | Tenuto | Dynamic | Lyrics | ChordSymbol
             | Expression | Technique | RehearsalMark => edit,
+            // Ways of typing only Dorico has.
+            ChordMode | PitchFirst => edit && self.input.profile.latches(),
             Keypad => self.mode == Mode::Edit,
             AddInstrument | NewSection => edit,
-            KeySignature | TimeSignature => edit && (section || self.input.caret.is_some()),
-            Tempo | RenameSection | Collapse => edit && section,
+            KeySignature | TimeSignature | Tempo => edit && (section || self.input.caret.is_some()),
+            RenameSection | Collapse => edit && section,
             LinkedRepeat | Duplicate | AlternateEnding | DeleteSection => edit && entry,
             SectionUp => edit && self.block().and_then(|b| b.entry).is_some_and(|e| e > 0),
             SectionDown => {
@@ -364,6 +367,17 @@ impl Editor {
             Appoggiatura => input.grace == Some(notare_model::Grace::Appoggiatura),
             StickyTuplets => input.sticky_tuplets,
             ReinputPitches => input.reinput,
+            ForceDuration => self.doc.force_duration,
+            ChordMode => input.chord_mode,
+            PitchFirst => input.pitch_first,
+            Rest => input.rest_mode,
+            Accent | Staccato | Tenuto | Marcato | Staccatissimo => {
+                input.active
+                    && cmd.action().is_some_and(|a| {
+                        matches!(a, notare_engine::input::Action::Articulation(a)
+                            if input.sticky_articulations.contains(&a))
+                    })
+            }
             LaptopKeys => input.laptop,
             ShortLastBars => self.doc.short_last_bars,
             PadLayout(n) => input.layout.key() == n,
@@ -398,6 +412,10 @@ impl Editor {
     pub fn run(&mut self, cmd: Cmd) -> Task<Message> {
         use Cmd::*;
         self.shell.context = None;
+        // Anything but looking around or saving closes an open popover.
+        if !matches!(cmd, Save | SaveAs | ZoomIn | ZoomOut | Zoom100 | Fit) {
+            self.text_entry = None;
+        }
         if let Some(why) = cmd.later() {
             self.toast(why, false, false);
             return Task::none();
@@ -464,13 +482,6 @@ impl Editor {
                 self.open_history(cmd == RedoHistory);
                 return Task::none();
             }
-            ReinputPitches => {
-                self.input.reinput = !self.input.reinput;
-                if self.input.reinput && !self.input.active {
-                    return self.update(Message::ToggleInput);
-                }
-                return Task::none();
-            }
             LaptopKeys => {
                 self.prefs.laptop_keys = !self.prefs.laptop_keys;
                 self.input.laptop = self.prefs.laptop_keys;
@@ -516,13 +527,8 @@ impl Editor {
                 self.shell.palette = Some(crate::shell::Palette::default());
                 return iced::widget::operation::focus(crate::overlays::PALETTE_INPUT);
             }
-            AddInstrument | KeySignature | TimeSignature => {
-                let g = match cmd {
-                    AddInstrument => Gallery::Instruments,
-                    KeySignature => Gallery::Keys,
-                    _ => Gallery::Times,
-                };
-                return self.effect(notare_engine::input::Effect::Gallery(g));
+            AddInstrument => {
+                return self.effect(notare_engine::input::Effect::Gallery(Gallery::Instruments));
             }
             RemoveInstrument => {
                 let Some(i) = self.current_instrument() else {
@@ -555,7 +561,7 @@ impl Editor {
             }
             Voice(v) => Message::Voice(usize::from(v)),
             KeyMap(p) => Message::Profile(p),
-            Tempo | RenameSection => {
+            RenameSection => {
                 self.prefs.inspector_panel = true;
                 self.status = format!("Set the {} in the Inspector", cmd.name().to_lowercase());
                 return Task::none();
@@ -647,8 +653,9 @@ impl Editor {
                 self.paste();
                 return Task::none();
             }
-            Import | Export | PasteLinked | Barline | TextStyles | Play | Rewind | Mixer
-            | MidiInput => return Task::none(),
+            Import | Export | PasteLinked | TextStyles | Play | Rewind | Mixer | MidiInput => {
+                return Task::none();
+            }
             // Run as actions above.
             Duration(_) | Dot | DoubleDot | Rest | BarRest | Natural | Sharp | Flat
             | HalfStepUp | HalfStepDown | Respell | Tie | Grace | Appoggiatura | Triplet
@@ -656,7 +663,9 @@ impl Editor {
             | Fermata | BreathMark | Caesura | Lyrics | ChordSymbol | Expression | Dynamic
             | Technique | RehearsalMark | Slur | Hairpin | Diminuendo | Lines | Clef | Repeat
             | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | AddBar | InsertBar | DeleteBars
-            | PadLayout(_) | NextPadLayout => return Task::none(),
+            | PadLayout(_) | NextPadLayout | ReinputPitches | ForceDuration | ChordMode
+            | PitchFirst | KeySignature | TimeSignature | Tempo | Barline | Ornaments | Holds
+            | StaffText | SystemText | NoteTools | TupletRatio => return Task::none(),
         };
         self.update(message)
     }
@@ -700,7 +709,7 @@ impl Editor {
             ];
         }
         if on_event {
-            return vec![
+            let mut items = vec![
                 Some(Voice(0)),
                 Some(Voice(1)),
                 Some(Voice(2)),
@@ -713,6 +722,28 @@ impl Editor {
                 Some(Lyrics),
                 Some(ChordSymbol),
                 Some(Expression),
+            ];
+            // During note input a right-click selects nothing, so this would
+            // delete the caret's bar, not the one under the pointer.
+            if !self.input.active {
+                items.extend([None, Some(DeleteBars)]);
+            }
+            return items;
+        }
+        if self.input.range.is_some() {
+            return vec![
+                Some(Cut),
+                Some(Copy),
+                Some(Paste),
+                None,
+                Some(InsertBar),
+                Some(DeleteBars),
+                None,
+                Some(NewSection),
+                Some(Duplicate),
+                Some(DeleteSection),
+                None,
+                Some(Fit),
             ];
         }
         vec![

@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 use iced::alignment::Vertical;
 use iced::widget::{
-    Space, button, checkbox, column, container, mouse_area, row, scrollable, stack, text,
+    Space, button, checkbox, column, container, mouse_area, opaque, row, scrollable, stack, text,
 };
 use iced::{Alignment, Element, Length};
 use notare_engine::edit::{EntryMode, InfoField};
-use notare_engine::input::TextRequest;
+use notare_engine::input::Popover;
 
 use crate::app::{DragTarget, Editor, Message, Mode, Panel};
 use crate::board::BlockKind;
@@ -23,8 +23,10 @@ use crate::style::{self, Btn, Look, text_size};
 use crate::widgets::{self, body, caption, heading, hint, hline, title};
 use crate::{menus, overlays, ribbon, surface};
 
-/// The id of the lyrics and Chord Symbol box, focused when it opens.
+/// The id of the popover's field, focused when it opens.
 pub const TEXT_ENTRY: &str = "text-entry";
+/// The id of the list under it.
+pub const POPOVER_LIST: &str = "popover-list";
 
 /// The whole window.
 pub fn view(editor: &Editor) -> Element<'_, Message> {
@@ -98,7 +100,7 @@ fn edge(editor: &Editor, target: DragTarget) -> Element<'_, Message> {
     .into()
 }
 
-/// The canvas with the Keypad and toasts over it, and the text box under it.
+/// The canvas with the Keypad, toasts and the open popover over it.
 fn center(editor: &Editor) -> Element<'_, Message> {
     let look = editor.look();
     let palette = Palette::new(look);
@@ -138,11 +140,10 @@ fn center(editor: &Editor) -> Element<'_, Message> {
     if let Some(t) = overlays::toasts(editor) {
         layers = layers.push(t);
     }
-    let mut middle = column![layers.width(Length::Fill).height(Length::Fill)];
-    if let Some(entry) = text_entry(editor) {
-        middle = middle.push(hline(look)).push(entry);
+    if let Some(p) = popover(editor) {
+        layers = layers.push(p);
     }
-    middle.width(Length::Fill).height(Length::Fill).into()
+    layers.width(Length::Fill).height(Length::Fill).into()
 }
 
 fn panel_title<'a>(name: &'a str) -> Element<'a, Message> {
@@ -589,44 +590,179 @@ fn preview_panel(editor: &Editor) -> Element<'_, Message> {
         .into()
 }
 
-fn text_entry(editor: &Editor) -> Option<Element<'_, Message>> {
+/// The open popover, at the caret or the selection: under the staff, or over
+/// it for what goes under the staff and where there is no room.
+fn popover(editor: &Editor) -> Option<Element<'_, Message>> {
+    const WIDTH: f32 = 320.0;
+    const LIST: f32 = 200.0;
     let entry = editor.text_entry.as_ref()?;
     let look = editor.look();
-    let (label, hint_text) = match entry.kind {
-        TextRequest::Lyric => (
-            "Lyrics",
-            "Space moves to the next note, a hyphen splits a word, Enter finishes",
-        ),
-        TextRequest::ChordSymbol => (
-            "Chord Symbol",
-            "C, Am7, F/A, Bb7(b9)… Space moves to the next note, Enter finishes",
-        ),
-        TextRequest::Expression => ("Expression", "Enter adds it"),
-        TextRequest::Technique => ("Technique", "Enter adds it"),
-        TextRequest::RehearsalMark => ("Rehearsal Mark", "Enter adds it at this bar"),
+    let choices = entry.popover.choices();
+    let mut card = column![
+        row![
+            heading(entry.popover.title()).color(style::color(look.chrome.accent)),
+            widgets::fill(),
+            button(widgets::icon(Icon::X, 14.0, look.chrome.text_secondary))
+                .padding(2)
+                .style(style::button(look, Btn::Ghost))
+                .on_press(Message::TextCancel),
+        ]
+        .align_y(Alignment::Center),
+        row![
+            widgets::field(look, "", &entry.value)
+                .id(TEXT_ENTRY)
+                .on_input(Message::TextInput)
+                .on_submit(Message::TextSubmit)
+                .size(14),
+            button(body("Done").font(style::UI_SEMIBOLD))
+                .padding([5, 12])
+                .style(style::button(look, Btn::Primary))
+                .on_press(Message::TextSubmit),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    ]
+    .spacing(6);
+    card = card.push(match &entry.error {
+        Some(why) => caption(look, why.clone()).color(style::color(look.chrome.error)),
+        None => caption(look, entry.popover.hint()),
+    });
+    if !choices.is_empty() {
+        let mut list = column![].spacing(1);
+        for (i, (typed, name)) in choices.iter().enumerate() {
+            let on = entry.choice == Some(i);
+            let mut r = row![body(name.clone()).width(Length::Fill)].spacing(8);
+            if typed != name {
+                r = r.push(caption(look, typed.clone()));
+            }
+            list = list.push(
+                button(r.align_y(Alignment::Center))
+                    .width(Length::Fill)
+                    .padding([4, 8])
+                    .style(style::button(
+                        look,
+                        if on { Btn::RowActive } else { Btn::Row },
+                    ))
+                    .on_press(Message::PopoverPick(i)),
+            );
+        }
+        card = card.push(
+            container(
+                scrollable(list)
+                    .style(style::scrollbars(look))
+                    .id(POPOVER_LIST),
+            )
+            .max_height(LIST),
+        );
+    }
+    let card = opaque(
+        container(card)
+            .padding(10)
+            .width(WIDTH)
+            .style(style::floating(look)),
+    );
+    let size = editor.size;
+    let at = editor.popover_anchor().unwrap_or(crate::popovers::Anchor {
+        x: 16.0,
+        top: 80.0,
+        bottom: 80.0,
+    });
+    let height = 84.0 + (choices.len() as f32 * 27.0).min(LIST) + 24.0;
+    let gap = 28.0;
+    let fits_under = at.bottom + gap + height <= size.height;
+    let fits_over = at.top - gap - height >= 0.0;
+    let over = matches!(entry.popover, Popover::Lyrics | Popover::Dynamics);
+    let under = if over {
+        !fits_over
+    } else {
+        fits_under || !fits_over
     };
-    Some(
-        container(
-            row![
-                heading(label).color(style::color(look.chrome.accent)),
-                widgets::field(look, hint_text, &entry.value)
-                    .id(TEXT_ENTRY)
-                    .on_input(Message::TextInput)
-                    .on_submit(Message::TextSubmit)
-                    .size(14),
-                button(body("Done").font(style::UI_SEMIBOLD))
-                    .padding([5, 12])
-                    .style(style::button(look, Btn::Primary))
-                    .on_press(Message::TextSubmit),
-                widgets::action(look, "Cancel", Some(Message::TextCancel)),
-            ]
-            .spacing(10)
-            .align_y(Alignment::Center),
-        )
-        .padding([8, 12])
-        .style(style::tinted(look))
-        .into(),
-    )
+    let left = at.x.min(size.width - WIDTH - 8.0).max(8.0);
+    let placed = if under {
+        let top = (at.bottom + gap).min(size.height - height).max(8.0);
+        container(card)
+            .align_y(Vertical::Top)
+            .height(Length::Fill)
+            .padding(iced::Padding {
+                top,
+                left,
+                ..iced::Padding::ZERO
+            })
+    } else {
+        container(card)
+            .align_y(Vertical::Bottom)
+            .height(at.top - gap)
+            .padding(iced::Padding {
+                left,
+                ..iced::Padding::ZERO
+            })
+    };
+    Some(placed.width(Length::Fill).into())
+}
+
+/// What the status bar says about note input: the voice, the value and the
+/// ways of typing that are on.
+pub(crate) fn input_state(editor: &Editor) -> String {
+    let input = &editor.input;
+    let value = (0..=8)
+        .map(crate::commands::duration)
+        .find(|d| d.0 == input.duration)
+        .map(|d| d.1.trim_end_matches(" note").to_owned())
+        .unwrap_or_else(|| input.duration.to_string());
+    let dots = ".".repeat(usize::from(input.dots));
+    let mut parts = vec![
+        "Note input".to_owned(),
+        format!(
+            "Voice {}",
+            input.caret.as_ref().map_or(1, |c| c.loc.voice + 1)
+        ),
+        format!("{value}{dots}"),
+    ];
+    if input.mode == EntryMode::Insert {
+        use notare_engine::edit::InsertScope;
+        let scope = match input.insert_scope {
+            _ if !input.profile.scopes_insert() => "Insert",
+            InsertScope::Voice => "Insert (voice)",
+            InsertScope::Staff => "Insert (staff)",
+            InsertScope::All => "Insert (all staves)",
+        };
+        parts.push(scope.into());
+    } else {
+        parts.push("Overwrite".into());
+    }
+    for (on, name) in [
+        (input.rest_mode, "Rests"),
+        (input.chord_mode, "Chord"),
+        (input.pitch_first, "Pitch before duration"),
+        (input.reinput, "Lock duration"),
+        (input.grace.is_some(), "Grace notes"),
+        (editor.doc.force_duration, "Force Duration"),
+    ] {
+        if on {
+            parts.push(name.into());
+        }
+    }
+    if !input.waiting.is_empty() {
+        let names: Vec<String> = input
+            .waiting
+            .iter()
+            .map(|p| {
+                let sign = match p.alter {
+                    0 => "",
+                    1 => "♯",
+                    2 => "𝄪",
+                    -1 => "♭",
+                    _ => "𝄫",
+                };
+                format!("{:?}{sign}{}", p.step, p.octave)
+            })
+            .collect();
+        parts.push(format!("{} waiting for a duration", names.join(" ")));
+    }
+    if input.profile.latches() {
+        parts.push(format!("Grid {}", input.grid));
+    }
+    parts.join(" · ")
 }
 
 /// The status bar: the input mode with its light, messages, the section,
@@ -644,21 +780,7 @@ fn status_bar(editor: &Editor) -> Element<'_, Message> {
             look.chrome.control_border
         }));
     let mode = if on {
-        let value = (0..6)
-            .map(crate::commands::duration)
-            .find(|d| d.0 == input.duration)
-            .map(|d| d.1.trim_end_matches(" note").to_owned())
-            .unwrap_or_else(|| input.duration.to_string());
-        let dots = ".".repeat(usize::from(input.dots));
-        format!(
-            "Note input · Voice {} · {value}{dots} · {}",
-            input.caret.as_ref().map_or(1, |c| c.loc.voice + 1),
-            if input.mode == EntryMode::Insert {
-                "Insert"
-            } else {
-                "Overwrite"
-            }
-        )
+        input_state(editor)
     } else if editor.read_only {
         "Read-only".to_owned()
     } else if editor.mode == Mode::Preview {

@@ -211,8 +211,51 @@ pub struct EditorMap {
     pub staves: Vec<StaffBox>,
     /// Every bar on every line.
     pub bars: Vec<BarBox>,
-    /// Every event drawn (not grace notes or filler rests).
+    /// Every event drawn, except grace notes. A rest that only fills a gap
+    /// has a [`notare_engine::input::gap_rest_id`].
     pub events: Vec<EventBox>,
+    /// Every text, line, clef and signature that can be selected.
+    pub marks: Vec<MarkBox>,
+}
+
+/// Something drawn that is not a note, by what it is in its section.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MarkRef {
+    /// A text, by id.
+    Text(String),
+    /// A line, by id.
+    Line(String),
+    /// The key signature at a position.
+    Key(Fraction),
+    /// The time signature at a position.
+    Time(Fraction),
+    /// The tempo mark at a position.
+    Tempo(Fraction),
+    /// The staff's clef at a position.
+    Clef(Fraction),
+    /// The Rehearsal Mark at a position.
+    RehearsalMark(Fraction),
+    /// The Chord Symbol at a position.
+    Chord(Fraction),
+}
+
+/// Where a [`MarkRef`] is drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MarkBox {
+    /// Arrangement entry index (in performance order).
+    pub entry: usize,
+    /// The staff it is drawn on: the top one for system marks.
+    pub staff: String,
+    /// What it is.
+    pub what: MarkRef,
+    /// Left edge.
+    pub left: f32,
+    /// Top edge.
+    pub top: f32,
+    /// Right edge.
+    pub right: f32,
+    /// Bottom edge.
+    pub bottom: f32,
 }
 
 /// One staff on one line.
@@ -739,6 +782,7 @@ impl Engraver<'_, '_> {
         // Stack staves and lines.
         let mut items = Vec::new();
         let mut list_out = Out::default();
+        let mut marks = Vec::new();
         let mut y = TOP_MARGIN;
         let mut boxes = Vec::new();
         let mut staff_tops: Vec<Vec<(usize, f32)>> = Vec::new();
@@ -766,7 +810,19 @@ impl Engraver<'_, '_> {
                 if let Some(checks) = checks.as_deref_mut() {
                     checks.push(check::StaffCheck::new(&outs[li][s], music[li][s], top));
                 }
-                std::mem::take(&mut outs[li][s]).append_to(&mut list_out, 0.0, top);
+                let mut out = std::mem::take(&mut outs[li][s]);
+                for (entry, what, r) in std::mem::take(&mut out.refs) {
+                    marks.push(MarkBox {
+                        entry,
+                        staff: self.staves[s].staff.id.clone(),
+                        what,
+                        left: r.x0,
+                        top: top + r.y0,
+                        right: r.x1,
+                        bottom: top + r.y1,
+                    });
+                }
+                out.append_to(&mut list_out, 0.0, top);
             }
             self.connect(&mut list_out, line, &tops);
             boxes.push(LineBox {
@@ -782,7 +838,10 @@ impl Engraver<'_, '_> {
         let width = lines.iter().map(|l| l.right).fold(0.0, f32::max) + 0.5;
         let height = y - LINE_GAP + TOP_MARGIN;
         let timeline = self.timeline(lines, boxes);
-        let map = self.editor_map(lines, &staff_tops, &geoms);
+        let map = EditorMap {
+            marks,
+            ..self.editor_map(lines, &staff_tops, &geoms)
+        };
         (
             DisplayList {
                 version: DISPLAY_LIST_VERSION,
@@ -1225,8 +1284,10 @@ impl Engraver<'_, '_> {
             head_w: f32,
             text: String,
             key: Option<(usize, String)>,
+            entry: usize,
+            id: String,
         }
-        let mut above_items: Vec<(f32, String, TextStyle)> = Vec::new();
+        let mut above_items: Vec<(Placed, TextStyle)> = Vec::new();
         let mut above_expr: Vec<Placed> = Vec::new();
         let mut below_expr: Vec<Placed> = Vec::new();
         for &entry in &entries {
@@ -1263,13 +1324,15 @@ impl Engraver<'_, '_> {
                     Some(notare_model::Placement::Above) => false,
                     None => expression,
                 };
+                let item = Placed {
+                    x,
+                    head_w,
+                    text: t.text.clone(),
+                    key: key.filter(|_| expression),
+                    entry,
+                    id: t.id.clone(),
+                };
                 if expression {
-                    let item = Placed {
-                        x,
-                        head_w,
-                        text: t.text.clone(),
-                        key,
-                    };
                     if below {
                         below_expr.push(item);
                     } else {
@@ -1282,14 +1345,9 @@ impl Engraver<'_, '_> {
                         TextStyle::Plain
                     };
                     if below {
-                        below_expr.push(Placed {
-                            x,
-                            head_w,
-                            text: t.text.clone(),
-                            key: None,
-                        });
+                        below_expr.push(item);
                     } else {
-                        above_items.push((x, t.text.clone(), style));
+                        above_items.push((item, style));
                     }
                 }
             }
@@ -1298,10 +1356,12 @@ impl Engraver<'_, '_> {
         // ---- Above the staff ----
 
         // 3. Technique and plain text, each on its own.
-        for (x, text, style) in above_items {
+        for (item, style) in above_items {
             let mut row = Row::default();
             row.add(MarkKind::Technique, |o| {
-                o.text(&text, x, 0.0, 1.4, Align::Start, style)
+                o.selectable(item.entry, MarkRef::Text(item.id), |o| {
+                    o.text(&item.text, item.x, 0.0, 1.4, Align::Start, style)
+                })
             });
             row.above(out, pad::NOTE);
         }
@@ -1330,15 +1390,17 @@ impl Engraver<'_, '_> {
                     &mut ottava_above
                 };
                 row.add(MarkKind::Ottava, |o| {
-                    if starts {
-                        o.glyph(glyph, x1, 0.0);
-                    }
-                    let start = x1 + if starts { glyph.advance + 0.3 } else { 0.0 };
-                    o.dashed(start, -0.6, x2, -0.6, 0.5, 0.4);
-                    if ends {
-                        let hook = if below { -1.0 } else { 1.0 };
-                        o.line(x2, -0.6, x2, -0.6 + hook, 0.16);
-                    }
+                    o.selectable(entry, MarkRef::Line(l.id.clone()), |o| {
+                        if starts {
+                            o.glyph(glyph, x1, 0.0);
+                        }
+                        let start = x1 + if starts { glyph.advance + 0.3 } else { 0.0 };
+                        o.dashed(start, -0.6, x2, -0.6, 0.5, 0.4);
+                        if ends {
+                            let hook = if below { -1.0 } else { 1.0 };
+                            o.line(x2, -0.6, x2, -0.6 + hook, 0.16);
+                        }
+                    });
                 });
             }
         }
@@ -1361,30 +1423,34 @@ impl Engraver<'_, '_> {
                 match kind {
                     "trill" => {
                         spans.add(MarkKind::Trill, |o| {
-                            let mut x = x1;
-                            if starts {
-                                o.glyph(metrics::ORNAMENT_TRILL, x, 0.0);
-                                x += metrics::ORNAMENT_TRILL.advance + 0.2;
-                            }
-                            let w = metrics::WIGGLE_TRILL.advance;
-                            let end = if ends { x2 + 1.0 } else { x2 };
-                            while x + w <= end {
-                                o.glyph(metrics::WIGGLE_TRILL, x, -0.3);
-                                x += w;
-                            }
+                            o.selectable(entry, MarkRef::Line(l.id.clone()), |o| {
+                                let mut x = x1;
+                                if starts {
+                                    o.glyph(metrics::ORNAMENT_TRILL, x, 0.0);
+                                    x += metrics::ORNAMENT_TRILL.advance + 0.2;
+                                }
+                                let w = metrics::WIGGLE_TRILL.advance;
+                                let end = if ends { x2 + 1.0 } else { x2 };
+                                while x + w <= end {
+                                    o.glyph(metrics::WIGGLE_TRILL, x, -0.3);
+                                    x += w;
+                                }
+                            });
                         });
                     }
                     "rit" | "accel" => {
                         spans.add(MarkKind::TempoLine, |o| {
-                            let mut x = x1;
-                            if starts {
-                                let label = if kind == "rit" { "rit." } else { "accel." };
-                                o.text(label, x, 0.0, 1.4, Align::Start, TextStyle::Technique);
-                                x += text::text_width(label, 1.4, false) + 0.4;
-                            }
-                            if x2 > x + 0.5 {
-                                o.dashed(x, -0.4, x2, -0.4, 0.5, 0.4);
-                            }
+                            o.selectable(entry, MarkRef::Line(l.id.clone()), |o| {
+                                let mut x = x1;
+                                if starts {
+                                    let label = if kind == "rit" { "rit." } else { "accel." };
+                                    o.text(label, x, 0.0, 1.4, Align::Start, TextStyle::Technique);
+                                    x += text::text_width(label, 1.4, false) + 0.4;
+                                }
+                                if x2 > x + 0.5 {
+                                    o.dashed(x, -0.4, x2, -0.4, 0.5, 0.4);
+                                }
+                            });
                         });
                     }
                     _ => {
@@ -1397,7 +1463,9 @@ impl Engraver<'_, '_> {
                         };
                         let (ex, ey) = if ends { (b.x - 0.3, yb) } else { (x2, ya) };
                         if ex > sx {
-                            out.line(sx, sy, ex, ey, 0.16);
+                            out.selectable(entry, MarkRef::Line(l.id.clone()), |o| {
+                                o.line(sx, sy, ex, ey, 0.16);
+                            });
                         }
                     }
                 }
@@ -1409,7 +1477,9 @@ impl Engraver<'_, '_> {
         let mut dyn_above = Row::default();
         for item in &above_expr {
             dyn_above.add(expression_kind(&item.text), |o| {
-                draw_expression(o, &item.text, out_x(item), 0.0)
+                o.selectable(item.entry, MarkRef::Text(item.id.clone()), |o| {
+                    draw_expression(o, &item.text, out_x(item), 0.0)
+                })
             });
         }
         dyn_above.above(out, pad::DYNAMICS);
@@ -1428,14 +1498,16 @@ impl Engraver<'_, '_> {
                             + metrics::NOTEHEAD_BLACK.advance / 2.0
                             + chord.offset.map_or(0.0, |o| o.x as f32);
                         chords.add(MarkKind::ChordSymbol, |o| {
-                            o.text(
-                                &label,
-                                x,
-                                0.0,
-                                CHORD_SIZE,
-                                Align::Center,
-                                TextStyle::ChordSymbol,
-                            )
+                            o.selectable(bar.entry_index, MarkRef::Chord(chord.at), |o| {
+                                o.text(
+                                    &label,
+                                    x,
+                                    0.0,
+                                    CHORD_SIZE,
+                                    Align::Center,
+                                    TextStyle::ChordSymbol,
+                                )
+                            });
                         });
                     }
                 }
@@ -1523,7 +1595,9 @@ impl Engraver<'_, '_> {
         let mut dyn_at: HashMap<(usize, String), Rect> = HashMap::new();
         for item in &below_expr {
             let rect = dyn_row.add(expression_kind(&item.text), |o| {
-                draw_expression(o, &item.text, out_x(item), 0.0)
+                o.selectable(item.entry, MarkRef::Text(item.id.clone()), |o| {
+                    draw_expression(o, &item.text, out_x(item), 0.0)
+                })
             });
             if let (Some(rect), Some(key)) = (rect, &item.key) {
                 dyn_at.entry(key.clone()).or_insert(rect);
@@ -1560,14 +1634,16 @@ impl Engraver<'_, '_> {
                 }
                 let niente = l.niente;
                 dyn_row.add(MarkKind::Hairpin, |o| {
-                    let y = -0.5;
-                    let open = 0.6;
-                    let (wide, narrow) = if cresc { (x2, x1) } else { (x1, x2) };
-                    o.line(narrow, y, wide, y - open, 0.16);
-                    o.line(narrow, y, wide, y + open, 0.16);
-                    if niente {
-                        o.circle(narrow + if cresc { -0.25 } else { 0.25 }, y, 0.25, 0.16);
-                    }
+                    o.selectable(entry, MarkRef::Line(l.id.clone()), |o| {
+                        let y = -0.5;
+                        let open = 0.6;
+                        let (wide, narrow) = if cresc { (x2, x1) } else { (x1, x2) };
+                        o.line(narrow, y, wide, y - open, 0.16);
+                        o.line(narrow, y, wide, y + open, 0.16);
+                        if niente {
+                            o.circle(narrow + if cresc { -0.25 } else { 0.25 }, y, 0.25, 0.16);
+                        }
+                    });
                 });
             }
         }
@@ -1699,7 +1775,7 @@ impl Engraver<'_, '_> {
 
         // 8. Tempo marks, Rehearsal Marks and system text, outside the section
         // names, never overlapping each other (H7).
-        let mut items: Vec<(f32, SystemItem)> = Vec::new();
+        let mut items: Vec<(f32, SystemItem, usize, MarkRef)> = Vec::new();
         for b in line.from..line.to {
             let bar = &self.bars[b];
             let section = bar.section;
@@ -1709,6 +1785,8 @@ impl Engraver<'_, '_> {
                 items.push((
                     line.x(self.bars, b, bar.start()) - 1.0,
                     SystemItem::Tempo(t),
+                    bar.entry_index,
+                    MarkRef::Tempo(bar.start()),
                 ));
             }
             for change in &section.tempo_changes {
@@ -1716,6 +1794,8 @@ impl Engraver<'_, '_> {
                     items.push((
                         line.x(self.bars, b, change.at) - 1.0,
                         SystemItem::Tempo(&change.tempo),
+                        bar.entry_index,
+                        MarkRef::Tempo(change.at),
                     ));
                 }
             }
@@ -1724,6 +1804,8 @@ impl Engraver<'_, '_> {
                     items.push((
                         line.x(self.bars, b, mark.at) - 1.2,
                         SystemItem::Mark(&mark.text),
+                        bar.entry_index,
+                        MarkRef::RehearsalMark(mark.at),
                     ));
                 }
             }
@@ -1732,25 +1814,32 @@ impl Engraver<'_, '_> {
                     && at >= bar.start()
                     && at < bar.end()
                 {
-                    items.push((line.x(self.bars, b, at), SystemItem::Text(&t.text)));
+                    items.push((
+                        line.x(self.bars, b, at),
+                        SystemItem::Text(&t.text),
+                        bar.entry_index,
+                        MarkRef::Text(t.id.clone()),
+                    ));
                 }
             }
         }
         items.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut row = Row::default();
         let mut cursor = f32::NEG_INFINITY;
-        for (x, item) in items {
+        for (x, item, entry, what) in items {
             let x = x.max(cursor + 1.0);
-            let rect = row.add(MarkKind::System, |o| match item {
-                SystemItem::Mark(text) => {
-                    o.boxed_text(text, x, 0.0, 1.6, TextStyle::RehearsalMark);
-                }
-                SystemItem::Text(text) => {
-                    o.text(text, x, 0.0, 1.4, Align::Start, TextStyle::Plain);
-                }
-                SystemItem::Tempo(t) => {
-                    draw_tempo(o, t, x, 0.0);
-                }
+            let rect = row.add(MarkKind::System, |o| {
+                o.selectable(entry, what, |o| match item {
+                    SystemItem::Mark(text) => {
+                        o.boxed_text(text, x, 0.0, 1.6, TextStyle::RehearsalMark);
+                    }
+                    SystemItem::Text(text) => {
+                        o.text(text, x, 0.0, 1.4, Align::Start, TextStyle::Plain);
+                    }
+                    SystemItem::Tempo(t) => {
+                        draw_tempo(o, t, x, 0.0);
+                    }
+                })
             });
             if let Some(rect) = rect {
                 cursor = rect.x1;
@@ -2187,6 +2276,37 @@ mod tests {
             bar.x(ev.at),
             b.x
         );
+    }
+
+    #[test]
+    fn editor_map_finds_marks() {
+        let score = morning_song();
+        let options = Options {
+            layout: LayoutMode::Panorama,
+            ..Default::default()
+        };
+        let (layout, map) = layout_for_editor(&score, &options);
+        let sections: Vec<_> = score
+            .arrangement
+            .iter()
+            .map(|e| &score.sections[&e.section_id])
+            .collect();
+        // Every text and Chord Symbol of a section is there, on the page.
+        for m in &map.marks {
+            assert!(m.left < m.right && m.top < m.bottom, "{m:?}");
+            assert!(m.top >= 0.0 && m.bottom <= layout.display_list.height);
+            let s = sections[m.entry];
+            match &m.what {
+                MarkRef::Text(id) => assert!(s.texts.iter().any(|t| t.id == *id)),
+                MarkRef::Line(id) => assert!(s.lines.iter().any(|l| l.id == *id)),
+                _ => {}
+            }
+        }
+        let chords: usize = sections.iter().map(|s| s.chord_symbols.len()).sum();
+        let found = |f: fn(&MarkRef) -> bool| map.marks.iter().filter(|m| f(&m.what)).count();
+        assert_eq!(found(|m| matches!(m, MarkRef::Chord(_))), chords);
+        assert!(found(|m| matches!(m, MarkRef::Clef(_))) > 0);
+        assert!(found(|m| matches!(m, MarkRef::Time(_))) > 0);
     }
 
     #[test]

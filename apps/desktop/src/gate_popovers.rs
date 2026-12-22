@@ -1,0 +1,671 @@
+//! The Phase 2.8 gate: a choir score with only Dorico's keys, and a time
+//! signature, key signature, clef, tempo and dynamic typed into popovers
+//! opened from the ribbon, the Command palette and each key map's keys.
+
+use iced::keyboard::Modifiers;
+use notare_engine::input::{KeyCode, KeyPress, Marking, Mods, Popover, Profile};
+use notare_engine::templates::Template;
+use notare_model::{Clef, Fraction, TimeSignature};
+
+use crate::app::{Editor, Message};
+use crate::commands::Cmd;
+use crate::gate::{
+    block_of_section, board_painter, click_bar, click_board, click_event, editor, enter_text, ink,
+    keys, letters, notes, plain, round_trip, send, shift, type_text, voice,
+};
+use crate::shell::Tab;
+
+fn symbol(ed: &mut Editor, c: char) {
+    plain(ed, KeyCode::Symbol(c));
+}
+
+fn digit(ed: &mut Editor, d: u8) {
+    plain(ed, KeyCode::Digit(d));
+}
+
+#[test]
+fn a_four_part_choir_score_with_dorico_keys() {
+    let mut ed = editor(Template::ChoirSatb);
+    let _ = ed.update(Message::Profile(Profile::Dorico));
+    let verse = ed.selected_section().unwrap().to_owned();
+    let staves: Vec<String> = ed
+        .doc
+        .score()
+        .instruments
+        .iter()
+        .flat_map(|i| i.staves.iter().map(|s| s.id.clone()))
+        .collect();
+    // The section's key, meter and tempo, before any notes.
+    for (letter, text) in [('k', "G"), ('m', "3/4"), ('t', "Andante")] {
+        shift(&mut ed, letter);
+        enter_text(&mut ed, text);
+    }
+    // Return starts input at the caret; Down goes to the next part. Bar 1 is
+    // three quarters, bar 2 a dotted half.
+    let parts = ["g a b g", "d d d d", "b c d b", "g f g g"];
+    for (i, part) in parts.iter().enumerate() {
+        let b = block_of_section(&ed, &verse);
+        click_bar(&mut ed, b, i, 0);
+        plain(&mut ed, KeyCode::Enter);
+        assert!(ed.input.active);
+        digit(&mut ed, 6);
+        if i == 0 {
+            // A dynamic goes on the note about to be typed.
+            shift(&mut ed, 'd');
+            enter_text(&mut ed, "p");
+            assert!(ed.input.active, "a popover does not stop input");
+        }
+        let (bar1, bar2) = part.split_at(5);
+        letters(&mut ed, bar1);
+        digit(&mut ed, 7);
+        symbol(&mut ed, '.');
+        letters(&mut ed, bar2);
+        plain(&mut ed, KeyCode::Escape);
+        assert!(!ed.input.active);
+        let v = voice(ed.doc.score(), &verse, &staves[i], 0);
+        let durs: Vec<_> = v
+            .iter()
+            .filter(|e| !e.notes.is_empty())
+            .map(|e| e.dur)
+            .collect();
+        assert_eq!(
+            durs,
+            [(1, 4), (1, 4), (1, 4), (3, 4)].map(|(a, b)| Fraction::new(a, b)),
+            "staff {i}"
+        );
+    }
+    let soprano = notes(ed.doc.score(), &verse, &staves[0]);
+    let s = &ed.doc.score().sections[&verse];
+    assert_eq!(s.key.fifths, 1);
+    assert_eq!((s.time.beats, s.time.beat_type), (3, 4));
+    let p = s.texts.iter().find(|t| t.text == "p").unwrap();
+    assert_eq!(p.event.as_ref(), Some(&soprano[0]));
+
+    // A second voice in the alto.
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 1, 0);
+    shift(&mut ed, 'n');
+    shift(&mut ed, 'v');
+    digit(&mut ed, 6);
+    letters(&mut ed, "b a g");
+    plain(&mut ed, KeyCode::Escape);
+    let v2 = voice(ed.doc.score(), &verse, &staves[1], 1);
+    assert_eq!(v2.iter().filter(|e| !e.notes.is_empty()).count(), 3);
+
+    // Lyrics, a fermata, a hairpin over the first bar, a Rehearsal Mark and
+    // a clef.
+    let b = block_of_section(&ed, &verse);
+    click_event(&mut ed, b, &soprano[0]);
+    shift(&mut ed, 'l');
+    type_text(&mut ed, &["Now ", "the ", "day "]);
+    enter_text(&mut ed, "is_over");
+    let lyrics = &ed.doc.score().sections[&verse].lyrics;
+    assert_eq!(lyrics.len(), 4);
+    assert_eq!(lyrics[3].text, "is over");
+    let b = block_of_section(&ed, &verse);
+    click_event(&mut ed, b, &soprano[3]);
+    shift(&mut ed, 'h');
+    enter_text(&mut ed, "fermata");
+    click_bar(&mut ed, b, 0, 0);
+    shift(&mut ed, 'd');
+    enter_text(&mut ed, "p<f");
+    shift(&mut ed, 'a');
+    let _ = ed.update(Message::TextSubmit);
+    let b = block_of_section(&ed, &verse);
+    click_bar(&mut ed, b, 2, 0);
+    shift(&mut ed, 'c');
+    enter_text(&mut ed, "bass");
+    let s = &ed.doc.score().sections[&verse];
+    assert_eq!(
+        s.lines
+            .iter()
+            .filter(|l| l.line_type == "hairpin.cresc")
+            .count(),
+        1
+    );
+    assert_eq!(s.rehearsal_marks[0].text, "A");
+    let last = voice(ed.doc.score(), &verse, &staves[0], 0)
+        .iter()
+        .find(|e| e.id == soprano[3])
+        .unwrap();
+    assert_eq!(last.articulations, [notare_model::Articulation::Fermata]);
+
+    let score = round_trip(&mut ed, "evening-hymn-dorico.notare.json");
+    assert_eq!(score.instruments.len(), 4);
+    let _ = ed.update(Message::FitWidth);
+    assert!(ink(&board_painter(&ed), 1200, 900, "choir-dorico-board") > 3000);
+}
+
+/// How a test opens a popover.
+#[derive(Debug, Clone, Copy)]
+enum From {
+    Ribbon,
+    Palette,
+    Key(KeyPress),
+}
+
+fn open(ed: &mut Editor, from: From, cmd: Cmd) {
+    let _ = match from {
+        From::Ribbon => {
+            let tab = crate::ribbon::tab_of(cmd).unwrap_or_else(|| panic!("{cmd:?} on the ribbon"));
+            let _ = ed.update(Message::RibbonTab(tab));
+            ed.update(Message::Run(cmd))
+        }
+        From::Palette => {
+            let _ = ed.update(Message::Run(Cmd::Palette));
+            let _ = ed.update(Message::PaletteQuery(cmd.name()));
+            assert_eq!(
+                crate::overlays::palette_matches(ed).first(),
+                Some(&cmd),
+                "{}",
+                cmd.name()
+            );
+            ed.update(Message::PaletteSubmit)
+        }
+        From::Key(key) => ed.update(Message::Key(key)),
+    };
+}
+
+/// A key map's keys for the five popovers, if it has them.
+fn popover_keys(profile: Profile) -> [Option<KeyPress>; 5] {
+    let key = |c, shift, command, alt| {
+        Some(KeyPress::with(
+            KeyCode::Letter(c),
+            Mods {
+                shift,
+                command,
+                alt,
+            },
+        ))
+    };
+    match profile {
+        Profile::Sibelius => [
+            key('t', false, false, false),
+            key('k', false, false, false),
+            key('q', false, false, false),
+            key('t', false, true, true),
+            key('e', false, true, false),
+        ],
+        Profile::FinaleSimple | Profile::FinaleLaptop => [
+            key('t', false, false, true),
+            key('k', false, false, true),
+            key('c', false, false, true),
+            None,
+            key('x', false, false, false),
+        ],
+        Profile::Dorico => ['m', 'k', 'c', 't', 'd'].map(|c| key(c, true, false, false)),
+    }
+}
+
+#[test]
+fn five_popovers_from_everywhere_in_every_key_map() {
+    let entries = [
+        (Cmd::TimeSignature, Popover::Time, "3/4"),
+        (Cmd::KeySignature, Popover::Key, "Eb"),
+        (Cmd::Clef, Popover::Clef, "bass"),
+        (Cmd::Tempo, Popover::Tempo, "Allegro q=120"),
+        (Cmd::Dynamic, Popover::Dynamics, "mf"),
+    ];
+    for profile in Profile::ALL {
+        let own = popover_keys(profile);
+        for how in 0..3 {
+            let mut ed = editor(Template::LeadSheet);
+            let _ = ed.update(Message::Profile(profile));
+            // A note to mark.
+            let _ = ed.update(Message::ToggleInput);
+            let _ = ed.update(Message::Run(Cmd::Duration(2)));
+            letters(&mut ed, "c");
+            plain(&mut ed, KeyCode::Escape);
+            let section = ed.selected_section().unwrap().to_owned();
+            let ids = notes(ed.doc.score(), &section, "s-voice");
+            let b = block_of_section(&ed, &section);
+            click_event(&mut ed, b, &ids[0]);
+            for (i, (cmd, popover, text)) in entries.into_iter().enumerate() {
+                let from = match (how, own[i]) {
+                    (0, _) => From::Ribbon,
+                    (1, _) => From::Palette,
+                    (_, Some(key)) => From::Key(key),
+                    // No key in this key map: the menu runs the command.
+                    (_, None) => {
+                        assert_eq!(cmd.shortcut(profile), None);
+                        From::Ribbon
+                    }
+                };
+                open(&mut ed, from, cmd);
+                assert_eq!(
+                    ed.text_entry.as_ref().map(|t| t.popover),
+                    Some(popover),
+                    "{profile:?} {from:?}: {}",
+                    ed.status
+                );
+                assert!(ed.popover_anchor().is_some());
+                enter_text(&mut ed, text);
+                assert!(ed.text_entry.is_none());
+            }
+            let s = &ed.doc.score().sections[&section];
+            let what = format!("{profile:?} {how}");
+            assert_eq!(
+                (s.time.beats, s.time.beat_type, s.key.fifths),
+                (3, 4, -3),
+                "{what}"
+            );
+            assert_eq!(
+                s.staves["s-voice"]
+                    .clef_changes
+                    .first()
+                    .map(|c| (c.at, c.clef)),
+                Some((Fraction::ZERO, Clef::Bass)),
+                "{what}"
+            );
+            assert_eq!(s.tempo.as_ref().unwrap().bpm, 120.0, "{what}");
+            assert_eq!(s.texts[0].text, "mf", "{what}");
+        }
+    }
+}
+
+/// Every popover a key or a button opens is on the ribbon.
+#[test]
+fn every_popover_is_on_the_ribbon() {
+    let on_ribbon: Vec<Popover> = Tab::ALL
+        .into_iter()
+        .flat_map(crate::ribbon::commands)
+        .filter_map(Cmd::popover)
+        .collect();
+    for popover in Popover::ALL {
+        assert!(on_ribbon.contains(&popover), "{popover:?}");
+    }
+    assert!(crate::ribbon::tab_of(Cmd::ForceDuration).is_some());
+}
+
+/// A lead sheet with quarter notes C D E F, in Dorico's keys.
+fn four_notes(profile: Profile) -> (Editor, String, Vec<String>) {
+    let mut ed = editor(Template::LeadSheet);
+    let _ = ed.update(Message::Profile(profile));
+    let _ = ed.update(Message::ToggleInput);
+    let _ = ed.update(Message::Run(Cmd::Duration(2)));
+    letters(&mut ed, "c d e f");
+    plain(&mut ed, KeyCode::Escape);
+    let section = ed.selected_section().unwrap().to_owned();
+    let ids = notes(ed.doc.score(), &section, "s-voice");
+    assert_eq!(ids.len(), 4);
+    let b = block_of_section(&ed, &section);
+    click_event(&mut ed, b, &ids[0]);
+    (ed, section, ids)
+}
+
+#[test]
+fn a_mistake_stays_in_the_field_with_the_reason() {
+    let (mut ed, section, _) = four_notes(Profile::Sibelius);
+    let before = ed.doc.score().clone();
+    for (cmd, text) in [
+        (Cmd::TimeSignature, "3"),
+        (Cmd::TimeSignature, "2+3/8"),
+        (Cmd::KeySignature, "H"),
+        (Cmd::KeySignature, "open"),
+        (Cmd::Clef, "banjo"),
+        (Cmd::Barline, "2q"),
+        (Cmd::Ornaments, "arp"),
+        (Cmd::ChordSymbol, "hello"),
+    ] {
+        let _ = ed.update(Message::Run(cmd));
+        let _ = ed.update(Message::TextInput(text.into()));
+        let _ = ed.update(Message::TextSubmit);
+        let entry = ed.text_entry.as_ref().expect("still open");
+        assert!(entry.error.is_some(), "{text}");
+        assert_eq!(entry.value, text);
+        assert_eq!(ed.doc.score(), &before);
+        // Typing again clears the message; Esc closes and changes nothing.
+        let _ = ed.update(Message::TextInput(format!("{text}x")));
+        assert!(ed.text_entry.as_ref().unwrap().error.is_none());
+        let _ = ed.update(Message::FieldEscape);
+        assert!(ed.text_entry.is_none());
+    }
+    assert!(ed.doc.score().sections[&section].chord_symbols.is_empty());
+}
+
+#[test]
+fn the_list_under_the_field() {
+    let (mut ed, section, _) = four_notes(Profile::FinaleSimple);
+    let _ = ed.update(Message::Run(Cmd::TimeSignature));
+    // Down shows what each row types; Return enters it.
+    plain(&mut ed, KeyCode::Down);
+    plain(&mut ed, KeyCode::Down);
+    assert_eq!(ed.text_entry.as_ref().unwrap().value, "3/4");
+    plain(&mut ed, KeyCode::Up);
+    plain(&mut ed, KeyCode::Up);
+    let choices = Popover::Time.choices();
+    let last = choices.last().unwrap();
+    assert_eq!(ed.text_entry.as_ref().unwrap().value, last.0);
+    plain(&mut ed, KeyCode::Enter);
+    let t = ed.doc.score().sections[&section].time;
+    assert_eq!(
+        t,
+        TimeSignature {
+            beats: 7,
+            beat_type: 8
+        }
+    );
+}
+
+/// Every row of every list can be entered.
+#[test]
+fn every_choice_is_an_entry() {
+    for popover in Popover::ALL {
+        for (text, name) in popover.choices() {
+            let (mut ed, _, _) = four_notes(Profile::Dorico);
+            let _ = ed.open_popover(popover);
+            let _ = ed.update(Message::TextInput(text.clone()));
+            let _ = ed.update(Message::TextSubmit);
+            let left = ed.text_entry.map(|t| t.error);
+            assert_eq!(left, None, "{popover:?}: {text} ({name})");
+        }
+    }
+}
+
+#[test]
+fn chord_symbols_move_by_note_beat_and_bar() {
+    let (mut ed, section, _) = four_notes(Profile::Dorico);
+    let at = |ed: &Editor| {
+        ed.doc.score().sections[&section]
+            .chord_symbols
+            .iter()
+            .map(|c| c.at)
+            .collect::<Vec<_>>()
+    };
+    let q = |n| Fraction::new(n, 4);
+    shift(&mut ed, 'q');
+    type_text(&mut ed, &["C ", "G "]);
+    // Shift+Space goes back, and what is typed there takes the old one's place.
+    let _ = ed.update(Message::Modifiers(Modifiers::SHIFT));
+    type_text(&mut ed, &[" "]);
+    let _ = ed.update(Message::Modifiers(Modifiers::empty()));
+    type_text(&mut ed, &["F "]);
+    assert_eq!(at(&ed), [q(0), q(1)]);
+    // Tab goes to the next bar; Space then goes beat by beat, as Dorico does
+    // where there are no notes.
+    let _ = ed.update(Message::TextInput("Am".into()));
+    plain(&mut ed, KeyCode::Tab);
+    type_text(&mut ed, &["D ", "E"]);
+    let _ = ed.update(Message::TextSubmit);
+    assert_eq!(at(&ed), [q(0), q(1), q(2), q(4), q(5)]);
+    // In Sibelius it stops at notes only, and closes after the last.
+    let (mut ed, _, _) = four_notes(Profile::Sibelius);
+    let _ = ed.update(Message::Run(Cmd::ChordSymbol));
+    type_text(&mut ed, &["C ", "F ", "G ", "C "]);
+    assert!(ed.text_entry.is_none());
+}
+
+/// Clicks the middle of a marking.
+fn click_mark(ed: &mut Editor, section: &str, what: &Marking) {
+    let (b, m) = ed.mark_box(section, what).expect("drawn");
+    let (ox, oy) = ed.board.blocks[b].strip_origin();
+    let (x, y) = (ox + (m.left + m.right) / 2.0, oy + (m.top + m.bottom) / 2.0);
+    click_board(ed, x, y, false);
+}
+
+#[test]
+fn markings_open_again() {
+    for profile in Profile::ALL {
+        let (mut ed, section, _) = four_notes(profile);
+        let _ = ed.update(Message::Run(Cmd::Dynamic));
+        enter_text(&mut ed, "p");
+        let _ = ed.update(Message::Run(Cmd::Tempo));
+        enter_text(&mut ed, "Adagio q=60");
+        let text = Marking::Text(ed.doc.score().sections[&section].texts[0].id.clone());
+        let tempo = Marking::Tempo(Fraction::ZERO);
+        for (what, was, becomes) in [
+            (&text, "p", "ff"),
+            (&tempo, "Adagio q=60", "Presto q=180"),
+            (&Marking::Time(Fraction::ZERO), "4/4", "2/4"),
+        ] {
+            click_mark(&mut ed, &section, what);
+            assert!(ed.selected_mark.is_some(), "{what:?}");
+            if profile == Profile::Dorico {
+                plain(&mut ed, KeyCode::Enter);
+            } else {
+                click_mark(&mut ed, &section, what);
+            }
+            let entry = ed.text_entry.as_ref().expect("open again");
+            assert_eq!(entry.value, was, "{profile:?}");
+            enter_text(&mut ed, becomes);
+        }
+        let s = &ed.doc.score().sections[&section];
+        assert_eq!(s.texts.len(), 1);
+        assert_eq!(s.texts[0].text, "ff");
+        assert_eq!(s.tempo.as_ref().unwrap().bpm, 180.0);
+        assert_eq!(s.time.beats, 2);
+        // Delete removes a selected marking.
+        let text = Marking::Text(s.texts[0].id.clone());
+        click_mark(&mut ed, &section, &text);
+        plain(&mut ed, KeyCode::Delete);
+        let s = &ed.doc.score().sections[&section];
+        assert!(s.texts.is_empty(), "{profile:?}");
+        assert_eq!(notes(ed.doc.score(), &section, "s-voice").len(), 4);
+    }
+}
+
+#[test]
+fn alt_return_marks_one_staff_of_the_instrument() {
+    let score = |alt: bool| {
+        let mut ed = editor(Template::VoiceAndPiano);
+        let _ = ed.update(Message::Profile(Profile::Dorico));
+        let section = ed.selected_section().unwrap().to_owned();
+        for staff in [1, 2] {
+            let b = block_of_section(&ed, &section);
+            click_bar(&mut ed, b, staff, 0);
+            plain(&mut ed, KeyCode::Enter);
+            letters(&mut ed, "c");
+            plain(&mut ed, KeyCode::Escape);
+        }
+        let b = block_of_section(&ed, &section);
+        click_bar(&mut ed, b, 1, 0);
+        shift(&mut ed, 'h');
+        if alt {
+            let _ = ed.update(Message::Modifiers(Modifiers::ALT));
+        }
+        enter_text(&mut ed, "fermata");
+        ed.doc.score().sections[&section]
+            .staves
+            .values()
+            .flat_map(|c| c.voices.iter().flatten())
+            .filter(|e| !e.articulations.is_empty())
+            .count()
+    };
+    assert_eq!((score(false), score(true)), (2, 1));
+}
+
+/// Force Duration works the same in every key map, and is remembered.
+#[test]
+fn force_duration_in_every_key_map() {
+    for profile in Profile::ALL {
+        let mut ed = editor(Template::LeadSheet);
+        let _ = ed.update(Message::Profile(profile));
+        assert!(!ed.is_on(Cmd::ForceDuration), "off to begin with");
+        let key = KeyPress::with(
+            KeyCode::Letter('o'),
+            Mods {
+                shift: matches!(profile, Profile::FinaleSimple | Profile::FinaleLaptop),
+                ..Default::default()
+            },
+        );
+        let written = |ed: &mut Editor| {
+            let section = ed.selected_section().unwrap().to_owned();
+            let _ = ed.update(Message::SelectBlock(0));
+            let _ = ed.update(Message::Run(Cmd::SelectAll));
+            plain(ed, KeyCode::Delete);
+            let b = block_of_section(ed, &section);
+            click_bar(ed, b, 0, 0);
+            // A quarter, then a half on beat 2.
+            let _ = ed.update(Message::ToggleInput);
+            let _ = ed.update(Message::Run(Cmd::Duration(2)));
+            letters(ed, "c");
+            let _ = ed.update(Message::Run(Cmd::Duration(1)));
+            letters(ed, "d");
+            plain(ed, KeyCode::Escape);
+            notes(ed.doc.score(), &section, "s-voice").len()
+        };
+        assert_eq!(written(&mut ed), 3, "{profile:?}: split over beat 3");
+        send(&mut ed, key);
+        assert!(ed.prefs.force_duration, "{profile:?}: saved");
+        assert!(ed.status.contains("Force Duration on"));
+        assert_eq!(written(&mut ed), 2, "{profile:?}");
+        let _ = ed.update(Message::Run(Cmd::ForceDuration));
+        assert!(!ed.prefs.force_duration);
+        // A new score keeps the setting.
+        send(&mut ed, key);
+        let _ = ed.update(Message::New(Template::LeadSheet));
+        assert!(ed.doc.force_duration);
+    }
+}
+
+/// Dorico's window keys, the caret's shapes and the status bar.
+#[test]
+fn dorico_window_keys_and_caret() {
+    let mut ed = editor(Template::LeadSheet);
+    let _ = ed.update(Message::Profile(Profile::Dorico));
+    plain(&mut ed, KeyCode::Letter('j'));
+    assert!(ed.shell.palette.is_some());
+    plain(&mut ed, KeyCode::Escape);
+    let left = ed.prefs.arrangement_panel;
+    keys(&mut ed, KeyCode::Digit(7), false, true, false);
+    assert_ne!(ed.prefs.arrangement_panel, left);
+    keys(&mut ed, KeyCode::Digit(0), false, true, false);
+    assert!(!ed.prefs.inspector_panel && !ed.prefs.arrangement_panel);
+    // Shift+F and Shift+R say why nothing happens.
+    for c in ['f', 'r'] {
+        shift(&mut ed, c);
+        assert!(ed.status.contains("not supported yet"), "{}", ed.status);
+    }
+    // A double-click on a staff starts input there.
+    let section = ed.selected_section().unwrap().to_owned();
+    let b = block_of_section(&ed, &section);
+    click_bar(&mut ed, b, 0, 0);
+    click_bar(&mut ed, b, 0, 0);
+    assert!(ed.input.active);
+    let usual = ed.marks().caret_shape;
+    assert_eq!(usual, crate::painter::CaretShape::default());
+    for c in ['i', 'q', 'l', 'o'] {
+        plain(&mut ed, KeyCode::Letter(c));
+    }
+    symbol(&mut ed, ',');
+    symbol(&mut ed, '/');
+    let shape = ed.marks().caret_shape;
+    assert!(shape.insert && shape.chord && shape.locked && shape.forced && shape.rest);
+    assert!(shape.grace);
+    let state = crate::ui::input_state(&ed);
+    for word in [
+        "Insert (voice)",
+        "Chord",
+        "Lock duration",
+        "Rests",
+        "Force Duration",
+    ] {
+        assert!(state.contains(word), "{state}");
+    }
+    assert!(ink(&board_painter(&ed), 1200, 900, "dorico-caret") > 100);
+}
+
+/// A whole rest in an empty bar can be clicked and reached with the arrows
+/// like any other, and is stored only when something is done to it.
+#[test]
+fn rests_in_empty_bars_are_selected_like_any_other() {
+    for profile in Profile::ALL {
+        let mut ed = editor(Template::LeadSheet);
+        let _ = ed.update(Message::Profile(profile));
+        let section = ed.selected_section().unwrap().to_owned();
+        let b = block_of_section(&ed, &section);
+        let before = ed.doc.score().clone();
+        let rests: Vec<_> = {
+            let block = &ed.board.blocks[b];
+            let events = &block.strip.as_ref().unwrap().map.events;
+            events
+                .iter()
+                .filter(|e| e.staff == "s-voice")
+                .collect::<Vec<_>>()
+        }
+        .into_iter()
+        .cloned()
+        .collect();
+        assert_eq!(rests.len(), 4, "one in each bar");
+        // Click the second bar's rest.
+        let click = |ed: &mut Editor, i: usize| {
+            let (ox, oy) = ed.board.blocks[b].strip_origin();
+            let e = &rests[i];
+            let (x, y) = ed
+                .camera
+                .to_screen(ox + e.x + e.width / 2.0, oy + (e.top + e.bottom) / 2.0);
+            ed.click(iced::Point::new(x, y), false);
+        };
+        let at = |ed: &Editor| {
+            let marks = ed.marks();
+            assert_eq!(marks.events.len(), 1, "{profile:?}");
+            let id = marks.events[0].1.id.clone();
+            rests.iter().position(|r| r.id == id).expect("a rest")
+        };
+        click(&mut ed, 1);
+        assert_eq!(at(&ed), 1);
+        assert!(ed.input.range.is_none());
+        // Right stops in every bar, and Left comes back.
+        for want in [2, 3, 3] {
+            plain(&mut ed, KeyCode::Right);
+            assert_eq!(at(&ed), want, "{profile:?}");
+        }
+        for want in [2, 1, 0, 0] {
+            plain(&mut ed, KeyCode::Left);
+            assert_eq!(at(&ed), want, "{profile:?}");
+        }
+        assert_eq!(*ed.doc.score(), before, "selecting changes nothing");
+        assert!(ed.doc.undo_label().is_none() && !ed.doc.is_dirty());
+        // A fermata goes on the rest, and one Undo takes both away.
+        click(&mut ed, 1);
+        let _ = ed.update(Message::Run(Cmd::Fermata));
+        assert_ne!(*ed.doc.score(), before);
+        assert!(notare_model::validate(ed.doc.score()).is_empty());
+        let _ = ed.update(Message::Undo);
+        assert_eq!(*ed.doc.score(), before, "{profile:?}");
+        // Delete leaves the empty bar as it was.
+        click(&mut ed, 1);
+        plain(&mut ed, KeyCode::Delete);
+        assert_eq!(*ed.doc.score(), before, "{profile:?}");
+        // Delete bars from the right-click menu.
+        click(&mut ed, 1);
+        assert!(
+            ed.context_commands(false, true)
+                .contains(&Some(Cmd::DeleteBars))
+        );
+        let _ = ed.update(Message::Run(Cmd::DeleteBars));
+        let s = &ed.doc.score().sections[&section];
+        assert_eq!(notare_engine::bars::section_bars(s).len(), 3);
+    }
+}
+
+/// A middle bar's right-click menu deletes it, and a click on empty canvas
+/// clears the selection.
+#[test]
+fn bar_menu_and_a_click_on_empty_canvas() {
+    let mut ed = editor(Template::LeadSheet);
+    let section = ed.selected_section().unwrap().to_owned();
+    let b = block_of_section(&ed, &section);
+    click_bar(&mut ed, b, 0, 1);
+    assert!(ed.input.range.is_some());
+    assert!(ed.can(Cmd::DeleteBars));
+    assert!(
+        ed.context_commands(false, false)
+            .contains(&Some(Cmd::DeleteBars))
+    );
+    ed.click(iced::Point::new(-5000.0, -5000.0), false);
+    assert!(ed.input.range.is_none() && ed.input.selected.is_none());
+}
+
+/// During note input the caret shows and the selected note does not.
+#[test]
+fn only_the_caret_shows_during_note_input() {
+    let (mut ed, _, _) = four_notes(Profile::Sibelius);
+    assert_eq!(ed.marks().events.len(), 1);
+    let _ = ed.update(Message::ToggleInput);
+    let marks = ed.marks();
+    assert!(marks.events.is_empty() && marks.caret.is_some());
+    assert!(ed.input.selected.is_some(), "it is still selected");
+    plain(&mut ed, KeyCode::Escape);
+    assert_eq!(ed.marks().events.len(), 1);
+}

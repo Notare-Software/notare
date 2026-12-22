@@ -4,7 +4,7 @@
 //! with the mouse, and text goes into the text box and the side panels. No
 //! keyboard shortcut is pressed.
 
-use notare_engine::input::{Profile, TextRequest};
+use notare_engine::input::{Popover, Profile};
 use notare_engine::templates::Template;
 use notare_model::{Pitch, Step};
 
@@ -233,8 +233,8 @@ fn a_lead_sheet_with_the_ribbon() {
     click_event(&mut ed, block, &ids[0]);
     ribbon(&mut ed, Cmd::ChordSymbol);
     assert_eq!(
-        ed.text_entry.as_ref().map(|t| t.kind),
-        Some(TextRequest::ChordSymbol)
+        ed.text_entry.as_ref().map(|t| t.popover),
+        Some(Popover::Chords)
     );
     type_text(
         &mut ed,

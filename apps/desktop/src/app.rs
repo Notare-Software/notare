@@ -7,19 +7,20 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use iced::{Point, Size, Task, Vector};
-use notare_engine::edit::{Command, Document, EntryMode, InfoField, Loc, LyricTarget, Outcome};
+use notare_engine::edit::{Command, Document, EntryMode, InfoField, Loc, Outcome};
 use notare_engine::input::{
-    Action, Caret, Effect, KeyCode, KeyPress, KeyUse, NoteInput, PadKey, Profile, TextRequest,
+    Action, Caret, Effect, KeyCode, KeyPress, KeyUse, Marking, NoteInput, PadKey, Popover, Profile,
 };
 use notare_engine::templates::{self, Template};
-use notare_model::{Fraction, Score, Syllabic, Tempo, TextType, TimeSignature};
+use notare_model::{Fraction, Score, Tempo, TimeSignature};
 use notare_vello::backend::Decision;
 
 use crate::board::{self, Block, BlockKind, Board, BoardOptions};
 use crate::commands::Cmd;
 use crate::files;
 use crate::keymaps;
-use crate::painter::{Camera, Marks, PreviewPainter};
+use crate::painter::{Camera, CaretShape, Marks, PreviewPainter};
+use crate::popovers::{Step, TextEntry};
 use crate::prefs::Preferences;
 use crate::shell::{Drag, FindBar, ListKind, ListOverlay, PANEL_MAX, PANEL_MIN, Shell, Tab};
 use crate::surface::SurfaceEvent;
@@ -61,26 +62,6 @@ pub enum EntryAction {
     Up,
     /// Move it down.
     Down,
-}
-
-/// Text being typed into the score: lyrics, Chord Symbols and so on.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TextEntry {
-    /// What is being typed.
-    pub kind: TextRequest,
-    /// The text box's contents.
-    pub value: String,
-    /// Section id.
-    pub section: String,
-    /// The event the text goes on.
-    pub event: String,
-    /// For lyrics: the section's own line or a linked repeat's.
-    pub target: LyricTarget,
-    /// For lyrics: the last syllable ended with a hyphen.
-    pub in_word: bool,
-    /// What the box held when it last moved on. Keys typed before the box
-    /// is drawn again arrive on top of it, and it is taken off.
-    pub committed: String,
 }
 
 /// Preview settings.
@@ -194,12 +175,19 @@ pub enum Message {
     ToggleViewInstrument(String, String),
     /// Delete a view.
     RemoveView(String),
-    /// The text entry box changed.
+    /// The open popover's field changed.
     TextInput(String),
-    /// Enter in the text entry box.
+    /// Return in the popover.
     TextSubmit,
-    /// Close the text entry box.
+    /// Close the popover.
     TextCancel,
+    /// A row of the popover's list.
+    PopoverPick(usize),
+    /// Esc in a text field that floats over the window, which keeps the key
+    /// to itself.
+    FieldEscape,
+    /// The modifier keys held.
+    Modifiers(iced::keyboard::Modifiers),
     /// New score.
     New(Template),
     /// Open a file.
@@ -310,8 +298,14 @@ pub struct Editor {
     /// Preview settings.
     pub preview: PreviewState,
     preview_cache: Option<(u64, PreviewState, Arc<notare_layout::DisplayList>, f32)>,
-    /// Typing into the score.
+    /// The open popover.
     pub text_entry: Option<TextEntry>,
+    /// A selected marking (text, line, clef or signature), and its section.
+    pub selected_mark: Option<(String, Marking)>,
+    /// The modifier keys held.
+    pub modifiers: iced::keyboard::Modifiers,
+    /// The last click, to tell a double-click.
+    last_click: Option<(Instant, Point)>,
     /// The status bar.
     pub status: String,
     /// The renderer in use.
@@ -340,6 +334,7 @@ impl Editor {
             doc: {
                 let mut doc = Document::new(score);
                 doc.short_last_bars = prefs.short_last_bars;
+                doc.force_duration = prefs.force_duration;
                 doc
             },
             path,
@@ -374,6 +369,9 @@ impl Editor {
             },
             preview_cache: None,
             text_entry: None,
+            selected_mark: None,
+            modifiers: iced::keyboard::Modifiers::empty(),
+            last_click: None,
             status: String::new(),
             renderer,
             prefs,
@@ -478,7 +476,10 @@ impl Editor {
         };
         // The selected event, on the selected block when it shows that
         // section (a linked repeat), otherwise on the section's own block.
-        if let Some((section, event)) = &self.input.selected {
+        // During note input only the caret shows: it often runs ahead of the
+        // selected note, and two marks read as two places.
+        let hidden = self.input.active && self.input.caret.is_some();
+        if let Some((section, event)) = self.input.selected.as_ref().filter(|_| !hidden) {
             let block = self
                 .selected_block
                 .filter(|b| {
@@ -533,7 +534,21 @@ impl Editor {
             let (bx, by) = self.camera.to_board(p.x, p.y);
             marks.hover = self.board.hit(bx, by).map(|h| h.block);
         }
-        marks.caret_dotted = self.input.reinput;
+        if let Some((section, marking)) = &self.selected_mark
+            && let Some((bi, m)) = self.mark_box(section, marking)
+        {
+            marks
+                .ranges
+                .push((bi, m.left - 0.3, m.top - 0.3, m.right + 0.3, m.bottom + 0.3));
+        }
+        marks.caret_shape = CaretShape {
+            locked: self.input.reinput,
+            insert: self.input.mode == EntryMode::Insert,
+            chord: self.input.chord_mode,
+            rest: self.input.rest_mode,
+            grace: self.input.grace.is_some(),
+            forced: self.doc.force_duration,
+        };
         if self.input.active {
             marks.input_block = self
                 .input
@@ -696,6 +711,11 @@ impl Editor {
     /// Handles a message.
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let task = self.handle(message);
+        // Its key, the ribbon and the palette all change it in the score.
+        if self.doc.force_duration != self.prefs.force_duration {
+            self.prefs.force_duration = self.doc.force_duration;
+            self.save_prefs();
+        }
         self.refresh_board();
         self.refresh_preview();
         task
@@ -960,9 +980,21 @@ impl Editor {
                 }
                 self.apply(Command::RemoveView { id });
             }
-            Message::TextInput(value) => self.text_input(value),
-            Message::TextSubmit => self.text_commit(true),
+            Message::TextInput(value) => return self.text_input(value),
+            Message::TextSubmit => return self.text_commit(Step::Close),
             Message::TextCancel => self.text_entry = None,
+            Message::PopoverPick(i) => {
+                self.choose(i);
+                return self.text_commit(Step::Close);
+            }
+            Message::FieldEscape => {
+                if self.text_entry.is_some() {
+                    self.text_entry = None;
+                } else if self.shell.palette.is_some() || self.shell.find.is_some() {
+                    return self.update(Message::Dismiss);
+                }
+            }
+            Message::Modifiers(m) => self.modifiers = m,
             Message::New(template) => {
                 let score = templates::new_score(template, "Untitled");
                 let shell = std::mem::take(&mut self.shell);
@@ -1083,16 +1115,7 @@ impl Editor {
                 let Some(f) = self.shell.find.clone() else {
                     return Task::none();
                 };
-                if f.tuplet {
-                    match notare_engine::input::parse_ratio(&f.query) {
-                        Some(ratio) => {
-                            self.shell.find = None;
-                            let effect = self.input.custom_tuplet(&mut self.doc, ratio);
-                            return self.effect(effect);
-                        }
-                        None => self.status = "Type a ratio such as 5:4, or 5".into(),
-                    }
-                } else if f.endings {
+                if f.endings {
                     match f.query.trim().parse::<u32>() {
                         Ok(n) if n >= 2 => {
                             self.shell.find = None;
@@ -1249,16 +1272,11 @@ impl Editor {
 
     /// After undo or redo: drop a selection that no longer exists.
     fn fix_selection(&mut self) {
-        if let Some((section, event)) = &self.input.selected {
-            let gone = self
-                .doc
-                .score()
-                .sections
-                .get(section)
-                .is_none_or(|s| notare_engine::edit::find_event(s, event).is_none());
-            if gone {
-                self.input.selected = None;
-            }
+        self.selected_mark = None;
+        if let Some((section, event)) = &self.input.selected
+            && notare_engine::input::extent(self.doc.score(), section, event).is_none()
+        {
+            self.input.selected = None;
         }
         if let Some(c) = &self.input.caret
             && !self.doc.score().sections.contains_key(&c.loc.section)
@@ -1360,6 +1378,10 @@ impl Editor {
     }
 
     fn key(&mut self, key: KeyPress) -> Task<Message> {
+        self.last_click = None;
+        if self.text_entry.is_some() {
+            return self.popover_key(key);
+        }
         // Overlays take Escape and the arrows first.
         if self.shell.palette.is_some() {
             return match key.code {
@@ -1416,8 +1438,22 @@ impl Editor {
         if self.blocked(profile.key_use(key)) {
             return Task::none();
         }
-        // Sibelius's N with nothing selected starts at the selected section.
-        if profile.input_key() == Some(key)
+        // A selected marking: Delete removes it, and Return in Dorico opens
+        // it again. Any other key goes back to the notes.
+        if let Some((section, marking)) = self.selected_mark.take() {
+            match key.code {
+                KeyCode::Delete | KeyCode::Backspace => {
+                    return self.remove_marking(&section, &marking);
+                }
+                KeyCode::Enter if profile == Profile::Dorico => {
+                    return self.reopen_marking(section, marking);
+                }
+                KeyCode::Escape => return Task::none(),
+                _ => {}
+            }
+        }
+        // Starting input with nothing selected starts at the selected section.
+        if profile.toggles_input(key)
             && !self.input.active
             && self.input.selected.is_none()
             && self.input.range.is_none()
@@ -1441,7 +1477,7 @@ impl Editor {
 
     /// Refuses changes where notes can't change: a linked repeat (only its
     /// lyrics are its own) and a read-only file.
-    fn blocked(&mut self, what: KeyUse) -> bool {
+    pub(crate) fn blocked(&mut self, what: KeyUse) -> bool {
         if what == KeyUse::Navigates {
             return false;
         }
@@ -1470,21 +1506,7 @@ impl Editor {
                 self.refresh_board();
                 self.follow_caret();
             }
-            Effect::TupletRatio => {
-                self.shell.find = Some(FindBar {
-                    query: "3:2".into(),
-                    goto: false,
-                    endings: false,
-                    tuplet: true,
-                });
-                return iced::widget::operation::focus(crate::overlays::FIND_INPUT);
-            }
-            Effect::Request(kind) => {
-                self.open_text(kind);
-                if self.text_entry.is_some() {
-                    return iced::widget::operation::focus(crate::ui::TEXT_ENTRY);
-                }
-            }
+            Effect::Popover(popover) => return self.open_popover(popover),
             Effect::Status(s) => self.status = s,
             Effect::Gallery(g) => {
                 self.shell.list = Some(ListOverlay {
@@ -1501,7 +1523,7 @@ impl Editor {
     /// palette.
     pub(crate) fn act(&mut self, action: Action) -> Task<Message> {
         let what = match action {
-            Action::Text(TextRequest::Lyric) => KeyUse::Lyrics,
+            Action::Popover(Popover::Lyrics) => KeyUse::Lyrics,
             _ => KeyUse::Edits,
         };
         if self.mode == Mode::Preview || self.blocked(what) {
@@ -1541,7 +1563,6 @@ impl Editor {
             },
             goto,
             endings: false,
-            tuplet: false,
         });
         iced::widget::operation::focus(crate::overlays::FIND_INPUT)
     }
@@ -1650,7 +1671,6 @@ impl Editor {
             query: "2".into(),
             goto: false,
             endings: true,
-            tuplet: false,
         });
         iced::widget::operation::focus(crate::overlays::FIND_INPUT)
     }
@@ -1707,6 +1727,16 @@ impl Editor {
             .map(|e| e.id.clone());
         self.input.range = None;
         self.input.selected = first.map(|e| (section_id.clone(), e));
+        // During note input the caret goes there.
+        if self.input.active
+            && let Some(c) = self
+                .input
+                .caret
+                .as_mut()
+                .filter(|c| c.loc.section == section_id)
+        {
+            c.at = bar.start;
+        }
         if let Some(b) = self.board.block_of_section(&section_id) {
             let strip = self.board.blocks[b].strip.as_ref();
             let x = strip.and_then(|s| board::x_of(&s.map, bar.start));
@@ -1790,7 +1820,7 @@ impl Editor {
     }
 
     /// The start of the selected section's first staff.
-    fn default_caret(&self) -> Option<Caret> {
+    pub(crate) fn default_caret(&self) -> Option<Caret> {
         let block = self
             .block()
             .filter(|b| b.editable())
@@ -1863,7 +1893,37 @@ impl Editor {
                     self.alt_click(at);
                 } else if button == iced::mouse::Button::Left {
                     self.shell.context = None;
+                    // A click outside a popover finishes it, as Return does.
+                    if self.text_entry.is_some() {
+                        let input = self.input.active;
+                        let task = self.text_commit(Step::Close);
+                        self.text_entry = None;
+                        self.refresh_board();
+                        if !input {
+                            self.click(at, modifiers.shift());
+                        }
+                        return task;
+                    }
+                    let double = self.last_click.take().is_some_and(|(when, p)| {
+                        when.elapsed() < DOUBLE_CLICK && (p.x - at.x).hypot(p.y - at.y) < 4.0
+                    });
+                    if double && let Some((section, marking)) = self.selected_mark.take() {
+                        return self.reopen_marking(section, marking);
+                    }
+                    let typing = self.input.active;
                     self.click(at, modifiers.shift());
+                    // In Dorico a double-click on a staff starts note input.
+                    if double
+                        && !typing
+                        && self.input.profile == Profile::Dorico
+                        && self.selected_mark.is_none()
+                        && self.block().is_some_and(Block::editable)
+                        && (self.input.range.is_some() || self.input.selected.is_some())
+                        && let Some(caret) = self.input.caret.clone()
+                    {
+                        self.input.start(caret);
+                    }
+                    self.last_click = Some((Instant::now(), at));
                 } else if button == iced::mouse::Button::Right {
                     // Select what is under the pointer (outside note input,
                     // where a click would place a note), then offer its
@@ -1910,9 +1970,12 @@ impl Editor {
 
     /// A click on the canvas.
     pub fn click(&mut self, at: Point, shift: bool) {
+        self.selected_mark = None;
         let (bx, by) = self.camera.to_board(at.x, at.y);
         let Some(hit) = self.board.hit(bx, by) else {
             self.input.selected = None;
+            self.input.range = None;
+            self.input.chord_note = None;
             return;
         };
         let block = self.board.blocks[hit.block].clone();
@@ -1929,6 +1992,19 @@ impl Editor {
             return;
         }
         self.select_block(Some(hit.block));
+        // Texts, lines, clefs and signatures are selected on their own.
+        if let Some(m) = hit
+            .mark
+            .filter(|_| !shift && !self.input.active && block.editable())
+        {
+            let strip = block.strip.as_ref().expect("not a header");
+            let marking = crate::popovers::marking(&strip.map.marks[m]);
+            self.input.selected = None;
+            self.input.range = None;
+            self.input.chord_note = None;
+            self.selected_mark = Some((block.section.clone(), marking));
+            return;
+        }
         // Mouse entry in note input. Like a typed letter, the note takes
         // the Keypad's accidental if one is chosen, otherwise the key's.
         if self.input.active && block.editable() {
@@ -2143,15 +2219,13 @@ impl Editor {
     /// for Shift-click.
     fn passage_to(&self, section: &str, event: &str) -> Option<notare_engine::input::Range> {
         let score = self.doc.score();
-        let s = score.sections.get(section)?;
-        let (staff, v, i) = notare_engine::edit::find_event(s, event)?;
-        let e = &s.staves[&staff].voices[v][i];
+        let extent = |event: &str| notare_engine::input::extent(score, section, event);
+        let (staff, _, at, dur) = extent(event)?;
         let (anchor_staff, from, to) = match (&self.input.range, &self.input.selected) {
             (Some(r), _) if r.section == section => (r.staves.first()?.clone(), r.from, r.to),
             (_, Some((sec, sel))) if sec == section => {
-                let (ast, av, ai) = notare_engine::edit::find_event(s, sel)?;
-                let a = &s.staves[&ast].voices[av][ai];
-                (ast, a.at, a.at + a.dur)
+                let (staff, _, at, dur) = extent(sel)?;
+                (staff, at, at + dur)
             }
             _ => return None,
         };
@@ -2166,8 +2240,8 @@ impl Editor {
         Some(notare_engine::input::Range {
             section: section.to_owned(),
             staves,
-            from: from.min(e.at),
-            to: to.max(e.at + e.dur),
+            from: from.min(at),
+            to: to.max(at + dur),
         })
     }
 
@@ -2214,181 +2288,6 @@ impl Editor {
         };
         let effect = self.input.copy_to(&mut self.doc, &target);
         let _ = self.effect(effect);
-    }
-
-    // ---- Lyrics, Chord Symbols and text ----
-
-    fn open_text(&mut self, kind: TextRequest) {
-        let Some((section, event)) = self.input.selected.clone() else {
-            self.status = "Select a note first".into();
-            return;
-        };
-        // On an expanded linked repeat, lyrics go to that repeat.
-        let target = match self.block() {
-            Some(b) if b.section == section && matches!(b.kind, BlockKind::LinkedRepeat { .. }) => {
-                let entry = b.entry.expect("in arrangement");
-                LyricTarget::Entry(self.doc.score().arrangement[entry].id.clone())
-            }
-            _ => LyricTarget::Section(section.clone()),
-        };
-        if kind != TextRequest::Lyric && matches!(target, LyricTarget::Entry(_)) {
-            self.status = "A linked repeat only has its own lyrics".into();
-            return;
-        }
-        let value = match kind {
-            TextRequest::RehearsalMark => {
-                let n = self
-                    .doc
-                    .score()
-                    .sections
-                    .values()
-                    .map(|s| s.rehearsal_marks.len())
-                    .sum::<usize>();
-                char::from(b'A' + (n % 26) as u8).to_string()
-            }
-            _ => String::new(),
-        };
-        self.input.stop();
-        self.text_entry = Some(TextEntry {
-            kind,
-            value,
-            section,
-            event,
-            target,
-            in_word: false,
-            committed: String::new(),
-        });
-    }
-
-    fn text_input(&mut self, value: String) {
-        let Some(entry) = &mut self.text_entry else {
-            return;
-        };
-        let full = value.clone();
-        let value = match value.strip_prefix(entry.committed.as_str()) {
-            Some(rest) if !entry.committed.is_empty() => rest.to_owned(),
-            _ => {
-                entry.committed.clear();
-                value
-            }
-        };
-        let advance = match entry.kind {
-            TextRequest::Lyric => value.ends_with(' ') || value.ends_with('-'),
-            TextRequest::ChordSymbol => value.ends_with(' '),
-            _ => false,
-        };
-        entry.value = value;
-        if advance {
-            self.text_commit(false);
-            // Moved on: the box still shows `full` until it is drawn again.
-            if let Some(entry) = &mut self.text_entry
-                && entry.value.is_empty()
-            {
-                entry.committed = full;
-            }
-        }
-    }
-
-    /// Commits the text box. Lyrics and Chord Symbols move on to the next
-    /// note unless `close`.
-    fn text_commit(&mut self, close: bool) {
-        let Some(entry) = self.text_entry.clone() else {
-            return;
-        };
-        let raw = entry.value.clone();
-        let hyphen = raw.ends_with('-');
-        let text = raw.trim().trim_end_matches('-').trim().to_owned();
-        let at = notare_engine::input::locate(self.doc.score(), &entry.section, &entry.event)
-            .map(|(_, at)| at)
-            .ok();
-        let mut next_word = entry.in_word;
-        let ok = match entry.kind {
-            TextRequest::Lyric => {
-                let syllabic = match (entry.in_word, hyphen) {
-                    (false, false) => Syllabic::Single,
-                    (false, true) => Syllabic::Begin,
-                    (true, true) => Syllabic::Middle,
-                    (true, false) => Syllabic::End,
-                };
-                next_word = hyphen;
-                if text.is_empty() {
-                    true
-                } else {
-                    self.apply(Command::SetLyric {
-                        target: entry.target.clone(),
-                        event: entry.event.clone(),
-                        text: Some(text),
-                        syllabic: Some(syllabic),
-                        extend: false,
-                    })
-                    .is_some()
-                }
-            }
-            TextRequest::ChordSymbol => {
-                if text.is_empty() {
-                    true
-                } else if let Some(chord) = notare_engine::edit::parse_chord(&text) {
-                    self.apply(Command::SetChordSymbol {
-                        section: entry.section.clone(),
-                        at: at.unwrap_or(Fraction::ZERO),
-                        chord: Some(chord),
-                    })
-                    .is_some()
-                } else {
-                    self.status = format!("{text:?} is not a Chord Symbol (try C, Am7, F/A)");
-                    false
-                }
-            }
-            TextRequest::Expression | TextRequest::Technique => {
-                let kind = if entry.kind == TextRequest::Expression {
-                    TextType::Expression
-                } else {
-                    TextType::Technique
-                };
-                text.is_empty()
-                    || self
-                        .apply(Command::AddText {
-                            section: entry.section.clone(),
-                            event: entry.event.clone(),
-                            kind,
-                            text,
-                        })
-                        .is_some()
-            }
-            TextRequest::RehearsalMark => {
-                let s = &self.doc.score().sections[&entry.section];
-                let bar = notare_engine::edit::bar_at(s, at.unwrap_or(Fraction::ZERO)).0;
-                self.apply(Command::SetRehearsalMark {
-                    section: entry.section.clone(),
-                    at: bar,
-                    text: Some(text),
-                })
-                .is_some()
-            }
-        };
-        if !ok {
-            return;
-        }
-        let moves = matches!(entry.kind, TextRequest::Lyric | TextRequest::ChordSymbol);
-        if close || !moves {
-            self.text_entry = None;
-            return;
-        }
-        // Move to the next note in the voice.
-        let next = next_note(self.doc.score(), &entry.section, &entry.event);
-        match next {
-            Some(event) => {
-                self.input.selected = Some((entry.section.clone(), event.clone()));
-                self.text_entry = Some(TextEntry {
-                    value: String::new(),
-                    event,
-                    in_word: next_word,
-                    committed: String::new(),
-                    ..entry
-                });
-            }
-            None => self.text_entry = None,
-        }
     }
 
     /// Lays out Preview again when the score or its settings changed.
@@ -2454,15 +2353,8 @@ impl Editor {
     }
 }
 
-/// The next note (not a rest or grace note) after an event in its voice.
-fn next_note(score: &Score, section: &str, event: &str) -> Option<String> {
-    let s = score.sections.get(section)?;
-    let (staff, v, i) = notare_engine::edit::find_event(s, event)?;
-    s.staves[&staff].voices[v][i + 1..]
-        .iter()
-        .find(|e| e.grace.is_none() && !e.notes.is_empty())
-        .map(|e| e.id.clone())
-}
+/// How soon a second click makes a double-click.
+const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// Matches of a Find: (section id, event to select, what matched), in
 /// arrangement order and then the Shelf. `query` is lower case.

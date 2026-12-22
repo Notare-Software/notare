@@ -67,13 +67,18 @@ pub fn key_press(
         {
             return Some(KeyPress::with(KeyCode::Letter(letter), mods));
         }
-        // The same for the punctuation the Finale map uses with Alt.
+        // The same for the punctuation the key maps use with Alt.
         if mods.alt {
             let symbol = match code {
                 Code::Equal => Some('='),
                 Code::Minus => Some('-'),
                 Code::Slash => Some('/'),
                 Code::Backquote => Some('`'),
+                Code::Period => Some('.'),
+                Code::Comma => Some(','),
+                Code::Semicolon => Some(';'),
+                Code::BracketLeft => Some('['),
+                Code::BracketRight => Some(']'),
                 _ => None,
             };
             if let Some(ch) = symbol {
@@ -96,6 +101,7 @@ pub fn key_press(
             Named::Delete => KeyCode::Delete,
             Named::Backspace => KeyCode::Backspace,
             Named::Tab => KeyCode::Tab,
+            Named::Space => KeyCode::Space,
             Named::F1 => KeyCode::F(1),
             Named::F2 => KeyCode::F(2),
             Named::F3 => KeyCode::F(3),
@@ -121,6 +127,24 @@ pub fn key_press(
         Key::Unidentified => return None,
     };
     Some(KeyPress::with(code, mods))
+}
+
+/// Dorico types a note in the octave below with Ctrl+Alt and its letter; on a
+/// Mac, with Control alone.
+pub fn mac_octave_below(physical: &Physical, modifiers: keyboard::Modifiers) -> Option<KeyPress> {
+    if !cfg!(target_os = "macos") || modifiers != keyboard::Modifiers::CTRL {
+        return None;
+    }
+    let Physical::Code(code) = physical else {
+        return None;
+    };
+    let letter = physical_letter(*code).filter(|l| ('a'..='g').contains(l))?;
+    let mods = Mods {
+        command: true,
+        alt: true,
+        ..Default::default()
+    };
+    Some(KeyPress::with(KeyCode::Letter(letter), mods))
 }
 
 /// The letter on a physical key (US positions).
@@ -197,5 +221,18 @@ mod tests {
             keyboard::Modifiers::empty(),
         );
         assert_eq!(k.unwrap().code, KeyCode::Pad(PadKey::Equal));
+        // Dorico's Space moves the caret, and Alt+[ is read by its place.
+        let k = key_press(
+            &Key::Named(Named::Space),
+            &Physical::Code(Code::Space),
+            keyboard::Modifiers::empty(),
+        );
+        assert_eq!(k.unwrap().code, KeyCode::Space);
+        let k = key_press(
+            &Key::Character("“".into()),
+            &Physical::Code(Code::BracketLeft),
+            keyboard::Modifiers::ALT,
+        );
+        assert_eq!(k.unwrap().code, KeyCode::Symbol('['));
     }
 }

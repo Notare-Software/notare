@@ -108,6 +108,8 @@ fn shortcut(cmd: Cmd, laptop: bool) -> Option<String> {
         ChordSymbol => ctrl("K"),
         Expression | Dynamic => ctrl("E"),
         Technique => ctrl("T"),
+        ForceDuration => of(KeyCode::Letter('o'), true, false, false),
+        TupletRatio => alt("9"),
         RehearsalMark => ctrl("R"),
         EditMode => ctrl_shift("P"),
         _ => return None,

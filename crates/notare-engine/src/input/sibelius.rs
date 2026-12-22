@@ -122,7 +122,9 @@ impl NoteInput {
             }
             Backspace | Delete if m.command => self.delete_bars(doc),
             Backspace | Delete => self.delete(doc),
-            // ---- Lines, text and galleries
+            // Sibelius has no Force Duration; O is free in it.
+            Letter('o') if plain => Ok(self.toggle_force_duration(doc)),
+            // ---- Lines, popovers and lists
             Letter('s') if !m.command && !m.alt => {
                 if m.shift {
                     self.stop_lines(doc, true)
@@ -145,15 +147,16 @@ impl NoteInput {
                     Ok(Effect::Gallery(Gallery::Lines))
                 }
             }
-            Letter('q') if plain => Ok(Effect::Gallery(Gallery::Clefs)),
-            Letter('k') if plain => Ok(Effect::Gallery(Gallery::Keys)),
-            Letter('t') if plain => Ok(Effect::Gallery(Gallery::Times)),
+            Letter('q') if plain => Ok(Effect::Popover(Popover::Clef)),
+            Letter('k') if plain => Ok(Effect::Popover(Popover::Key)),
+            Letter('t') if plain => Ok(Effect::Popover(Popover::Time)),
             Letter('i') if plain => Ok(Effect::Gallery(Gallery::Instruments)),
-            Letter('l') if m.command => Ok(Effect::Request(TextRequest::Lyric)),
-            Letter('k') if m.command => Ok(Effect::Request(TextRequest::ChordSymbol)),
-            Letter('e') if m.command => Ok(Effect::Request(TextRequest::Expression)),
-            Letter('t') if m.command => Ok(Effect::Request(TextRequest::Technique)),
-            Letter('r') if m.command => Ok(Effect::Request(TextRequest::RehearsalMark)),
+            Letter('l') if m.command => Ok(Effect::Popover(Popover::Lyrics)),
+            Letter('k') if m.command => Ok(Effect::Popover(Popover::Chords)),
+            Letter('e') if m.command => Ok(Effect::Popover(Popover::Dynamics)),
+            Letter('t') if m.command && m.alt => Ok(Effect::Popover(Popover::Tempo)),
+            Letter('t') if m.command => Ok(Effect::Popover(Popover::Techniques)),
+            Letter('r') if m.command => Ok(Effect::Popover(Popover::RehearsalMark)),
             // ---- Moving and selecting
             Tab if !m.command && !m.alt => self.cycle(doc, !m.shift),
             Left | Right if m.alt => Ok(Effect::Unhandled),

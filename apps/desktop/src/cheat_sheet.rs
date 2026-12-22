@@ -1,9 +1,9 @@
-//! `docs/finale-keys.md`: the printable cheat sheet for Finale's key sets.
+//! `docs/finale-keys.md` and `docs/dorico-keys.md`: the printable cheat sheets.
 //!
-//! The sheet is generated from the table below. The tests check the table
+//! The sheets are generated from the tables below. The tests check the table
 //! against the key handler in both directions (every key listed works, every
-//! key that works is listed) and against the shortcuts in the menus, so the
-//! sheet can't drift from the app. Write it again with
+//! key that works is listed) and against the shortcuts in the menus, so a
+//! sheet can't drift from the app. Write them again with
 //! `UPDATE_CHEAT_SHEET=1 cargo test -p notare-desktop cheat_sheet`.
 
 use notare_engine::edit::{Document, Loc};
@@ -251,6 +251,10 @@ fn note_keys(laptop: bool) -> Vec<(&'static str, Vec<Row>)> {
                     ),
                 ),
                 ("Flip the stem", vec![k(Nothing, Letter('l'))]),
+                (
+                    "Force Duration on or off (Notare's own key)",
+                    vec![k(Shift, Letter('o'))],
+                ),
                 ("Automatic stem", vec![k(Shift, Letter('l'))]),
                 (
                     "Break or join the beam from the note before",
@@ -318,9 +322,261 @@ fn note_keys(laptop: bool) -> Vec<(&'static str, Vec<Row>)> {
             vec![
                 ("Lyrics", vec![k(Ctrl, Letter('l'))]),
                 ("Chord Symbol", vec![k(Ctrl, Letter('k'))]),
-                ("Expression", vec![k(Ctrl, Letter('e'))]),
+                (
+                    "Dynamics and Expression",
+                    vec![
+                        k(Ctrl, Letter('e')),
+                        k(Nothing, Letter('x')),
+                        k(Alt, Letter('x')),
+                    ],
+                ),
                 ("Technique", vec![k(Ctrl, Letter('t'))]),
                 ("Rehearsal Mark", vec![k(Ctrl, Letter('r'))]),
+            ],
+        ),
+    ]
+}
+
+/// Dorico's keys, by group.
+fn dorico_keys() -> Vec<(&'static str, Vec<Row>)> {
+    use With::*;
+    let letter = |with, c| vec![k(with, Letter(c))];
+    let symbol = |c| vec![k(Nothing, Symbol(c))];
+    let pair = |with, a, b| vec![k(with, a), k(with, b)];
+    vec![
+        (
+            "Note input",
+            vec![
+                (
+                    "Start at the selection, or stop",
+                    vec![k(Shift, Letter('n')), k(Nothing, Enter)],
+                ),
+                (
+                    "Stop note input, then clear the selection",
+                    vec![k(Nothing, Escape)],
+                ),
+                (
+                    "Move the caret on by the chosen duration",
+                    vec![k(Nothing, Space)],
+                ),
+                (
+                    "Move the caret by the grid, or to the next note",
+                    pair(Nothing, Left, Right),
+                ),
+                ("Move the caret by a bar", pair(Ctrl, Left, Right)),
+                (
+                    "Move the caret to the staff above or below",
+                    pair(Nothing, Up, Down),
+                ),
+                (
+                    "Move the caret to the top or bottom staff",
+                    pair(Ctrl, Up, Down),
+                ),
+                ("Grid finer or coarser", pair(Alt, Symbol('['), Symbol(']'))),
+            ],
+        ),
+        (
+            "Notes and rests",
+            vec![
+                (
+                    "Choose a duration: 1 a 128th, 4 a 16th, 5 an eighth, 6 a quarter, \
+                     7 a half, 8 a whole, 9 a double whole",
+                    run(Nothing, (1..=9).map(Digit)),
+                ),
+                (
+                    "Dotted notes on or off (or the duration twice quickly)",
+                    symbol('.'),
+                ),
+                ("One to four dots, then none", vec![k(Alt, Symbol('.'))]),
+                (
+                    "Add a note, at the octave nearest the last one",
+                    run(Nothing, ('a'..='g').map(Letter)),
+                ),
+                (
+                    "Add a note above the last one",
+                    run(ShiftAlt, ('a'..='g').map(Letter)),
+                ),
+                (
+                    "Add a note below the last one (on macOS, Control and the letter)",
+                    run(CtrlAlt, ('a'..='g').map(Letter)),
+                ),
+                (
+                    "Flat, sharp or natural for the next note",
+                    vec![
+                        k(Nothing, Symbol('-')),
+                        k(Nothing, Symbol('=')),
+                        k(Nothing, Digit(0)),
+                    ],
+                ),
+                ("Rests on or off: letters then type rests", symbol(',')),
+                ("A rest, while rests are on", letter(Nothing, 'y')),
+                ("Tie", letter(Nothing, 't')),
+                ("Delete", vec![k(Nothing, Delete), k(Nothing, Backspace)]),
+            ],
+        ),
+        (
+            "Ways of typing",
+            vec![
+                (
+                    "Chord mode: letters stack above the last note",
+                    letter(Nothing, 'q'),
+                ),
+                ("Insert mode", letter(Nothing, 'i')),
+                (
+                    "What Insert mode moves: the voice, the staff or all staves",
+                    letter(Alt, 'i'),
+                ),
+                ("Where Insert mode stops moving", letter(ShiftAlt, 'i')),
+                ("Pitch before duration", letter(Nothing, 'k')),
+                (
+                    "Lock duration: new pitches over the rhythm there",
+                    letter(Nothing, 'l'),
+                ),
+                (
+                    "Force Duration: notes exactly as typed",
+                    letter(Nothing, 'o'),
+                ),
+                ("Tuplet, such as 3:2", symbol(';')),
+                (
+                    "End the tuplet",
+                    vec![k(Nothing, Symbol(':')), k(Shift, Symbol(';'))],
+                ),
+                ("Grace notes on or off", symbol('/')),
+                (
+                    "Grace notes with or without a slash",
+                    vec![k(Alt, Symbol('/'))],
+                ),
+                ("Next voice", letter(Nothing, 'v')),
+                ("New voice", letter(Shift, 'v')),
+                ("New voice for slashes", letter(ShiftAlt, 'v')),
+                (
+                    "Start a slur, and end it on the selected note",
+                    vec![k(Nothing, Letter('s')), k(Shift, Letter('s'))],
+                ),
+            ],
+        ),
+        (
+            "Articulations, before the note or on the selection",
+            vec![
+                ("Accent", symbol('[')),
+                ("Staccato", symbol(']')),
+                ("Marcato", symbol('\'')),
+                (
+                    "Tenuto",
+                    vec![
+                        k(Nothing, Symbol('#')),
+                        k(Shift, Digit(3)),
+                        k(Nothing, Symbol('\\')),
+                    ],
+                ),
+                (
+                    "Staccatissimo",
+                    vec![k(Nothing, Symbol('}')), k(Shift, Symbol(']'))],
+                ),
+                (
+                    "Tenuto and staccato",
+                    vec![
+                        k(Nothing, Symbol('~')),
+                        k(Shift, Symbol('`')),
+                        k(Nothing, Symbol('|')),
+                        k(Shift, Symbol('\\')),
+                    ],
+                ),
+            ],
+        ),
+        (
+            "Popovers",
+            vec![
+                (
+                    "Dynamics and hairpins: `p`, `mp<f`, `cresc`",
+                    letter(Shift, 'd'),
+                ),
+                ("Key signature: `Eb`, `f#`", letter(Shift, 'k')),
+                (
+                    "Time signature and pick-up: `3/4`, `4/4,1`",
+                    letter(Shift, 'm'),
+                ),
+                ("Tempo: `Allegro`, `q=120`, `rit.`", letter(Shift, 't')),
+                ("Clef or octave line: `bass`, `8va`", letter(Shift, 'c')),
+                (
+                    "Bars and barlines: `2` adds two bars, `-1` deletes one",
+                    letter(Shift, 'b'),
+                ),
+                ("Ornaments: `tr`, `gliss`", letter(Shift, 'o')),
+                ("Playing techniques: `pizz.`, `arco`", letter(Shift, 'p')),
+                (
+                    "Holds and pauses: `fermata`, `breath`, `caesura`",
+                    letter(Shift, 'h'),
+                ),
+                ("Staff text", letter(Shift, 'x')),
+                ("System text", letter(ShiftAlt, 'x')),
+                (
+                    "Lyrics: Space, `-` in a word, `_` for two words on a note",
+                    letter(Shift, 'l'),
+                ),
+                (
+                    "Chord Symbols: Space and Tab move on, with Shift back",
+                    letter(Shift, 'q'),
+                ),
+                ("Rehearsal Mark", letter(Shift, 'a')),
+                (
+                    "Add intervals or transpose: `3`, `-6`, `t3`",
+                    letter(Shift, 'i'),
+                ),
+                (
+                    "Fingering, and tremolos and bar repeats: not supported yet",
+                    vec![k(Shift, Letter('f')), k(Shift, Letter('r'))],
+                ),
+            ],
+        ),
+        (
+            "Changing the selection, or the note just typed",
+            vec![
+                ("Up or down a step", pair(Alt, Up, Down)),
+                ("Up or down a half step", pair(ShiftAlt, Up, Down)),
+                ("Up or down an octave", pair(CtrlAlt, Up, Down)),
+                (
+                    "Respell with the letter above or below",
+                    pair(Alt, Symbol('='), Symbol('-')),
+                ),
+                (
+                    "Earlier or later by the grid",
+                    vec![
+                        k(Alt, Left),
+                        k(Alt, Right),
+                        k(CtrlAlt, Left),
+                        k(CtrlAlt, Right),
+                    ],
+                ),
+                ("Shorter or longer by the grid", pair(ShiftAlt, Left, Right)),
+                ("Half or twice as long", pair(All, Left, Right)),
+                ("Split by the grid, or at the caret", letter(Alt, 'u')),
+                (
+                    "Move to the staff above or below",
+                    vec![k(Alt, Letter('n')), k(Alt, Letter('m'))],
+                ),
+                ("Repeat after itself", letter(Nothing, 'r')),
+                (
+                    "Flip stems and lines, outside note input",
+                    letter(Nothing, 'f'),
+                ),
+            ],
+        ),
+        (
+            "Selecting, outside note input",
+            vec![
+                (
+                    "Next or previous item",
+                    vec![k(Nothing, Tab), k(Shift, Tab)],
+                ),
+                ("Extend by item", pair(Shift, Left, Right)),
+                ("Extend by bar", pair(CtrlShift, Left, Right)),
+                ("Extend by staff", pair(Shift, Up, Down)),
+                (
+                    "More of the same: the bar, the staff, every staff",
+                    letter(CtrlShift, 'a'),
+                ),
+                ("Clear the selection", letter(Ctrl, 'd')),
             ],
         ),
     ]
@@ -395,6 +651,55 @@ fn sheet() -> String {
     out
 }
 
+fn dorico_sheet() -> String {
+    let mut out = String::from(
+        "# Dorico keys\n\n\
+         A cheat sheet for Notare's Dorico key map, chosen in **Note Input ›\n\
+         Keyboard** or Preferences. On macOS, Ctrl is Cmd and Alt is Option, except\n\
+         where a row says otherwise.\n\n\
+         This page is generated; see `apps/desktop/src/cheat_sheet.rs`.\n",
+    );
+    for (group, rows) in dorico_keys() {
+        out += &format!("\n## {group}\n\n| | Keys |\n| --- | --- |\n");
+        for (what, keys) in rows {
+            out += &format!("| {what} | {} |\n", written(&keys));
+        }
+    }
+    out += "\n## Window\n\n| | Keys |\n| --- | --- |\n";
+    let keys: Vec<_> = window_keys(Profile::Dorico)
+        .into_iter()
+        .chain(app_wide())
+        .collect();
+    let mut seen = Vec::new();
+    for (_, cmd) in &keys {
+        if !seen.contains(cmd) {
+            seen.push(*cmd);
+            let all: Vec<KeyPress> = keys
+                .iter()
+                .filter(|(_, c)| c == cmd)
+                .map(|(k, _)| *k)
+                .collect();
+            let name = cmd.name();
+            out += &format!("| {} | {} |\n", name.trim_end_matches('…'), written(&all));
+        }
+    }
+    out += "\n## In a popover\n\n\
+        Return writes the entry and Esc closes the field. Dynamics and techniques\n\
+        go once on each selected instrument, and holds on every staff of it;\n\
+        Alt+Return writes to the selected staves only. Up and Down choose from the\n\
+        list. During note input a marking goes on the note about to be typed.\n\n\
+        To change a marking that is there, click it and press Return, or\n\
+        double-click it. Delete removes it.\n\n\
+        ## Different from Dorico\n\n\
+        - **Ctrl+1 to Ctrl+5** do nothing: Notare has no Setup, Write, Engrave, Play\n  \
+          and Print modes.\n\
+        - **Shift+Up and Shift+Down** do nothing during note input: the caret stays\n  \
+          on one staff.\n\
+        - **Space and P** don't play yet; playback comes later.\n\n\
+        Dorico notations Notare does not have yet are in the [backlog](backlog.md).\n";
+    out
+}
+
 /// What a key does with two notes typed, with the caret on or off.
 fn pressed(profile: Profile, key: KeyPress, active: bool) -> Effect {
     let mut doc = Document::new(new_score(Template::LeadSheet, "T"));
@@ -416,6 +721,8 @@ fn pressed(profile: Profile, key: KeyPress, active: bool) -> Effect {
     if !active {
         input.active = false;
     }
+    // Y types a rest only while rests are on.
+    input.rest_mode = active && key.code == Letter('y');
     input.key(&mut doc, key)
 }
 
@@ -426,13 +733,13 @@ fn works(profile: Profile, key: KeyPress) -> bool {
 }
 
 #[test]
-fn the_sheet_lists_exactly_the_keys_that_work() {
+fn the_sheets_list_exactly_the_keys_that_work() {
     let codes: Vec<KeyCode> = ('a'..='z')
         .map(Letter)
         .chain((0..=9).map(Digit))
         .chain((0..=9).map(pad))
         .chain((1..=12).map(F))
-        .chain("=-/\\.`,;'[]".chars().map(Symbol))
+        .chain("=-/\\.`,;'[]{}|~#:\"@".chars().map(Symbol))
         .chain(
             [
                 PadKey::Dot,
@@ -447,15 +754,16 @@ fn the_sheet_lists_exactly_the_keys_that_work() {
         )
         .chain([
             Up, Down, Left, Right, PageUp, PageDown, Home, End, Enter, Escape, Delete, Backspace,
-            Tab,
+            Tab, Space,
         ])
         .collect();
     let mut wrong = Vec::new();
-    for (profile, laptop) in [
-        (Profile::FinaleSimple, false),
-        (Profile::FinaleLaptop, true),
+    for (profile, groups) in [
+        (Profile::FinaleSimple, note_keys(false)),
+        (Profile::FinaleLaptop, note_keys(true)),
+        (Profile::Dorico, dorico_keys()),
     ] {
-        let listed: Vec<KeyPress> = note_keys(laptop)
+        let listed: Vec<KeyPress> = groups
             .into_iter()
             .flat_map(|(_, rows)| rows)
             .flat_map(|(_, keys)| keys)
@@ -464,8 +772,10 @@ fn the_sheet_lists_exactly_the_keys_that_work() {
             if !works(profile, *key) {
                 wrong.push(format!("{profile:?}: {} does nothing", display(*key)));
             }
-            // Shift+Up and Down differ with the caret on and off.
-            let twice = matches!(key.code, Up | Down);
+            // Shift+Up and Down differ with the caret on and off, as do
+            // Dorico's letters.
+            let twice = matches!(key.code, Up | Down)
+                || (profile == Profile::Dorico && key.code == Letter('f'));
             if !twice && listed.iter().filter(|k| *k == key).count() > 1 {
                 wrong.push(format!("{profile:?}: {} is listed twice", display(*key)));
             }
@@ -473,7 +783,9 @@ fn the_sheet_lists_exactly_the_keys_that_work() {
         // Esc, Delete and Backspace work whatever else is held.
         let any = [Escape, Delete, Backspace];
         for code in codes.iter().filter(|c| !any.contains(c)) {
-            for bits in 0..8 {
+            // These are typed with Shift, which the sheet does not repeat.
+            let shifted = matches!(code, Symbol('{' | '}' | '|' | '~' | '#' | ':' | '"' | '@'));
+            for bits in (0..8).filter(|bits| !shifted || bits & 1 == 0) {
                 let key = press(*code, bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
                 if works(profile, key) && !listed.contains(&key) {
                     wrong.push(format!("{profile:?}: {} is not listed", display(key)));
@@ -522,14 +834,15 @@ fn keys_waiting_for_the_backlog_do_nothing() {
 #[test]
 #[cfg_attr(target_os = "macos", ignore)]
 fn cheat_sheet_is_up_to_date() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/finale-keys.md");
-    if std::env::var_os("UPDATE_CHEAT_SHEET").is_some() {
-        std::fs::write(path, sheet()).unwrap();
+    for (name, sheet) in [("finale", sheet()), ("dorico", dorico_sheet())] {
+        let path = format!("{}/../../docs/{name}-keys.md", env!("CARGO_MANIFEST_DIR"));
+        if std::env::var_os("UPDATE_CHEAT_SHEET").is_some() {
+            std::fs::write(&path, &sheet).unwrap();
+        }
+        let saved = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            saved.replace("\r\n", "\n") == sheet,
+            "{name}: run UPDATE_CHEAT_SHEET=1 cargo test -p notare-desktop cheat_sheet"
+        );
     }
-    let saved = std::fs::read_to_string(path).unwrap_or_default();
-    assert_eq!(
-        saved.replace("\r\n", "\n"),
-        sheet(),
-        "run UPDATE_CHEAT_SHEET=1 cargo test -p notare-desktop cheat_sheet"
-    );
 }

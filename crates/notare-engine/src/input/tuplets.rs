@@ -63,10 +63,16 @@ impl NoteInput {
         // The note just typed, ending at the caret.
         let just_typed = self.selected.clone().and_then(|(section, event)| {
             let e = event_ref(doc.score(), &section, &event).ok()?;
-            (self.active && section == caret.loc.section && e.at + e.dur == caret.at).then(|| {
+            // It may be written as tied pieces.
+            let end = self
+                .pieces_of(doc.score(), &section, &event)
+                .last()
+                .and_then(|id| event_ref(doc.score(), &section, id).ok())
+                .map(|x| x.at + x.dur)?;
+            (self.active && section == caret.loc.section && end == caret.at).then(|| {
                 (
                     e.at,
-                    e.dur,
+                    end - e.at,
                     e.notes.iter().map(|n| n.pitch).collect::<Vec<_>>(),
                 )
             })
@@ -189,10 +195,37 @@ impl NoteInput {
         self.make_tuplet(doc, ratio)
     }
 
-    /// Makes a tuplet of the ratio typed into the box Alt+9 opens.
-    pub fn custom_tuplet(&mut self, doc: &mut Document, ratio: [u32; 2]) -> Effect {
+    /// A tuplet from its popover: `unit` is the note value typed after the
+    /// ratio. In Dorico's key map every note typed after it goes into
+    /// tuplets like it until they are ended; in the others the note just
+    /// typed, or the selected one, starts it.
+    pub(super) fn typed_tuplet(
+        &mut self,
+        doc: &mut Document,
+        ratio: [u32; 2],
+        unit: Option<Fraction>,
+    ) -> Result<Effect, EditError> {
+        if self.active && self.profile.latches() {
+            self.tuplet_run = Some((ratio, unit));
+            self.last_ratio = Some(ratio);
+            return Ok(Effect::State);
+        }
+        if let Some(unit) = unit {
+            self.change_unit(doc, unit)?;
+        }
         self.start_tuplet(doc, ratio)
-            .unwrap_or_else(|e| Effect::Status(e.to_string()))
+    }
+
+    /// Gives the note a tuplet starts with the value it counts.
+    fn change_unit(&mut self, doc: &mut Document, unit: Fraction) -> Result<(), EditError> {
+        if self.selected.is_some() {
+            self.change_duration(doc, unit)?;
+        }
+        if let Some((base, dots)) = base_value(unit) {
+            self.duration = base;
+            self.dots = dots;
+        }
+        Ok(())
     }
 
     /// With sticky tuplets on, starts a tuplet of the last kind at the caret
@@ -202,10 +235,11 @@ impl NoteInput {
         doc: &mut Document,
         caret: &Caret,
     ) -> Result<bool, EditError> {
-        let Some(ratio) = self
+        let run = self.tuplet_run.filter(|_| self.active);
+        let sticky = self
             .last_ratio
-            .filter(|_| self.sticky_tuplets && self.active)
-        else {
+            .filter(|_| self.sticky_tuplets && self.active);
+        let Some((ratio, unit)) = run.or(sticky.map(|r| (r, None))) else {
             return Ok(false);
         };
         let inside = doc
@@ -229,7 +263,7 @@ impl NoteInput {
         doc.apply(Command::PlaceTuplet {
             loc: caret.loc.clone(),
             at: caret.at,
-            unit: self.value(),
+            unit: unit.unwrap_or_else(|| self.value()),
             ratio,
         })?;
         Ok(true)
