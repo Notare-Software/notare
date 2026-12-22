@@ -231,14 +231,6 @@ pub fn handle(look: Look, hot: bool) -> impl Fn(&Theme) -> container::Style {
     }
 }
 
-/// A tinted band: the text entry box, the selected row.
-pub fn tinted(look: Look) -> impl Fn(&Theme) -> container::Style {
-    move |_| container::Style {
-        background: Some(color(look.chrome.accent_tint).into()),
-        ..Default::default()
-    }
-}
-
 /// The scrim behind a modal panel (Command palette, Preferences).
 pub fn scrim(look: Look) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {

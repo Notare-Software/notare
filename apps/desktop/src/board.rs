@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use notare_layout::{
-    BarBox, DisplayList, EditorMap, EventBox, Item, LayoutMode, Options, TextStyle,
+    BarBox, DisplayList, EditorMap, EventBox, Item, LayoutMode, MarkBox, Options, TextStyle,
 };
 use notare_model::{Clef, Fraction, Pitch, Score, Step};
 
@@ -404,6 +404,7 @@ impl Board {
                 bar: None,
                 event: None,
                 column: None,
+                mark: None,
                 local: (x - block.x, y - block.y),
             });
         }
@@ -455,9 +456,28 @@ impl Board {
             bar,
             event,
             column,
+            mark: mark_at(&strip.map, lx, ly),
             local: (lx, ly),
         })
     }
+}
+
+/// The smallest mark at a strip position, unless a notehead is there.
+fn mark_at(map: &EditorMap, x: f32, y: f32) -> Option<usize> {
+    let on_note = map
+        .events
+        .iter()
+        .any(|e| x >= e.x && x <= e.x + e.width && y >= e.top && y <= e.bottom);
+    if on_note {
+        return None;
+    }
+    let area = |m: &MarkBox| (m.right - m.left) * (m.bottom - m.top);
+    map.marks
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| x >= m.left && x <= m.right && y >= m.top && y <= m.bottom)
+        .min_by(|a, b| area(a.1).total_cmp(&area(b.1)))
+        .map(|(i, _)| i)
 }
 
 /// What a board position falls on.
@@ -475,6 +495,9 @@ pub struct Hit {
     pub event: Option<String>,
     /// The event in the pointer's column on that staff, at any height.
     pub column: Option<String>,
+    /// The text, line, clef or signature under the pointer: an index into
+    /// the strip's marks.
+    pub mark: Option<usize>,
     /// Position relative to the strip (or the block, on the header).
     pub local: (f32, f32),
 }

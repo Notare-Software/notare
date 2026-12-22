@@ -35,8 +35,16 @@ pub enum Action {
     StickyTuplets,
     /// Add or remove an articulation.
     Articulation(Articulation),
-    /// Open a text box.
-    Text(TextRequest),
+    /// Open a popover.
+    Popover(Popover),
+    /// Force Duration on or off.
+    ForceDuration,
+    /// Re-input pitches (Lock duration) on or off.
+    ReinputPitches,
+    /// Dorico: letters stack into chords, or not.
+    ChordMode,
+    /// Dorico: pitches are typed before their duration, or after it.
+    PitchFirst,
     /// Start a line of this type, such as `slur`.
     Line(&'static str),
     /// Offer a list to pick from.
@@ -76,11 +84,16 @@ impl NoteInput {
 
     fn try_run(&mut self, doc: &mut Document, action: Action) -> Result<Effect, EditError> {
         let next = self.profile.marks_next_note();
+        let latches = self.active && self.profile.latches();
         match action {
             Action::Duration(dur) => self.set_duration(doc, dur),
             Action::Dot if next => self.toggle_dot(doc),
             Action::Dot => self.dot(doc),
             Action::DoubleDot => self.double_dot(doc),
+            Action::Rest if latches => {
+                self.rest_mode = !self.rest_mode;
+                Ok(Effect::State)
+            }
             Action::Rest => self.type_rest(doc),
             Action::BarRest => self.bar_rest(doc),
             Action::Accidental(alter) => self.accidental(doc, alter),
@@ -89,14 +102,22 @@ impl NoteInput {
             Action::Tie => self.tie(doc),
             Action::Grace(kind) if next => self.toggle_grace(doc, kind),
             Action::Grace(kind) => self.grace_before(doc, kind),
+            Action::Tuplet(ratio) if latches => self.typed_tuplet(doc, ratio, None),
             Action::Tuplet(ratio) if next => self.make_tuplet(doc, ratio),
             Action::Tuplet(ratio) => self.start_tuplet(doc, ratio),
             Action::StickyTuplets => Ok(self.toggle_sticky_tuplets()),
+            Action::Articulation(a) if latches => {
+                self.latch_articulations(doc, articulation_slice(a))
+            }
             Action::Articulation(_) if self.selected.is_none() => {
                 Ok(Effect::Status("Select a note first".into()))
             }
             Action::Articulation(a) => self.articulation(doc, a),
-            Action::Text(kind) => Ok(Effect::Request(kind)),
+            Action::Popover(kind) => Ok(Effect::Popover(kind)),
+            Action::ForceDuration => Ok(self.toggle_force_duration(doc)),
+            Action::ReinputPitches => self.toggle_reinput(doc),
+            Action::ChordMode => Ok(self.toggle_chord_mode(doc.score())),
+            Action::PitchFirst => Ok(self.toggle_pitch_first()),
             Action::Line(kind) => self.start_line(doc, kind),
             Action::Gallery(gallery) => Ok(Effect::Gallery(gallery)),
             Action::Repeat => self.repeat(doc),
@@ -116,5 +137,19 @@ impl NoteInput {
                 Ok(Effect::State)
             }
         }
+    }
+}
+
+/// One articulation as a list.
+fn articulation_slice(a: Articulation) -> &'static [Articulation] {
+    match a {
+        Articulation::Staccato => &[Articulation::Staccato],
+        Articulation::Staccatissimo => &[Articulation::Staccatissimo],
+        Articulation::Accent => &[Articulation::Accent],
+        Articulation::Tenuto => &[Articulation::Tenuto],
+        Articulation::Marcato => &[Articulation::Marcato],
+        Articulation::Fermata => &[Articulation::Fermata],
+        Articulation::BreathMark => &[Articulation::BreathMark],
+        Articulation::Caesura => &[Articulation::Caesura],
     }
 }

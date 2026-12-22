@@ -1,4 +1,4 @@
-//! The menu bar: File, Edit, View, Sections and Help, each item with its
+//! The menu bar: File, Edit, View, Notations, Sections and Help, each item with its
 //! shortcut. A slim in-window bar drawn with `iced_aw`'s menu widget.
 
 use iced::widget::{button, container, row, text};
@@ -94,6 +94,27 @@ fn entries(name: &str) -> Vec<Entry> {
             Entry::Sub("Theme", vec![C(ThemeSystem), C(ThemeLight), C(ThemeDark)]),
             Entry::Sub("Page", vec![C(PageWhite), C(PageDark), C(PageSepia)]),
             C(Compact),
+        ],
+        "Notations" => vec![
+            C(KeySignature),
+            C(TimeSignature),
+            C(Clef),
+            C(Barline),
+            C(Tempo),
+            Line,
+            C(Dynamic),
+            C(Technique),
+            C(Ornaments),
+            C(Holds),
+            Line,
+            C(Lyrics),
+            C(ChordSymbol),
+            C(RehearsalMark),
+            C(StaffText),
+            C(SystemText),
+            Line,
+            C(NoteTools),
+            C(TupletRatio),
         ],
         "Sections" => vec![
             C(NewSection),
@@ -277,7 +298,7 @@ fn bar_style(look: Look) -> impl Fn(&iced::Theme, iced_aw::style::Status) -> men
 /// The in-window menu bar.
 pub fn view(editor: &Editor) -> Element<'_, Message> {
     let look = editor.look();
-    let roots: Vec<MItem<'_>> = ["File", "Edit", "View", "Sections", "Help"]
+    let roots: Vec<MItem<'_>> = ["File", "Edit", "View", "Notations", "Sections", "Help"]
         .into_iter()
         .map(|name| {
             let title = button(body(name))

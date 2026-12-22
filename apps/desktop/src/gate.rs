@@ -5,7 +5,7 @@
 
 use iced::keyboard::Modifiers;
 use iced::{Point, Size, mouse};
-use notare_engine::input::{KeyCode, KeyPress, Mods, PadKey, PadLayout, Profile, TextRequest};
+use notare_engine::input::{KeyCode, KeyPress, Mods, PadKey, PadLayout, Popover, Profile};
 use notare_engine::templates::{Template, new_score};
 use notare_model::{Fraction, Score};
 use notare_vello::backend::{Backend, Decision};
@@ -35,11 +35,11 @@ pub(crate) fn editor(template: Template) -> Editor {
     ed
 }
 
-fn send(ed: &mut Editor, key: KeyPress) {
+pub(crate) fn send(ed: &mut Editor, key: KeyPress) {
     let _ = ed.update(Message::Key(key));
 }
 
-fn plain(ed: &mut Editor, code: KeyCode) {
+pub(crate) fn plain(ed: &mut Editor, code: KeyCode) {
     send(ed, KeyPress::plain(code));
 }
 
@@ -56,6 +56,35 @@ fn cmd(ed: &mut Editor, letter: char) {
     );
 }
 
+pub(crate) fn shift(ed: &mut Editor, letter: char) {
+    keys(ed, KeyCode::Letter(letter), true, false, false);
+}
+
+/// Types an entry into the open popover and presses Return.
+pub(crate) fn enter_text(ed: &mut Editor, text: &str) {
+    assert!(ed.text_entry.is_some(), "{}", ed.status);
+    let _ = ed.update(Message::TextInput(text.into()));
+    let _ = ed.update(Message::TextSubmit);
+    let error = ed.text_entry.as_ref().and_then(|t| t.error.clone());
+    assert_eq!(error, None, "{text}");
+}
+
+/// The key that opens lyrics (L), Chord Symbols (K) or a Rehearsal Mark (R).
+fn text_key(ed: &mut Editor, letter: char) {
+    if ed.input.profile == Profile::Dorico {
+        shift(
+            ed,
+            match letter {
+                'k' => 'q',
+                'r' => 'a',
+                other => other,
+            },
+        );
+    } else {
+        cmd(ed, letter);
+    }
+}
+
 fn alt(ed: &mut Editor, digit: u8) {
     send(
         ed,
@@ -69,7 +98,7 @@ fn alt(ed: &mut Editor, digit: u8) {
     );
 }
 
-fn letters(ed: &mut Editor, s: &str) {
+pub(crate) fn letters(ed: &mut Editor, s: &str) {
     for c in s.chars().filter(|c| !c.is_whitespace()) {
         plain(ed, KeyCode::Letter(c));
     }
@@ -80,20 +109,25 @@ fn pad(ed: &mut Editor, d: u8) {
 }
 
 /// Picks a duration with the profile's own key: 3 a 16th, 4 an eighth, up to
-/// 7 a whole (Finale's numbers; Sibelius's keypad is one lower).
+/// 7 a whole (Finale's numbers; Sibelius's keypad is one lower and Dorico's
+/// number row one higher).
 fn value(ed: &mut Editor, n: u8) {
     match ed.input.profile {
         Profile::Sibelius => pad(ed, n - 1),
         Profile::FinaleSimple => pad(ed, n),
         Profile::FinaleLaptop => plain(ed, KeyCode::Digit(n)),
+        Profile::Dorico => plain(ed, KeyCode::Digit(n + 1)),
     }
 }
 
-/// Starts note input with a duration: N and the Keypad in Sibelius, just the
-/// duration in Finale.
+/// Starts note input with a duration: N and the Keypad in Sibelius, Shift+N in
+/// Dorico, just the duration in Finale.
 fn begin(ed: &mut Editor, n: u8) {
     if ed.input.profile == Profile::Sibelius {
         plain(ed, KeyCode::Letter('n'));
+    }
+    if ed.input.profile == Profile::Dorico {
+        shift(ed, 'n');
     }
     value(ed, n);
     assert!(ed.input.active, "{}", ed.status);
@@ -255,8 +289,16 @@ fn a_lead_sheet_with_finale_laptop_keys() {
     lead_sheet(Profile::FinaleLaptop);
 }
 
+/// The Phase 2.8 gate: the same lead sheet with Dorico's keys, and the
+/// section's key, tempo and pick-up from popovers.
+#[test]
+fn a_lead_sheet_with_dorico_keys() {
+    lead_sheet(Profile::Dorico);
+}
+
 fn lead_sheet(profile: Profile) {
     let sibelius = profile == Profile::Sibelius;
+    let dorico = profile == Profile::Dorico;
     let mut ed = editor(Template::LeadSheet);
     ed.input.profile = profile;
     let _ = ed.update(Message::Info(
@@ -267,11 +309,23 @@ fn lead_sheet(profile: Profile) {
     let staff = "s-voice";
 
     // Section settings from the Inspector.
-    let _ = ed.update(Message::SectionKey(-1));
-    let _ = ed.update(Message::TempoText("Moderato".into()));
-    let _ = ed.update(Message::TempoBpm("92".into()));
-    let _ = ed.update(Message::SubmitTempo);
-    let _ = ed.update(Message::SectionPickup(1, 4));
+    if dorico {
+        for (letter, text) in [('k', "F"), ('t', "Moderato q=92"), ('m', "4/4,1")] {
+            shift(&mut ed, letter);
+            enter_text(&mut ed, text);
+        }
+        let s = &ed.doc.score().sections[&verse];
+        assert_eq!(s.key.fifths, -1);
+        assert_eq!(s.pickup, Some(Fraction::new(1, 4)));
+        let tempo = s.tempo.as_ref().unwrap();
+        assert_eq!((tempo.text.as_deref(), tempo.bpm), (Some("Moderato"), 92.0));
+    } else {
+        let _ = ed.update(Message::SectionKey(-1));
+        let _ = ed.update(Message::TempoText("Moderato".into()));
+        let _ = ed.update(Message::TempoBpm("92".into()));
+        let _ = ed.update(Message::SubmitTempo);
+        let _ = ed.update(Message::SectionPickup(1, 4));
+    }
 
     // Pick-up: one quarter C at the section's start.
     begin(&mut ed, 5);
@@ -279,7 +333,12 @@ fn lead_sheet(profile: Profile) {
     // Bar 1: F G A C (quarters).
     letters(&mut ed, "f g a c");
     // Bar 2: D (half), C (half).
-    if !sibelius {
+    if dorico {
+        // Grace notes on, the note, and off again.
+        plain(&mut ed, KeyCode::Symbol('/'));
+        letters(&mut ed, "e");
+        plain(&mut ed, KeyCode::Symbol('/'));
+    } else if !sibelius {
         // Finale's Alt+G turns the note just typed into a grace note on the
         // next one; the Sibelius one is added below.
         letters(&mut ed, "e");
@@ -291,6 +350,9 @@ fn lead_sheet(profile: Profile) {
     value(&mut ed, 5);
     if sibelius {
         pad(&mut ed, 9); // flat, chosen before the note
+        letters(&mut ed, "b");
+    } else if dorico {
+        plain(&mut ed, KeyCode::Symbol('-'));
         letters(&mut ed, "b");
     } else {
         // Finale sets it after the note: up to a natural and back.
@@ -333,10 +395,10 @@ fn lead_sheet(profile: Profile) {
         ed.input.selected.as_ref().map(|s| s.1.as_str()),
         Some(ids[0].as_str())
     );
-    cmd(&mut ed, 'k');
+    text_key(&mut ed, 'k');
     assert_eq!(
-        ed.text_entry.as_ref().map(|t| t.kind),
-        Some(TextRequest::ChordSymbol)
+        ed.text_entry.as_ref().map(|t| t.popover),
+        Some(Popover::Chords)
     );
     // Pick-up: none; bar 1 F; bar 2 Bb on D; then C7 and F.
     type_text(
@@ -353,7 +415,7 @@ fn lead_sheet(profile: Profile) {
     // Lyrics: a hyphen splits a word, a space moves to the next note.
     let block = block_of_section(&ed, &verse);
     click_event(&mut ed, block, &ids[0]);
-    cmd(&mut ed, 'l');
+    text_key(&mut ed, 'l');
     type_text(
         &mut ed,
         &[
@@ -370,7 +432,7 @@ fn lead_sheet(profile: Profile) {
 
     // A Rehearsal Mark at bar 1.
     click_event(&mut ed, block, &ids[1]);
-    cmd(&mut ed, 'r');
+    text_key(&mut ed, 'r');
     assert_eq!(ed.text_entry.as_ref().unwrap().value, "A");
     let _ = ed.update(Message::TextSubmit);
     assert_eq!(ed.doc.score().sections[&verse].rehearsal_marks.len(), 1);
@@ -508,7 +570,7 @@ fn lead_sheet(profile: Profile) {
     click_event(&mut ed, rb, &ids[0]);
     letters(&mut ed, "c");
     assert!(ed.status.contains("linked repeat"), "{}", ed.status);
-    cmd(&mut ed, 'l');
+    text_key(&mut ed, 'l');
     type_text(&mut ed, &["When ", "even-", "ing ", "falls "]);
     let _ = ed.update(Message::TextSubmit);
     let own = ed.doc.score().arrangement[repeat_entry]
@@ -643,7 +705,7 @@ fn choir_with_finale(profile: Profile) {
         .unwrap();
     assert_eq!(e.articulations, [notare_model::Articulation::Accent]);
     keys(&mut ed, KeyCode::Letter('k'), false, false, true);
-    let _ = ed.update(Message::ListPick(8));
+    let _ = ed.update(Message::PopoverPick(8));
     assert_eq!(ed.doc.score().sections[&verse].key_changes.len(), 1);
 
     // A second section and a linked repeat, so the arrangement reads
@@ -693,7 +755,7 @@ fn choir_with_finale(profile: Profile) {
     assert!(ink(&preview, 900, 900, &format!("choir-preview-{profile:?}")) > 2000);
 }
 
-fn keys(ed: &mut Editor, code: KeyCode, shift: bool, command: bool, alt: bool) {
+pub(crate) fn keys(ed: &mut Editor, code: KeyCode, shift: bool, command: bool, alt: bool) {
     send(
         ed,
         KeyPress::with(
@@ -793,14 +855,17 @@ fn a_four_part_choir_score_with_sibelius_keys() {
         let _ = ed.update(Message::TextSubmit);
     }
     assert_eq!(ed.doc.score().sections[&verse].lyrics.len(), 6);
-    // A Rehearsal Mark, a key change from the K gallery and an
+    // A Rehearsal Mark, a key change from the K popover's list and an
     // articulation from the F10 layout.
     let ids = notes(ed.doc.score(), &verse, &staves[0]);
     let b = block_of_section(&ed, &verse);
     click_event(&mut ed, b, &ids[2]);
     plain(&mut ed, KeyCode::Letter('k'));
-    assert!(ed.shell.list.is_some(), "the key gallery is open");
-    let _ = ed.update(Message::ListPick(8));
+    assert_eq!(
+        ed.text_entry.as_ref().map(|t| t.popover),
+        Some(Popover::Key)
+    );
+    let _ = ed.update(Message::PopoverPick(8));
     assert_eq!(ed.doc.score().sections[&verse].key_changes.len(), 1);
     plain(&mut ed, KeyCode::F(10));
     pad(&mut ed, 6);
@@ -827,6 +892,7 @@ fn sibelius_window_keys() {
     // Comma opens the Command palette; Ctrl+Shift+K no longer does.
     keys(&mut ed, KeyCode::Letter('k'), true, true, false);
     assert!(ed.shell.palette.is_none());
+    plain(&mut ed, KeyCode::Escape);
     plain(&mut ed, KeyCode::Symbol(','));
     assert!(ed.shell.palette.is_some());
     plain(&mut ed, KeyCode::Escape);
@@ -903,17 +969,18 @@ fn finale_window_keys() {
     assert!(ed.shell.find.is_none());
     // Alt+C opens the clefs.
     keys(&mut ed, KeyCode::Letter('c'), false, false, true);
-    assert!(ed.shell.list.is_some());
+    assert_eq!(
+        ed.text_entry.as_ref().map(|t| t.popover),
+        Some(Popover::Clef)
+    );
     plain(&mut ed, KeyCode::Escape);
     assert!(ed.input.active, "the caret stays");
     // Alt+9 asks for a ratio and starts the tuplet on the note just typed.
     keys(&mut ed, KeyCode::Digit(9), false, false, true);
-    let _ = ed.update(Message::FindQuery("nonsense".into()));
-    let _ = ed.update(Message::FindSubmit);
-    assert!(ed.shell.find.is_some(), "it asks again");
-    let _ = ed.update(Message::FindQuery("5:4".into()));
-    let _ = ed.update(Message::FindSubmit);
-    assert!(ed.shell.find.is_none());
+    let _ = ed.update(Message::TextInput("nonsense".into()));
+    let _ = ed.update(Message::TextSubmit);
+    assert!(ed.text_entry.is_some(), "it asks again");
+    enter_text(&mut ed, "5:4");
     let tuplets = &ed.doc.score().sections[&verse].staves["s-voice"].tuplets;
     assert_eq!(tuplets[0].ratio, [5, 4]);
     // Undo after Alt+G brings the note back and forgets the grace note.
@@ -1373,6 +1440,11 @@ fn buttons_do_not_depend_on_the_keypad_layout() {
                 assert_eq!(ed.input.duration, Fraction::new(1, 4));
                 let _ = ed.update(Message::Key(KeyPress::plain(KeyCode::Letter('c'))));
                 let _ = ed.update(Message::Run(Cmd::Accent));
+                if profile.latches() {
+                    // Dorico chooses it for the notes to come.
+                    assert!(ed.is_on(Cmd::Accent));
+                    letters(&mut ed, "d");
+                }
                 let (section, event) = ed.input.selected.clone().expect("a note");
                 let e = {
                     let s = &ed.doc.score().sections[&section];

@@ -24,14 +24,14 @@ E (on): edit: Note; caret s-voice voice 1 at 1/2; selected E5 1/8 at 3/8
 E (off): edit: Note; input on; selected E5 1/8 at 1/4
 Shift+E (on): edit: Add note to chord
 Shift+E (off): edit: Add note to chord
-Ctrl+E (on): text: Expression
-Ctrl+E (off): text: Expression
-Ctrl+Shift+E (on): text: Expression
-Ctrl+Shift+E (off): text: Expression
-Ctrl+Alt+E (on): text: Expression
-Ctrl+Alt+E (off): text: Expression
-Ctrl+Shift+Alt+E (on): text: Expression
-Ctrl+Shift+Alt+E (off): text: Expression
+Ctrl+E (on): popover: Dynamics
+Ctrl+E (off): popover: Dynamics
+Ctrl+Shift+E (on): popover: Dynamics
+Ctrl+Shift+E (off): popover: Dynamics
+Ctrl+Alt+E (on): popover: Dynamics
+Ctrl+Alt+E (off): popover: Dynamics
+Ctrl+Shift+Alt+E (on): popover: Dynamics
+Ctrl+Shift+Alt+E (off): popover: Dynamics
 F (on): edit: Note; caret s-voice voice 1 at 1/2; selected F5 1/8 at 3/8
 F (off): edit: Note; input on; selected F5 1/8 at 1/4
 Shift+F (on): edit: Add note to chord; selected E5 F5 G5 1/8 at 1/4
@@ -46,58 +46,60 @@ Shift+H (on): edit: Line; open lines 1
 Shift+H (off): edit: Line
 I (on): list: Instruments
 I (off): list: Instruments
-K (on): list: Keys
-K (off): list: Keys
-Ctrl+K (on): text: ChordSymbol
-Ctrl+K (off): text: ChordSymbol
-Ctrl+Shift+K (on): text: ChordSymbol
-Ctrl+Shift+K (off): text: ChordSymbol
+K (on): popover: Key
+K (off): popover: Key
+Ctrl+K (on): popover: Chords
+Ctrl+K (off): popover: Chords
+Ctrl+Shift+K (on): popover: Chords
+Ctrl+Shift+K (off): popover: Chords
 Shift+Alt+K (on): says: Sticky tuplets on: each tuplet starts the next
 Shift+Alt+K (off): says: Sticky tuplets on: each tuplet starts the next
-Ctrl+Alt+K (on): text: ChordSymbol
-Ctrl+Alt+K (off): text: ChordSymbol
-Ctrl+Shift+Alt+K (on): text: ChordSymbol
-Ctrl+Shift+Alt+K (off): text: ChordSymbol
+Ctrl+Alt+K (on): popover: Chords
+Ctrl+Alt+K (off): popover: Chords
+Ctrl+Shift+Alt+K (on): popover: Chords
+Ctrl+Shift+Alt+K (off): popover: Chords
 L (on): list: Lines
 L (off): list: Lines
 Shift+L (on): state
 Shift+L (off): state
-Ctrl+L (on): text: Lyric
-Ctrl+L (off): text: Lyric
-Ctrl+Shift+L (on): text: Lyric
-Ctrl+Shift+L (off): text: Lyric
-Ctrl+Alt+L (on): text: Lyric
-Ctrl+Alt+L (off): text: Lyric
-Ctrl+Shift+Alt+L (on): text: Lyric
-Ctrl+Shift+Alt+L (off): text: Lyric
+Ctrl+L (on): popover: Lyrics
+Ctrl+L (off): popover: Lyrics
+Ctrl+Shift+L (on): popover: Lyrics
+Ctrl+Shift+L (off): popover: Lyrics
+Ctrl+Alt+L (on): popover: Lyrics
+Ctrl+Alt+L (off): popover: Lyrics
+Ctrl+Shift+Alt+L (on): popover: Lyrics
+Ctrl+Shift+Alt+L (off): popover: Lyrics
 N (on): state; input off
 N (off): state; input on; caret s-voice voice 1 at 1/4
-Q (on): list: Clefs
-Q (off): list: Clefs
+O (on): says: Force Duration off: notes are split and tied to show the beats; force duration false
+O (off): says: Force Duration off: notes are split and tied to show the beats; force duration false
+Q (on): popover: Clef
+Q (off): popover: Clef
 R (on): edit: Copy; caret s-voice voice 1 at 1/2; selected E5 G5 1/8 at 3/8
 R (off): edit: Copy; selected E5 G5 1/8 at 3/8
-Ctrl+R (on): text: RehearsalMark
-Ctrl+R (off): text: RehearsalMark
-Ctrl+Shift+R (on): text: RehearsalMark
-Ctrl+Shift+R (off): text: RehearsalMark
-Ctrl+Alt+R (on): text: RehearsalMark
-Ctrl+Alt+R (off): text: RehearsalMark
-Ctrl+Shift+Alt+R (on): text: RehearsalMark
-Ctrl+Shift+Alt+R (off): text: RehearsalMark
+Ctrl+R (on): popover: RehearsalMark
+Ctrl+R (off): popover: RehearsalMark
+Ctrl+Shift+R (on): popover: RehearsalMark
+Ctrl+Shift+R (off): popover: RehearsalMark
+Ctrl+Alt+R (on): popover: RehearsalMark
+Ctrl+Alt+R (off): popover: RehearsalMark
+Ctrl+Shift+Alt+R (on): popover: RehearsalMark
+Ctrl+Shift+Alt+R (off): popover: RehearsalMark
 S (on): edit: Line; open lines 1
 S (off): edit: Line
 Shift+S (on): state
 Shift+S (off): state
-T (on): list: Times
-T (off): list: Times
-Ctrl+T (on): text: Technique
-Ctrl+T (off): text: Technique
-Ctrl+Shift+T (on): text: Technique
-Ctrl+Shift+T (off): text: Technique
-Ctrl+Alt+T (on): text: Technique
-Ctrl+Alt+T (off): text: Technique
-Ctrl+Shift+Alt+T (on): text: Technique
-Ctrl+Shift+Alt+T (off): text: Technique
+T (on): popover: Time
+T (off): popover: Time
+Ctrl+T (on): popover: Techniques
+Ctrl+T (off): popover: Techniques
+Ctrl+Shift+T (on): popover: Techniques
+Ctrl+Shift+T (off): popover: Techniques
+Ctrl+Alt+T (on): popover: Tempo
+Ctrl+Alt+T (off): popover: Tempo
+Ctrl+Shift+Alt+T (on): popover: Tempo
+Ctrl+Shift+Alt+T (off): popover: Tempo
 Shift+V (on): edit: Swap voices; caret s-voice voice 2 at 3/8
 Shift+V (off): edit: Swap voices; caret s-voice voice 2 at 3/8
 X (on): edit: Flip

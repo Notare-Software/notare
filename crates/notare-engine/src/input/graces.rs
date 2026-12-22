@@ -37,7 +37,12 @@ impl NoteInput {
             .get(&caret.loc.section)
             .and_then(|s| s.staves.get(&caret.loc.staff))
             .and_then(|c| c.voices.get(caret.loc.voice))
-            .and_then(|v| v.iter().find(|e| e.grace.is_none() && e.at == caret.at))
+            .and_then(|v| {
+                // A rest is about to be written over: the note that takes its
+                // place is the one the grace note leads into.
+                v.iter()
+                    .find(|e| e.grace.is_none() && e.at == caret.at && !e.notes.is_empty())
+            })
             .map(|e| e.id.clone());
         let Some(event) = target else {
             self.pending_graces.push((pitch, kind));

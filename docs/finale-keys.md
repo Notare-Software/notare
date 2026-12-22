@@ -65,6 +65,7 @@ This page is generated; see `apps/desktop/src/cheat_sheet.rs`.
 | Tie to the next note | `T`, `Keypad /` | `T` |
 | Tie to the note before | `Shift+T`, `Ctrl+Keypad /` | `Shift+T` |
 | Flip the stem | `L` | `L` |
+| Force Duration on or off (Notare's own key) | `Shift+O` | `Shift+O` |
 | Automatic stem | `Shift+L` | `Shift+L` |
 | Break or join the beam from the note before | `/` | `/` |
 | Automatic beam | `Shift+/` | `Shift+/` |
@@ -97,7 +98,7 @@ This page is generated; see `apps/desktop/src/cheat_sheet.rs`.
 | --- | --- | --- |
 | Lyrics | `Ctrl+L` | `Ctrl+L` |
 | Chord Symbol | `Ctrl+K` | `Ctrl+K` |
-| Expression | `Ctrl+E` | `Ctrl+E` |
+| Dynamics and Expression | `Ctrl+E`, `X`, `Alt+X` | `Ctrl+E`, `X`, `Alt+X` |
 | Technique | `Ctrl+T` | `Ctrl+T` |
 | Rehearsal Mark | `Ctrl+R` | `Ctrl+R` |
 

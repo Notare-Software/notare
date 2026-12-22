@@ -8,6 +8,7 @@ use notare_engine::input::{KeyPress, PadLayout, Profile};
 
 use crate::commands::Cmd;
 
+mod dorico;
 mod finale;
 mod sibelius;
 
@@ -52,6 +53,7 @@ pub fn of(profile: Profile) -> &'static KeyMap {
         Profile::Sibelius => &sibelius::SIBELIUS,
         Profile::FinaleSimple => &finale::FULL,
         Profile::FinaleLaptop => &finale::LAPTOP,
+        Profile::Dorico => &dorico::DORICO,
     }
 }
 

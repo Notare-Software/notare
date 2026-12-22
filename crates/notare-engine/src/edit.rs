@@ -10,16 +10,17 @@
 //! of step with the commands.
 
 use notare_model::{
-    ArrangementEntry, Articulation, BeamMode, ChordSymbol, Clef, ClefChange, Event, Fraction,
-    Grace, Instrument, Key, KeyChange, Line, Lyric, Note, Pitch, RehearsalMark, Score, Section,
-    StaffContent, StemDirection, Syllabic, Tempo, Text, TextType, TimeChange, TimeSignature,
-    Tuplet, View,
+    ArrangementEntry, Articulation, Barline, BarlineType, BeamMode, ChordSymbol, Clef, ClefChange,
+    Event, Fraction, Grace, Instrument, Key, KeyChange, Line, Lyric, Note, Pitch, RehearsalMark,
+    Score, Section, StaffContent, StemDirection, Syllabic, Tempo, TempoChange, Text, TextType,
+    TimeChange, TimeSignature, Tuplet, View,
 };
 
 use crate::bars;
 use crate::transpose;
 
 mod passage;
+mod time;
 
 /// How many commands undo remembers.
 pub const UNDO_LIMIT: usize = 500;
@@ -44,6 +45,18 @@ pub enum EntryMode {
     Overwrite,
     /// Make room by moving everything after the new note to the right.
     Insert,
+}
+
+/// What Insert mode pushes along.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum InsertScope {
+    /// The voice being typed in.
+    Voice,
+    /// Every voice of the staff.
+    Staff,
+    /// The whole section, with its chord symbols, key changes and so on.
+    #[default]
+    All,
 }
 
 /// Where a lyric is stored: on the section itself, or as the lyrics of one
@@ -283,6 +296,22 @@ pub enum Command {
         pitches: Vec<Pitch>,
         /// Overwrite or Insert.
         mode: EntryMode,
+    },
+    /// Writes a note, chord or rest, pushing later music of `scope` along.
+    /// Music pushed past `until` is cut off, and what follows it stays.
+    InsertEvent {
+        /// Where.
+        loc: Loc,
+        /// Position in the section.
+        at: Fraction,
+        /// Duration.
+        dur: Fraction,
+        /// Concert pitches; none writes a rest.
+        pitches: Vec<Pitch>,
+        /// What moves along.
+        scope: InsertScope,
+        /// Where the pushing stops.
+        until: Option<Fraction>,
     },
     /// Fills a beat with a tuplet of rests, ready to be overwritten note by
     /// note. `ratio` is `[3, 2]` for a triplet.
@@ -570,6 +599,98 @@ pub enum Command {
         /// What to clear.
         passage: Passage,
     },
+    /// Adds pitches to notes and chords, tied on wherever the note they join
+    /// is.
+    AddPitches {
+        /// The section.
+        section: String,
+        /// The notes: the pieces of a note split at a barline, for example.
+        events: Vec<String>,
+        /// Concert pitches.
+        pitches: Vec<Pitch>,
+    },
+    /// Moves notes later in time, or earlier, over what is there. Notes tied
+    /// together move as one, and a tuplet moves whole.
+    MoveInTime {
+        /// The section.
+        section: String,
+        /// The notes.
+        events: Vec<String>,
+        /// How far.
+        by: Fraction,
+    },
+    /// Makes notes longer or shorter: `times` their length, then `plus`.
+    Lengthen {
+        /// The section.
+        section: String,
+        /// The notes.
+        events: Vec<String>,
+        /// Multiplies the length.
+        times: Fraction,
+        /// Adds to the length; negative shortens.
+        plus: Fraction,
+    },
+    /// Cuts notes into separate notes, at a position or every `grid`.
+    Split {
+        /// The section.
+        section: String,
+        /// The notes.
+        events: Vec<String>,
+        /// Cut here, if given.
+        at: Option<Fraction>,
+        /// Otherwise cut at every multiple of this in the bar.
+        grid: Fraction,
+    },
+    /// Draws notes as rhythm slashes, or as notes again.
+    SetSlash {
+        /// The section.
+        section: String,
+        /// The events.
+        events: Vec<String>,
+        /// Slashes or not.
+        slash: bool,
+    },
+    /// Sets or removes a tempo mark at a position; at the start it is the
+    /// section's tempo.
+    SetTempoChange {
+        /// The section.
+        section: String,
+        /// Position in the section.
+        at: Fraction,
+        /// The tempo; `None` removes the change.
+        tempo: Option<Tempo>,
+    },
+    /// Sets the barline at a bar end; `None` goes back to the usual one.
+    SetBarline {
+        /// The section.
+        section: String,
+        /// The bar end.
+        at: Fraction,
+        /// The barline.
+        style: Option<BarlineType>,
+    },
+    /// Adds text at a position, on a staff or for the whole system.
+    AddTextAt {
+        /// The section.
+        section: String,
+        /// The staff; `None` for system text.
+        staff: Option<String>,
+        /// Position in the section.
+        at: Fraction,
+        /// The kind of text.
+        kind: TextType,
+        /// The words.
+        text: String,
+    },
+    /// Changes the words of a text.
+    SetText {
+        /// The section.
+        section: String,
+        /// The text's id.
+        id: String,
+        /// The new words.
+        text: String,
+    },
 }
 
 /// A stretch of music on one or more staves of a section.
@@ -617,10 +738,12 @@ impl Command {
             RenameView { .. } => "Rename view",
             SetViewInstruments { .. } => "Edit view",
             RemoveView { .. } => "Delete view",
-            PlaceEvent { pitches, .. } if pitches.is_empty() => "Rest",
-            PlaceEvent { .. } => "Note",
+            PlaceEvent { pitches, .. } | InsertEvent { pitches, .. } if pitches.is_empty() => {
+                "Rest"
+            }
+            PlaceEvent { .. } | InsertEvent { .. } => "Note",
             PlaceTuplet { .. } => "Tuplet",
-            AddPitch { .. } => "Add note to chord",
+            AddPitch { .. } | AddPitches { .. } => "Add note to chord",
             SetPitch { .. } | SetPitches { .. } => "Change pitch",
             RemovePitch { .. } => "Delete note",
             DeleteEvent { .. } => "Delete",
@@ -647,6 +770,13 @@ impl Command {
             CopyPassage { .. } => "Copy",
             PastePassage { .. } => "Paste",
             ClearPassage { .. } => "Delete",
+            MoveInTime { .. } => "Move notes",
+            Lengthen { .. } => "Change duration",
+            Split { .. } => "Split notes",
+            SetSlash { .. } => "Slashes",
+            SetTempoChange { .. } => "Tempo",
+            SetBarline { .. } => "Barline",
+            AddTextAt { .. } | SetText { .. } => "Text",
         }
     }
 }
@@ -705,6 +835,10 @@ pub struct Document {
     /// Lets a section end in a short bar. Off by default: an edit that leaves
     /// a section's last bar short fills the rest of the bar with rests.
     pub short_last_bars: bool,
+    /// Force Duration, on by default: a typed note is written exactly as
+    /// typed, split only at barlines. Off, it is also split and tied the
+    /// standard way for the meter.
+    pub force_duration: bool,
 }
 
 impl Document {
@@ -717,6 +851,7 @@ impl Document {
             revision: 0,
             saved_revision: 0,
             short_last_bars: false,
+            force_duration: true,
         }
     }
 
@@ -745,7 +880,7 @@ impl Document {
     pub fn apply(&mut self, command: Command) -> Result<Outcome, EditError> {
         let label = command.label();
         let mut next = self.score.clone();
-        let outcome = apply(&mut next, command)?;
+        let outcome = self.run(&mut next, command)?;
         self.finish(&mut next);
         if next != self.score {
             let before = std::mem::replace(&mut self.score, next);
@@ -768,7 +903,7 @@ impl Document {
         let mut next = self.score.clone();
         let outcomes = commands
             .into_iter()
-            .map(|c| apply(&mut next, c))
+            .map(|c| self.run(&mut next, c))
             .collect::<Result<Vec<_>, _>>()?;
         self.finish(&mut next);
         if next != self.score {
@@ -801,12 +936,35 @@ impl Document {
             return self.apply(command);
         }
         let mut next = self.score.clone();
-        let outcome = apply(&mut next, command)?;
+        let outcome = self.run(&mut next, command)?;
         self.finish(&mut next);
         if next != self.score {
             self.score = next;
             self.redo.clear();
             self.revision += 1;
+        }
+        Ok(outcome)
+    }
+
+    /// Applies one command, and with Force Duration off writes its notes the
+    /// standard way for the meter.
+    fn run(&self, next: &mut Score, command: Command) -> Result<Outcome, EditError> {
+        use Command::*;
+        let section = match &command {
+            PlaceEvent { loc, .. } | InsertEvent { loc, .. } => Some(loc.section.clone()),
+            SetDuration { section, .. } | MoveInTime { section, .. } | Lengthen { section, .. } => {
+                Some(section.clone())
+            }
+            _ => None,
+        }
+        .filter(|_| !self.force_duration);
+        let old = section
+            .as_ref()
+            .and_then(|id| next.sections.get(id))
+            .cloned();
+        let outcome = apply(next, command)?;
+        if let Some(s) = section.and_then(|id| next.sections.get_mut(&id)) {
+            time::split_for_meter(s, old.as_ref());
         }
         Ok(outcome)
     }
@@ -1337,6 +1495,46 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
             out.event = Some((loc.section.clone(), id));
             out.next_at = Some(end);
         }
+        InsertEvent {
+            loc,
+            at,
+            dur,
+            pitches,
+            scope,
+            until,
+        } => {
+            check_staff(score, &loc.staff)?;
+            if loc.voice > 3 {
+                return Err(EditError::Invalid("there are four voices"));
+            }
+            if dur <= Fraction::ZERO || at < Fraction::ZERO {
+                return Err(EditError::Invalid("a note needs a positive duration"));
+            }
+            let section = section_mut(score, &loc.section)?;
+            let until = until.filter(|u| *u > at);
+            if scope == InsertScope::All && until.is_none() {
+                shift_after(section, at, dur);
+            } else {
+                let locs: Vec<Loc> = passage::voices(section)
+                    .into_iter()
+                    .flat_map(|(staff, n)| (0..n).map(move |v| (staff.clone(), v)))
+                    .filter(|(staff, v)| match scope {
+                        InsertScope::Voice => *staff == loc.staff && *v == loc.voice,
+                        InsertScope::Staff => *staff == loc.staff,
+                        InsertScope::All => true,
+                    })
+                    .map(|(staff, voice)| Loc {
+                        section: loc.section.clone(),
+                        staff,
+                        voice,
+                    })
+                    .collect();
+                time::open_gap(section, &locs, at, dur, until)?;
+            }
+            let (id, end) = place(section, &loc, at, dur, pitches);
+            out.event = Some((loc.section.clone(), id));
+            out.next_at = Some(end);
+        }
         PlaceTuplet {
             loc,
             at,
@@ -1854,6 +2052,153 @@ pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> 
             passage::clear(section_mut(score, &passage.section)?, &passage);
             out.next_at = Some(passage.from);
         }
+        AddPitches {
+            section,
+            events,
+            pitches,
+        } => {
+            for event in &events {
+                let ev = event_mut(score, &section, event)?;
+                let tie = !ev.notes.is_empty() && ev.notes.iter().all(|n| n.tie);
+                for p in &pitches {
+                    if !ev.notes.iter().any(|n| n.pitch == *p) {
+                        ev.notes.push(Note { tie, ..note(*p) });
+                    }
+                }
+                ev.notes.sort_by_key(|n| n.pitch.midi());
+            }
+            out.event = events.into_iter().next().map(|e| (section, e));
+        }
+        MoveInTime {
+            section,
+            events,
+            by,
+        } => {
+            time::move_by(section_mut(score, &section)?, &section, &events, by)?;
+        }
+        Lengthen {
+            section,
+            events,
+            times,
+            plus,
+        } => {
+            time::set_lengths(section_mut(score, &section)?, &section, &events, |d| {
+                Fraction::new(d.num() * times.num(), d.den() * times.den()) + plus
+            })?;
+        }
+        Split {
+            section,
+            events,
+            at,
+            grid,
+        } => {
+            if grid <= Fraction::ZERO {
+                return Err(EditError::Invalid("the grid must be positive"));
+            }
+            let s = section_mut(score, &section)?;
+            let bars = s.clone();
+            let any = time::split(s, &section, &events, |from, to| match at {
+                Some(at) => vec![at],
+                None => {
+                    let mut cuts = Vec::new();
+                    let mut x = bar_at(&bars, from).0;
+                    while x < to {
+                        cuts.push(x);
+                        x = (x + grid).min(bar_at(&bars, x).1);
+                    }
+                    cuts
+                }
+            })?;
+            if !any {
+                return Err(EditError::Invalid(
+                    "these notes are no longer than the grid; Alt+[ makes it finer",
+                ));
+            }
+        }
+        SetSlash {
+            section,
+            events,
+            slash,
+        } => {
+            for id in &events {
+                event_mut(score, &section, id)?.slash = slash;
+            }
+        }
+        SetTempoChange { section, at, tempo } => {
+            if tempo
+                .as_ref()
+                .is_some_and(|t| t.bpm.is_nan() || t.bpm <= 0.0)
+            {
+                return Err(EditError::Invalid("tempo must be positive"));
+            }
+            let s = section_mut(score, &section)?;
+            if at <= Fraction::ZERO {
+                s.tempo = tempo;
+            } else {
+                s.tempo_changes.retain(|c| c.at != at);
+                if let Some(tempo) = tempo {
+                    s.tempo_changes.push(TempoChange { at, tempo });
+                    s.tempo_changes.sort_by_key(|c| c.at);
+                }
+            }
+        }
+        SetBarline { section, at, style } => {
+            let s = section_mut(score, &section)?;
+            s.barlines.retain(|b| b.at != at);
+            if let Some(barline_type) = style {
+                s.barlines.push(Barline {
+                    at,
+                    barline_type,
+                    extra: Default::default(),
+                });
+                s.barlines.sort_by_key(|b| b.at);
+            }
+        }
+        AddTextAt {
+            section,
+            staff,
+            at,
+            kind,
+            text,
+        } => {
+            if text.trim().is_empty() {
+                return Err(EditError::Invalid("text is empty"));
+            }
+            if let Some(staff) = &staff {
+                check_staff(score, staff)?;
+            }
+            let s = section_mut(score, &section)?;
+            let id = unique_in(
+                s.texts.iter().map(|t| t.id.as_str()),
+                "t",
+                s.texts.len() + 1,
+            );
+            s.texts.push(Text {
+                id: id.clone(),
+                text_type: kind,
+                text,
+                event: None,
+                system: staff.is_none(),
+                staff,
+                at: Some(at),
+                placement: None,
+                offset: None,
+                extra: Default::default(),
+            });
+            out.id = Some(id);
+        }
+        SetText { section, id, text } => {
+            if text.trim().is_empty() {
+                return Err(EditError::Invalid("text is empty"));
+            }
+            section_mut(score, &section)?
+                .texts
+                .iter_mut()
+                .find(|t| t.id == id)
+                .ok_or_else(|| EditError::NotFound(id.clone()))?
+                .text = text;
+            out.id = Some(id);
+        }
     }
     Ok(out)
 }
@@ -2249,6 +2594,12 @@ fn next_event_number(section: &Section) -> u64 {
         .max()
         .unwrap_or(0)
         + 1
+}
+
+/// The events tied together with the one at `index` of a voice, as indexes.
+pub fn tied_chain(voice: &[Event], index: usize) -> std::ops::RangeInclusive<usize> {
+    let (first, last) = time::chain(voice, index);
+    first..=last
 }
 
 /// Finds an event: (staff id, voice, index).

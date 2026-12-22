@@ -16,8 +16,8 @@ C (on): edit: Note; caret s-voice voice 1 at 1/2; selected C5 1/8 at 3/8
 C (off): edit: Note; input on; selected C6 1/8 at 1/4
 Shift+C (on): edit: Add note to chord; selected E5 G5 C6 1/8 at 1/4
 Shift+C (off): edit: Add note to chord; selected E5 G5 C6 1/8 at 1/4
-Alt+C (on): list: Clefs
-Alt+C (off): list: Clefs
+Alt+C (on): popover: Clef
+Alt+C (off): popover: Clef
 D (on): edit: Note; caret s-voice voice 1 at 1/2; selected D5 1/8 at 3/8
 D (off): edit: Note; input on; selected D5 1/8 at 1/4
 Shift+D (on): edit: Add note to chord; selected D5 E5 G5 1/8 at 1/4
@@ -26,8 +26,8 @@ E (on): edit: Note; caret s-voice voice 1 at 1/2; selected E5 1/8 at 3/8
 E (off): edit: Note; input on; selected E5 1/8 at 1/4
 Shift+E (on): edit: Add note to chord
 Shift+E (off): edit: Add note to chord
-Ctrl+E (on): text: Expression
-Ctrl+E (off): text: Expression
+Ctrl+E (on): popover: Dynamics
+Ctrl+E (off): popover: Dynamics
 Alt+E (on): edit: Change pitch; selected Fb5 Abb5 1/8 at 1/4
 Alt+E (off): edit: Change pitch; selected Fb5 Abb5 1/8 at 1/4
 F (on): edit: Note; caret s-voice voice 1 at 1/2; selected F5 1/8 at 3/8
@@ -46,30 +46,36 @@ Ctrl+Alt+G (on): edit: Grace note; selected A5 1/8 at 1/4
 Ctrl+Alt+G (off): edit: Grace note; selected A5 1/8 at 1/4
 Ctrl+Shift+Alt+G (on): edit: Grace note; selected A5 1/8 at 1/4
 Ctrl+Shift+Alt+G (off): edit: Grace note; selected A5 1/8 at 1/4
-Ctrl+K (on): text: ChordSymbol
-Ctrl+K (off): text: ChordSymbol
-Alt+K (on): list: Keys
-Alt+K (off): list: Keys
+Ctrl+K (on): popover: Chords
+Ctrl+K (off): popover: Chords
+Alt+K (on): popover: Key
+Alt+K (off): popover: Key
 L (on): edit: Flip
 L (off): edit: Flip
 Shift+L (on): edit: Add note to chord
 Shift+L (off): edit: Add note to chord
-Ctrl+L (on): text: Lyric
-Ctrl+L (off): text: Lyric
+Ctrl+L (on): popover: Lyrics
+Ctrl+L (off): popover: Lyrics
 N (on): edit: Add note to chord
 N (off): edit: Add note to chord
+Shift+O (on): says: Force Duration off: notes are split and tied to show the beats; force duration false
+Shift+O (off): says: Force Duration off: notes are split and tied to show the beats; force duration false
 R (on): edit: Rest; selected rest 1/8 at 1/4
 R (off): edit: Rest; selected rest 1/8 at 1/4
-Ctrl+R (on): text: RehearsalMark
-Ctrl+R (off): text: RehearsalMark
+Ctrl+R (on): popover: RehearsalMark
+Ctrl+R (off): popover: RehearsalMark
 T (on): edit: Tie
 T (off): edit: Tie
 Shift+T (on): says: A tie joins two notes of the same pitch
 Shift+T (off): says: A tie joins two notes of the same pitch
-Ctrl+T (on): text: Technique
-Ctrl+T (off): text: Technique
-Alt+T (on): list: Times
-Alt+T (off): list: Times
+Ctrl+T (on): popover: Techniques
+Ctrl+T (off): popover: Techniques
+Alt+T (on): popover: Time
+Alt+T (off): popover: Time
+X (on): popover: Dynamics
+X (off): popover: Dynamics
+Alt+X (on): popover: Dynamics
+Alt+X (off): popover: Dynamics
 0 (on): edit: Rest; caret s-voice voice 1 at 1/2; selected rest 1/8 at 3/8
 0 (off): edit: Rest; selected rest 1/8 at 1/4
 Alt+0 (on): edit: Change duration; caret s-voice voice 1 at 33/128; selected E5 G5 1/128 at 1/4
@@ -152,8 +158,8 @@ Shift+9 (on): edit: Add note to chord; selected D4 E5 G5 1/8 at 1/4
 Shift+9 (off): edit: Add note to chord; selected D4 E5 G5 1/8 at 1/4
 Ctrl+Shift+9 (on): edit: Add note to chord; selected E5 G5 A6 1/8 at 1/4
 Ctrl+Shift+9 (off): edit: Add note to chord; selected E5 G5 A6 1/8 at 1/4
-Alt+9 (on): asks for a tuplet ratio
-Alt+9 (off): asks for a tuplet ratio
+Alt+9 (on): popover: Tuplet
+Alt+9 (off): popover: Tuplet
 Keypad 0 (on): edit: Rest; caret s-voice voice 1 at 1/2; selected rest 1/8 at 3/8
 Keypad 0 (off): edit: Rest; selected rest 1/8 at 1/4
 Keypad 1 (on): state; duration 1/64 dots 0
@@ -174,8 +180,8 @@ Keypad 8 (on): state; duration 2/1 dots 0
 Keypad 8 (off): state; duration 2/1 dots 0
 Keypad 9 (on): edit: Tuplet; caret s-voice voice 1 at 1/3; selected E5 G5 1/12 at 1/4
 Keypad 9 (off): edit: Tuplet; input on; caret s-voice voice 1 at 1/3; selected E5 G5 1/12 at 1/4
-Alt+Keypad 9 (on): asks for a tuplet ratio
-Alt+Keypad 9 (off): asks for a tuplet ratio
+Alt+Keypad 9 (on): popover: Tuplet
+Alt+Keypad 9 (off): popover: Tuplet
 Keypad Dot (on): edit: Change duration; caret s-voice voice 1 at 7/16; selected E5 G5 3/16 at 1/4
 Keypad Dot (off): edit: Change duration; selected E5 G5 3/16 at 1/4; duration 1/8 dots 1
 Keypad Enter (on): edit: Note; caret s-voice voice 1 at 1/2; selected B4 1/8 at 3/8

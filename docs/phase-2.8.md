@@ -1,4 +1,4 @@
-# Phase 2.8: Dorico experience (planned)
+# Phase 2.8: Dorico experience (done)
 
 From the roadmap: give Dorico users a home by adding a third key map,
 alongside Sibelius and Finale. Dorico's defaults are built for a laptop
@@ -8,7 +8,8 @@ of what the map needs (overwrite and Insert entry, tuplets of any ratio,
 grace notes, voices, rests that fill gaps in voice 1, splitting at
 barlines), so most of this phase is the key map and a popover layer.
 Popovers are an app-wide feature: Sibelius and Finale users get them too, on
-the keys they already use.
+the keys they already use. Every key is in the
+[Dorico cheat sheet](dorico-keys.md).
 
 **Gate:** a Dorico user enters the Phase 2 lead sheet and choir score using
 only Dorico's default keys, and no key does something other than what
@@ -77,7 +78,7 @@ does with them:
 | Insert mode; cycle its scope; set a stop position | I; Alt+I; Shift+Alt+I |
 | Pitch before duration | K |
 | Lock duration: re-pitch an existing rhythm | L |
-| Force Duration on or off (see section 3) | O |
+| Force Duration on or off (on by default; see section 3) | O |
 | Tuplet popover (`3:2`, `3:2e`, `5:4x`); end the tuplet | `;`; `:` |
 | Grace notes on or off; slashed or not | `/`; Alt+/ |
 | New voice; new slash voice; next voice | Shift+V; Shift+Alt+V; V |
@@ -86,8 +87,9 @@ does with them:
 | Grid finer or coarser | Alt+[, Alt+] |
 
 Articulations, pressed before or after the note: `[` accent, `]` staccato,
-`'` marcato, `#` tenuto (`\` on macOS), `}` staccatissimo, `{` stressed,
-`@` unstressed (`"` on macOS), `~` tenuto-staccato (`|` on macOS).
+`'` marcato, `#` or `\` tenuto, `}` staccatissimo, `~` or `|`
+tenuto-staccato. Stressed (`{`) and unstressed (`@`, or `"` on macOS) do
+nothing until the file format has them; see the [backlog](backlog.md).
 
 ### Editing
 
@@ -112,31 +114,33 @@ Articulations, pressed before or after the note: `[` accent, `]` staccato,
 
 One small text field opens at the caret or selection, takes a short entry
 and closes on Return; Esc cancels. The field and what it understands are the
-same in every key map; only the key that opens it differs. Return writes to
-every staff of the selected instruments and Alt+Return to the selected staves
-or voice only.
+same in every key map; only the key that opens it differs. Return writes one
+dynamic or technique for each selected instrument, and holds on every staff of
+it; Alt+Return writes to each selected staff and to no other. An entry the
+popover can't read stays in the field with the reason under it. Dynamics
+typed at the caret, where there is no note yet, go on the next note typed.
 In the Dorico profile, selecting an existing item and pressing Return reopens
 its popover. Return has other jobs in Sibelius and Finale, so there a
 double-click on the item reopens it. Space
-and Shift+Space move a chord symbol, fingering or figured bass popover by
-beat or note, and Tab and Shift+Tab by bar.
+and Shift+Space move the Chord Symbols popover by beat or note, and Tab and
+Shift+Tab by bar.
 
 | Popover | Dorico key | Entries to parse first |
 | --- | --- | --- |
 | Dynamics | Shift+D | `p` to `fff`, `sfz`, `mp<f`, `<`, `>`, `cresc`, `dim` |
 | Key signature | Shift+K | `Eb`, `f#` (lower case is minor) |
-| Time signature and pick-up | Shift+M | `3/4`, `6/8`, `2+3/8`, `4/4,1` |
+| Time signature and pick-up | Shift+M | `3/4`, `6/8`, `C`, `4/4,1` |
 | Tempo | Shift+T | `Allegro`, `q=120`, `rit.`, `a tempo` |
 | Clef and octave lines | Shift+C | `treble`, `bass`, `alto`, `8va` |
-| Bars and barlines | Shift+B | `2`, `-2`, `2q`, `\|`, `\|\|` |
-| Ornaments, arpeggios, glissandi | Shift+O | `tr`, `tr m3`, `arp`, `gliss` |
+| Bars and barlines | Shift+B | `2`, `-2`, `\|`, `\|\|`, `\|]`, `dashed` |
+| Ornaments and glissandi | Shift+O | `tr`, `gliss` |
 | Playing techniques | Shift+P | `pizz`, `arco` |
 | Holds and pauses | Shift+H | `fermata`, `caesura`, `breath` |
-| Repeats and tremolos | Shift+R | `//`, `///2` |
+| Repeats and tremolos | Shift+R | waits for file format v2 |
 | Text (staff, system) | Shift+X, Shift+Alt+X | free text |
-| Lyrics | Shift+L | Space ends a word, `-` continues it, `_` elides |
+| Lyrics | Shift+L | Space ends a word, `-` continues it, `_` joins two words on one note |
 | Chord symbols | Shift+Q | `Cmaj7`, `F#m7b5`, `G/B` |
-| Fingering | Shift+F | `3`, `1,3,5` |
+| Fingering | Shift+F | waits for file format v2 |
 | Rehearsal mark | Shift+A | (Return adds the next mark) |
 | Note tools (add intervals, transpose) | Shift+I | `3`, `-6`, `t3`, `t-min6` |
 
@@ -158,11 +162,22 @@ field to pick from.
 | Lyrics | Ctrl+L | Ctrl+L |
 | Chord symbols | Ctrl+K | Ctrl+K |
 | Rehearsal mark | Ctrl+R | Ctrl+R |
-| Tempo and the others | To decide | To decide |
+| Tempo | Ctrl+Alt+T | No key |
+| Bars, ornaments, holds, text and note tools | No key | No key |
 
-For those still to decide, follow the key Sibelius or Finale uses itself
-where it is free; otherwise the popover has no key there. The ribbon button,
-the menu and the Command palette open the same popover in every key map.
+Finale also opens Dynamics with X and Alt+X, its own expression keys. A
+popover with no key there is still on the ribbon, in the menus and in the
+Command palette, which open the same popover in every key map.
+
+### Waiting for file format v2
+
+File format v1 stays frozen in this phase. Entries that need something it
+does not hold are in the [backlog](backlog.md): fingerings (Shift+F),
+tremolos and bar repeats (Shift+R), arpeggios, ornaments other than a plain
+trill, stressed and unstressed marks, meters written in groups (`2+3/8`),
+short bars in the middle of a section (`2q`) and an open key signature.
+Shift+F and Shift+R say so in the status bar, and a popover says so when one
+of these is typed into it.
 
 ## 3. Work, in priority order
 
@@ -183,21 +198,26 @@ the menu and the Command palette open the same popover in every key map.
    and Alt+M, R, F, respelling and splitting.
 6. **Lock duration** (re-pitch over an existing rhythm, ending at the last
    note on the staff), shared with Sibelius's re-input pitches in Phase 2.6.
-7. **Force Duration, in every profile.** A toggle during note input. Off,
-   Notare writes a typed value the standard way for the meter (a half note
-   on beat 2 of 4/4 becomes two tied quarters). On, the note is written
-   exactly as typed (one half note). The file stores what is shown, with no
-   flag on the note, so later edits treat it like any other note. The
-   toggle is on the Note Input tab and in the palette for every profile;
-   the Dorico profile binds it to O.
-8. **Force Duration keys in the other profiles (add-on).** Neither
-   Sibelius nor Finale has a Force Duration key, so each profile gets one:
+7. **Force Duration, in every profile.** An app-wide setting that works the
+   same way in every key map; only the key differs. It is **on** by default:
+   the note is written exactly as typed (one half note on beat 2 of 4/4) and
+   split only at barlines, as Notare has always done. Off, Notare writes a
+   typed value the standard way for the meter (that half note becomes two
+   tied quarters). The file stores what is shown, with no flag on the note,
+   so later edits treat it like any other note. The toggle is on the Note
+   Input tab and in the palette, and Notare remembers it. Dorico itself
+   starts with it off.
+8. **Force Duration keys.** O in the Dorico profile, as in Dorico. Neither
+   Sibelius nor Finale has a Force Duration key, so each gets one:
    O in the Sibelius profile, where O is free, and Shift+O in the Finale
    profile, because O already hides or shows the note in Finale's Simple
    Entry. Both show the same caret state and Note Input tab toggle as
    Dorico's.
-9. **Caret shapes.** Show Insert, chord, lock, Force Duration and grace states on the caret
-   itself, as Dorico does, and in the status bar.
+9. **Caret shapes.** Each state shows on the caret itself, and in the status
+   bar: a bar across each end for Insert, a plus at the top for chords, a
+   block in the middle for rests, dots for Lock duration and half the height
+   for grace notes. Force Duration is on by default, so the caret shows when
+   it is **off**, with a ring at the foot.
 10. **Later, with Phase 3 playback:** Space and P to play, Alt+P to move the
    playhead, F7 and F9 to wind, Ctrl+R to record MIDI.
 
@@ -211,7 +231,24 @@ has Edit and Preview only, and its page view arrives in Phase 4, so the
 Dorico profile leaves Ctrl+1 to Ctrl+5 unbound for now. They are revisited
 once Notare has pages, print and playback to switch between.
 
-## 5. Behaviors to keep
+## 5. What was built, and how the gate was met
+
+- `cargo test -p notare-desktop gate` enters the lead sheet and the choir
+  score with Dorico's keys only, and opens the time signature, key signature,
+  clef, tempo and dynamics popovers from the ribbon, the Command palette and
+  each key map's own key.
+- `crates/notare-engine/tests/key-maps/dorico.txt` records what every note
+  input key does, and the cheat sheet's own tests check that each key it
+  lists does something and that no working key is missing from it.
+- Clicking a dynamic, text, line, tempo, clef, key or time signature,
+  Rehearsal Mark or Chord Symbol on the score selects it. Delete removes it
+  where it can be removed.
+- Known differences from Dorico: the caret covers one staff, three and four
+  dots are written as tied notes (file format v1 has up to two dots), Force
+  Duration starts on, and the entries that wait for file format v2 say that
+  they are not supported yet.
+
+## 6. Behaviors to keep
 
 - Every default works without a numeric keypad.
 - One modifier grammar: Alt changes the selection, Shift+Alt changes its

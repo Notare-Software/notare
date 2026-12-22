@@ -123,8 +123,8 @@ impl NoteInput {
             // ---- Tuplets
             Digit(9) if plain => self.start_tuplet(doc, [3, 2]),
             Pad(PadKey::Digit(9)) if plain && !laptop => self.start_tuplet(doc, [3, 2]),
-            Digit(9) if alt => Ok(Effect::TupletRatio),
-            Pad(PadKey::Digit(9)) if alt && !laptop => Ok(Effect::TupletRatio),
+            Digit(9) if alt => Ok(Effect::Popover(Popover::Tuplet)),
+            Pad(PadKey::Digit(9)) if alt && !laptop => Ok(Effect::Popover(Popover::Tuplet)),
             // ---- Chords
             Digit(d @ 1..=8) if plain => self.stack(doc, d, true),
             Digit(d @ 2..=9) if shift && !laptop => self.stack(doc, d, false),
@@ -182,14 +182,18 @@ impl NoteInput {
             Symbol('`' | '~') if m.shift && m.alt && !m.command && laptop => {
                 Ok(self.ask_articulation(ArticulationKey::Sticky))
             }
-            Letter('l') if command => Ok(Effect::Request(TextRequest::Lyric)),
-            Letter('k') if command => Ok(Effect::Request(TextRequest::ChordSymbol)),
-            Letter('e') if command => Ok(Effect::Request(TextRequest::Expression)),
-            Letter('t') if command => Ok(Effect::Request(TextRequest::Technique)),
-            Letter('r') if command => Ok(Effect::Request(TextRequest::RehearsalMark)),
-            Letter('c') if alt => Ok(Effect::Gallery(Gallery::Clefs)),
-            Letter('k') if alt => Ok(Effect::Gallery(Gallery::Keys)),
-            Letter('t') if alt => Ok(Effect::Gallery(Gallery::Times)),
+            Letter('l') if command => Ok(Effect::Popover(Popover::Lyrics)),
+            Letter('k') if command => Ok(Effect::Popover(Popover::Chords)),
+            Letter('e') if command => Ok(Effect::Popover(Popover::Dynamics)),
+            // Finale's Expression tool.
+            Letter('x') if plain || alt => Ok(Effect::Popover(Popover::Dynamics)),
+            // Finale has no Force Duration, and O hides a note there.
+            Letter('o') if shift => Ok(self.toggle_force_duration(doc)),
+            Letter('t') if command => Ok(Effect::Popover(Popover::Techniques)),
+            Letter('r') if command => Ok(Effect::Popover(Popover::RehearsalMark)),
+            Letter('c') if alt => Ok(Effect::Popover(Popover::Clef)),
+            Letter('k') if alt => Ok(Effect::Popover(Popover::Key)),
+            Letter('t') if alt => Ok(Effect::Popover(Popover::Time)),
             // ---- Moving
             Up | Down if m.alt && !m.command => {
                 let step = if m.shift { 7 } else { 1 };
@@ -247,6 +251,20 @@ impl NoteInput {
             return Ok(Effect::Status("Select a note first".into()));
         };
         let follow = self.just_typed(doc.score()).is_some();
+        if follow && self.pieces_of(doc.score(), &section, &event).len() > 1 {
+            // The note was split: all of its pieces are one note here.
+            let (_, at) = locate(doc.score(), &section, &event)?;
+            let out = doc.apply(Command::Lengthen {
+                section,
+                events: vec![event],
+                times: Fraction::ZERO,
+                plus: dur,
+            })?;
+            if let Some(c) = &mut self.caret {
+                c.at = at + dur;
+            }
+            return Ok(Effect::Edited(out));
+        }
         let out = doc.apply(Command::SetDuration {
             section,
             event,
@@ -273,7 +291,11 @@ impl NoteInput {
         let Some((section, event)) = self.just_typed(doc.score()) else {
             return self.toggle_dot(doc);
         };
-        let dur = event_ref(doc.score(), &section, &event)?.dur;
+        // A note split at a barline or for the meter is as long as all of it.
+        let mut dur = Fraction::ZERO;
+        for piece in self.pieces_of(doc.score(), &section, &event) {
+            dur = dur + event_ref(doc.score(), &section, &piece)?.dur;
+        }
         let undotted = Fraction::new(dur.num() * 2, dur.den() * 3);
         let new = if dur.num() % 3 == 0 && edit::is_plain(undotted) {
             undotted
@@ -383,7 +405,11 @@ impl NoteInput {
 
     /// Ctrl+Up and Down: the next note of the chord, then the staff above or
     /// below.
-    fn chord_or_staff(&mut self, doc: &mut Document, up: bool) -> Result<Effect, EditError> {
+    pub(super) fn chord_or_staff(
+        &mut self,
+        doc: &mut Document,
+        up: bool,
+    ) -> Result<Effect, EditError> {
         let score = doc.score();
         if let Some((section, event)) = &self.selected {
             let n = event_ref(score, section, event)?.notes.len();
@@ -520,7 +546,7 @@ impl NoteInput {
     // ---- Stems and beams ----
 
     /// The selected events: a passage's, or the one selected.
-    fn chosen(&self, score: &Score) -> Option<(String, Vec<String>)> {
+    pub(super) fn chosen(&self, score: &Score) -> Option<(String, Vec<String>)> {
         let Some(r) = &self.range else {
             return self.selected.clone().map(|(s, e)| (s, vec![e]));
         };

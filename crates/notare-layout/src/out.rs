@@ -1,6 +1,7 @@
 //! A display list under construction, with its vertical extent so staves and
 //! lines can be stacked without collisions.
 
+use crate::MarkRef;
 use crate::display::{Align, Item, PathOp, TextStyle};
 use crate::metrics::GlyphMetrics;
 use crate::text::text_width;
@@ -119,6 +120,8 @@ pub(crate) struct Out {
     pub marks: Vec<Mark>,
     /// The x range of every bar line drawn on this staff.
     pub barlines: Vec<(f32, f32)>,
+    /// What the editor can select, with the arrangement entry it is in.
+    pub refs: Vec<(usize, MarkRef, Rect)>,
 }
 
 impl Out {
@@ -131,6 +134,16 @@ impl Out {
     fn ink_box(&mut self, r: Rect) {
         self.extend(r.y0, r.y1);
         self.ink.push(r);
+    }
+
+    /// Draws something the editor can select, and remembers where it is.
+    pub fn selectable(&mut self, entry: usize, what: MarkRef, draw: impl FnOnce(&mut Out)) {
+        let from = self.ink.len();
+        draw(self);
+        let rect = self.ink[from..].iter().copied().reduce(|a, b| a.union(&b));
+        if let Some(rect) = rect {
+            self.refs.push((entry, what, rect));
+        }
     }
 
     /// Records a placed mark drawn with the pieces `parts`.
@@ -415,6 +428,11 @@ impl Out {
         other
             .barlines
             .extend(self.barlines.into_iter().map(|(a, b)| (a + dx, b + dx)));
+        other.refs.extend(
+            self.refs
+                .into_iter()
+                .map(|(entry, what, r)| (entry, what, r.shifted(dx, dy))),
+        );
         for item in self.items {
             other.items.push(shift(item, dx, dy));
         }

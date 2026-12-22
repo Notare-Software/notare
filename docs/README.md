@@ -19,9 +19,10 @@
 - [Phase 2.7](phase-2.7.md): done. The Finale experience: Finale's Full
   keyboard and Laptop key sets, and the keys Finale users expect. The
   [Finale cheat sheet](finale-keys.md) lists them all.
-- [Phase 2.8](phase-2.8.md): planned. The Dorico experience: a third key
-  map with Dorico's number-row durations and caret, and popovers for
-  typing markings in every key map.
+- [Phase 2.8](phase-2.8.md): done. The Dorico experience: a third key map
+  with Dorico's number-row durations and caret, and popovers for typing
+  markings in every key map. The [Dorico cheat sheet](dorico-keys.md) lists
+  its keys.
 - [Backlog](backlog.md): ideas held for later evaluation, not yet in a
   phase.
 - [Design system](design.md): the logo, brand colors, app icons, and how the
