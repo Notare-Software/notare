@@ -3,7 +3,7 @@
 //! opened from the ribbon, the Command palette and each key map's keys.
 
 use iced::keyboard::Modifiers;
-use notare_engine::input::{KeyCode, KeyPress, Marking, Mods, Popover, Profile};
+use notare_engine::input::{Action, KeyCode, KeyPress, Marking, Mods, Popover, Profile};
 use notare_engine::templates::Template;
 use notare_model::{Clef, Fraction, TimeSignature};
 
@@ -272,7 +272,10 @@ fn every_popover_is_on_the_ribbon() {
     let on_ribbon: Vec<Popover> = Tab::ALL
         .into_iter()
         .flat_map(crate::ribbon::commands)
-        .filter_map(Cmd::popover)
+        .filter_map(|c| match c.action() {
+            Some(Action::Popover(popover)) => Some(popover),
+            _ => None,
+        })
         .collect();
     for popover in Popover::ALL {
         assert!(on_ribbon.contains(&popover), "{popover:?}");

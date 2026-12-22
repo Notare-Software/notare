@@ -17,7 +17,7 @@ use crate::app::{
     PreviewMessage, ScoreMessage, SectionMessage, ZoomMessage,
 };
 use crate::board::BlockKind;
-use crate::commands::{Cmd, duration};
+use crate::commands::{Cmd, When, duration};
 use crate::keymaps;
 use crate::style::{Density, Look};
 
@@ -270,22 +270,40 @@ impl Editor {
     /// Whether a command can run now. Commands a later phase adds are shown
     /// but never enabled.
     pub fn can(&self, cmd: Cmd) -> bool {
-        use Cmd::*;
         if cmd.later().is_some() {
             return false;
         }
-        let edit = self.editing();
-        let entry = self.block().and_then(|b| b.entry).is_some();
+        let edit = self.mode == Mode::Edit;
         let section = self.selected_section().is_some();
+        let selection = self.input.selected.is_some() || self.input.range.is_some();
+        match cmd.when() {
+            When::Always => true,
+            When::Writable => !self.read_only,
+            When::Edit => edit,
+            When::EditAndSection => edit && section,
+            When::EditAndSelection => edit && selection,
+            When::Editing => self.editing(),
+            When::Selection => self.editing() && selection,
+            When::Place => self.editing() && (section || self.input.caret.is_some()),
+            When::Section => self.editing() && section,
+            When::Entry => self.editing() && self.block().and_then(|b| b.entry).is_some(),
+            When::Own => self.can_by_own_rule(cmd),
+        }
+    }
+
+    /// The commands with a rule of their own ([`When::Own`]).
+    fn can_by_own_rule(&self, cmd: Cmd) -> bool {
+        use Cmd::*;
+        let edit = self.editing();
+        let entry = self.block().and_then(|b| b.entry);
         match cmd {
-            Save | SaveAs => !self.read_only,
             // An option of one key map.
             LaptopKeys => keymaps::of(self.input.profile)
                 .options
                 .iter()
                 .any(|(c, _)| *c == cmd),
-            Undo => self.doc.undo_label().is_some(),
-            Redo => self.doc.redo_label().is_some(),
+            Undo | UndoHistory => self.doc.undo_label().is_some(),
+            Redo | RedoHistory => self.doc.redo_label().is_some(),
             RemoveInstrument => edit && self.current_instrument().is_some(),
             InstrumentUp => edit && self.current_instrument().is_some_and(|i| i > 0),
             InstrumentDown => {
@@ -295,52 +313,18 @@ impl Editor {
             }
             SelectSection => self.input.caret.is_some() || self.input.selected.is_some(),
             MakeEndings => edit && self.endings_range().is_some(),
-            Copy => {
-                self.mode == Mode::Edit
-                    && (self.input.selected.is_some() || self.input.range.is_some())
-            }
-            Cut => edit && (self.input.selected.is_some() || self.input.range.is_some()),
             Paste => {
                 edit && self.clipboard.is_some()
                     && (self.input.range.is_some()
                         || self.input.selected.is_some()
                         || self.input.caret.is_some())
             }
-            SelectAll => self.mode == Mode::Edit && section,
-            UndoHistory => self.doc.undo_label().is_some(),
-            RedoHistory => self.doc.redo_label().is_some(),
             FindNext => !self.shell.find_query.is_empty(),
-            GoToBar => self.mode == Mode::Edit && section,
-            Repeat | Respell | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | DeleteBars
-            | HalfStepUp | HalfStepDown => {
-                edit && (self.input.selected.is_some() || self.input.range.is_some())
-            }
-            Slur | Hairpin | Diminuendo | Lines => {
-                edit && (self.input.selected.is_some() || self.input.range.is_some())
-            }
-            AddBar | InsertBar | Clef | Barline | StaffText | SystemText => {
-                edit && (section || self.input.caret.is_some())
-            }
-            Duration(_) | DoubleDot | BarRest | Appoggiatura | Tuplet(_) | StickyTuplets
-            | ReinputPitches | ForceDuration | NoteTools | TupletRatio | Ornaments | Holds
-            | Marcato | Staccatissimo | Fermata | BreathMark | Caesura | PadLayout(_)
-            | NextPadLayout => edit,
-            NoteInput | Insert | Dot | Rest | Natural | Sharp | Flat | Voice(_) | Triplet
-            | Grace | Tie | Accent | Staccato | Tenuto | Dynamic | Lyrics | ChordSymbol
-            | Expression | Technique | RehearsalMark => edit,
             // Ways of typing only Dorico has.
             ChordMode | PitchFirst => edit && self.input.profile.latches(),
-            Keypad => self.mode == Mode::Edit,
-            AddInstrument | NewSection => edit,
-            KeySignature | TimeSignature | Tempo => edit && (section || self.input.caret.is_some()),
-            RenameSection | Collapse => edit && section,
-            LinkedRepeat | Duplicate | AlternateEnding | DeleteSection => edit && entry,
-            SectionUp => edit && self.block().and_then(|b| b.entry).is_some_and(|e| e > 0),
+            SectionUp => edit && entry.is_some_and(|e| e > 0),
             SectionDown => {
-                edit && self
-                    .block()
-                    .and_then(|b| b.entry)
-                    .is_some_and(|e| e + 1 < self.doc.score().arrangement.len())
+                edit && entry.is_some_and(|e| e + 1 < self.doc.score().arrangement.len())
             }
             MakeIndependent => {
                 edit && matches!(
@@ -348,16 +332,20 @@ impl Editor {
                     Some(BlockKind::LinkedRepeat { .. })
                 )
             }
-            TransposeUp | TransposeDown => edit && section,
             Shelf => self.mode == Mode::Edit && self.board.shelf_y.is_some(),
-            ZoomIn | ZoomOut | Fit | Zoom100 => self.mode == Mode::Edit,
-            _ => true,
+            _ => {
+                debug_assert!(false, "{cmd:?} has no rule for when it can run");
+                false
+            }
         }
     }
 
     /// Whether a toggle command is on.
     pub fn is_on(&self, cmd: Cmd) -> bool {
         use Cmd::*;
+        if !cmd.is_toggle() {
+            return false;
+        }
         let input = &self.input;
         match cmd {
             NoteInput => input.active,
@@ -407,7 +395,10 @@ impl Editor {
             PageDark => self.prefs.page == "dark",
             PageSepia => self.prefs.page == "sepia",
             Compact => self.prefs.compact,
-            _ => false,
+            _ => {
+                debug_assert!(false, "{cmd:?} does not say whether it is on");
+                false
+            }
         }
     }
 
