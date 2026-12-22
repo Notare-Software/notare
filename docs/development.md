@@ -174,7 +174,10 @@ case: `gm`, `bb`, `c#m7`, `f/a`.
 
 While typing notes, an **accidental** holds for the rest of the bar on its own
 line or space, as it reads on the page: after C sharp, C types C sharp again,
-until a natural or flat is chosen. Outside note input, the accidental buttons
+until a natural or flat is chosen. Typing a note's own letter over it keeps its
+accidental, and during note input the accidental buttons (Sibelius and Dorico)
+show the one on the note at the caret: turn it off, or choose another, to
+change it. Left and Right move the caret to the next note or rest. Outside note input, the accidental buttons
 show the one printed on the selected note. Pressing a lit button takes the
 accidental off, and pressing another puts it on. A note that has the pitch
 already, from the key signature or earlier in the bar, then shows it as well.

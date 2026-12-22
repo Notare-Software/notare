@@ -364,7 +364,7 @@ impl NoteInput {
             return Ok(Effect::Unhandled);
         };
         let caret = self.caret.clone().expect("it has a pitch");
-        let pitch = self.unmarked(doc.score(), &caret.loc, caret.at, pitch);
+        let pitch = self.spell(doc.score(), &caret.loc, caret.at, pitch);
         self.place_pitch(doc, pitch)
     }
 

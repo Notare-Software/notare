@@ -900,3 +900,60 @@ fn accidental_buttons_follow_the_selected_note() {
         assert_eq!(*ed.doc.score(), before);
     }
 }
+
+/// Typing a note's own letter over it keeps its accidental, whether it was
+/// selected or the caret is on it. The buttons show it at the caret too.
+#[test]
+fn retyping_a_letter_keeps_its_accidental() {
+    for profile in Profile::ALL {
+        let next = matches!(profile, Profile::Sibelius | Profile::Dorico);
+        // C sharp, D, E, F, with the C sharp selected.
+        let sharp = || {
+            let (mut ed, section, ids) = four_notes(profile);
+            let _ = ed.update(Message::Run(Cmd::Sharp));
+            (ed, section, ids)
+        };
+        let first = |ed: &Editor, section: &str| {
+            let n = &voice(ed.doc.score(), section, "s-voice", 0)[0].notes[0];
+            (n.pitch.step, n.pitch.alter)
+        };
+        use notare_model::Step;
+        let (mut ed, section, _) = sharp();
+        if profile != Profile::Dorico {
+            // Outside note input the letter also starts it.
+            letters(&mut ed, "c");
+            assert!(ed.input.active, "{profile:?}");
+            assert_eq!(first(&ed, &section), (Step::C, 1), "{profile:?}");
+        }
+        // The caret on it, in note input.
+        let on_it = || {
+            let (mut ed, section, _) = sharp();
+            let mut caret = ed.input.caret.clone().unwrap();
+            caret.at = Fraction::ZERO;
+            ed.input.start(caret);
+            (ed, section)
+        };
+        let (mut ed, section) = on_it();
+        assert_eq!(ed.is_on(Cmd::Sharp), next, "{profile:?}");
+        letters(&mut ed, "c");
+        assert_eq!(first(&ed, &section), (Step::C, 1), "{profile:?}");
+        assert!(!ed.is_on(Cmd::Sharp), "the caret moved on");
+        // Another letter doesn't take it.
+        let (mut ed, section) = on_it();
+        letters(&mut ed, "d");
+        assert_eq!(first(&ed, &section), (Step::D, 0), "{profile:?}");
+        if next {
+            // Turned off, or another chosen, it goes.
+            let (mut ed, section) = on_it();
+            let _ = ed.update(Message::Run(Cmd::Sharp));
+            assert!(!ed.is_on(Cmd::Sharp));
+            letters(&mut ed, "c");
+            assert_eq!(first(&ed, &section), (Step::C, 0), "{profile:?}");
+            let (mut ed, section) = on_it();
+            let _ = ed.update(Message::Run(Cmd::Flat));
+            assert!(ed.is_on(Cmd::Flat) && !ed.is_on(Cmd::Sharp));
+            letters(&mut ed, "c");
+            assert_eq!(first(&ed, &section), (Step::C, -1), "{profile:?}");
+        }
+    }
+}

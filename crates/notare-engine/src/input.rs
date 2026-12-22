@@ -174,6 +174,9 @@ pub struct NoteInput {
     pub dots: u8,
     /// Accidental for the next typed note: -1 flat, 0 natural, 1 sharp.
     pub accidental: Option<i8>,
+    /// The accidental of the note at the caret was turned off, so typing its
+    /// letter again doesn't keep it.
+    accidental_off: bool,
     /// Overwrite or Insert.
     pub mode: EntryMode,
     /// Show pitches as the player reads them (and type them that way).
@@ -253,6 +256,7 @@ impl Default for NoteInput {
             duration: Fraction::new(1, 4),
             dots: 0,
             accidental: None,
+            accidental_off: false,
             mode: EntryMode::Overwrite,
             instrument_pitch: true,
             articulation_key: None,
@@ -416,20 +420,6 @@ fn beats(bar: &SectionBar) -> Vec<Fraction> {
     out
 }
 
-/// Where a voice's tuplets start and end.
-fn tuplet_spans(section: &Section, staff: &str, voice: usize) -> Vec<(Fraction, Fraction)> {
-    let Some(content) = section.staves.get(staff) else {
-        return Vec::new();
-    };
-    let events = content.voices.get(voice).map_or(&[][..], Vec::as_slice);
-    let find = |id: &str| events.iter().find(|e| e.id == id);
-    content
-        .tuplets
-        .iter()
-        .filter_map(|t| Some((find(&t.from)?.at, find(&t.to).map(|e| e.at + e.dur)?)))
-        .collect()
-}
-
 /// The key in force at a position, in fifths, as stored (concert).
 pub fn key_at(section: &Section, at: Fraction) -> i8 {
     section
@@ -465,6 +455,7 @@ impl NoteInput {
     /// Starts note input at a caret.
     pub fn start(&mut self, caret: Caret) {
         self.active = true;
+        self.accidental_off = false;
         self.caret = Some(caret);
         // A bar selection gives the caret its start and then goes.
         self.range = None;
@@ -476,6 +467,7 @@ impl NoteInput {
     pub fn stop(&mut self) {
         self.active = false;
         self.accidental = None;
+        self.accidental_off = false;
         self.articulation_key = None;
         self.sticky_articulations.clear();
         self.grace = None;
@@ -505,7 +497,7 @@ impl NoteInput {
             .last
             .unwrap_or_else(|| self.middle(score, &caret.loc.staff));
         let pitch = self.in_octave(step, reference);
-        Ok(self.spell(score, &caret.loc, caret.at, pitch))
+        Ok(self.spell_letter(score, &caret.loc, caret.at, pitch))
     }
 
     /// The pitch with letter `step` in the octave asked for.
@@ -1059,8 +1051,8 @@ impl NoteInput {
             .last()
             .map(|n| self.to_shown(score, &loc.staff, n.pitch))
             .unwrap_or_else(|| self.middle(score, &loc.staff));
-        let pitch = self.unmarked(score, &loc, at, nearest(step, reference));
         let dur = e.dur;
+        let pitch = self.spell_letter(score, &loc, at, nearest(step, reference));
         let stored = self.to_stored(score, &loc.staff, pitch);
         let out = doc.apply(Command::PlaceEvent {
             loc: loc.clone(),
@@ -1240,10 +1232,10 @@ impl NoteInput {
     }
 
     /// Left and Right during note input: moves the caret to the next or
-    /// previous place, with Ctrl or Cmd to the next or previous bar. Every
-    /// note and rest is a place, and so is every beat inside one that is
-    /// longer than a beat. The note or rest at the caret is selected, or at
-    /// the end of the section the last one.
+    /// previous note or rest, with Ctrl or Cmd to the next or previous bar. An
+    /// empty bar is one rest. Where a second voice shows nothing, it stops on
+    /// the beats. The note or rest at the caret is selected, or at the end of
+    /// the section the last one.
     fn move_caret(&mut self, score: &Score, caret: &Caret, forward: bool, by_bar: bool) -> Effect {
         let Some(s) = score.sections.get(&caret.loc.section) else {
             return Effect::Unhandled;
@@ -1258,15 +1250,10 @@ impl NoteInput {
             stops.extend(events.iter().map(|e| e.1));
             // Retyping pitches goes from note to note.
             if !self.reinput {
-                let tuplets = tuplet_spans(s, staff, voice);
+                // Where a voice shows nothing, not even rests, its beats.
+                let covered = |at: Fraction| events.iter().any(|e| e.1 <= at && at < e.1 + e.2);
                 for bar in &bars {
-                    let beat = beat_length(bar.time);
-                    stops.extend(beats(bar).into_iter().filter(|at| {
-                        let inside = |(from, to): (Fraction, Fraction)| from < *at && *at < to;
-                        let mut short = events.iter().filter(|e| e.2 <= beat);
-                        !short.any(|e| inside((e.1, e.1 + e.2)))
-                            && !tuplets.iter().any(|t| inside(*t))
-                    }));
+                    stops.extend(beats(bar).into_iter().filter(|at| !covered(*at)));
                 }
             }
         }
@@ -1281,6 +1268,7 @@ impl NoteInput {
         if let Some(c) = &mut self.caret {
             c.at = to;
         }
+        self.accidental_off = false;
         self.chord_note = None;
         self.selected = events
             .iter()
@@ -1408,7 +1396,7 @@ impl NoteInput {
             )
         });
         let pitch = self.in_octave(step, reference);
-        let pitch = self.spell(score, &caret.loc, e.at, pitch);
+        let pitch = self.spell_letter(score, &caret.loc, e.at, pitch);
         let stored = self.to_stored(score, &caret.loc.staff, pitch);
         let voice = &section.staves[&caret.loc.staff].voices[caret.loc.voice];
         // Notes tied together are one note to retype.
@@ -2068,10 +2056,10 @@ mod tests {
         }
     }
 
-    /// Left and Right move the caret a beat at a time during note input, in
-    /// both directions and in every key map that shares them.
+    /// Left and Right move the caret to the next note or rest during note
+    /// input, in both directions and in every key map that shares them.
     #[test]
-    fn arrows_move_the_caret_one_beat_at_a_time() {
+    fn arrows_move_the_caret_by_note_and_rest() {
         for profile in [
             Profile::Sibelius,
             Profile::FinaleSimple,
@@ -2108,10 +2096,10 @@ mod tests {
                 steps(&mut input, &mut doc, Left, 4),
                 [f(1, 2), f(1, 4), f(0, 1), f(0, 1)]
             );
-            // On through the empty second bar, beat by beat.
+            // An empty bar is one whole rest.
             assert_eq!(
                 steps(&mut input, &mut doc, Right, 6),
-                [f(1, 4), f(1, 2), f(3, 4), f(1, 1), f(5, 4), f(3, 2)]
+                [f(1, 4), f(1, 2), f(3, 4), f(1, 1), f(2, 1), f(3, 1)]
             );
             // The caret stops at the end of the section.
             assert_eq!(steps(&mut input, &mut doc, Right, 20)[19], f(4, 1));
@@ -2126,6 +2114,32 @@ mod tests {
             let caret = input.caret.clone().unwrap();
             assert_eq!(caret.at, f(2, 1), "{profile:?}: {:?}", input.selected);
         }
+    }
+
+    /// From a half note on beat 1, Right goes to beat 3.
+    #[test]
+    fn arrows_pass_over_the_beats_inside_a_note() {
+        let score = templates::new_score(Template::LeadSheet, "T");
+        let mut doc = Document::new(score);
+        let mut input = NoteInput::default();
+        start(&doc, &mut input, "s-voice");
+        press(&mut input, &mut doc, &[pad(5)]);
+        press(&mut input, &mut doc, &letters("c"));
+        press(&mut input, &mut doc, &[pad(4)]);
+        press(&mut input, &mut doc, &letters("d"));
+        press(&mut input, &mut doc, &[k(Left), k(Left)]);
+        assert_eq!(input.caret.as_ref().unwrap().at, Fraction::ZERO);
+        for at in [f(1, 2), f(3, 4), f(1, 1)] {
+            press(&mut input, &mut doc, &[k(Right)]);
+            assert_eq!(input.caret.as_ref().unwrap().at, at);
+        }
+        // A voice that shows nothing has its beats.
+        press(&mut input, &mut doc, &[k(Left)]);
+        input.caret.as_mut().unwrap().loc.voice = 1;
+        press(&mut input, &mut doc, &[k(Left)]);
+        assert_eq!(input.caret.as_ref().unwrap().at, f(1, 2));
+        press(&mut input, &mut doc, &[k(Left)]);
+        assert_eq!(input.caret.as_ref().unwrap().at, f(1, 4));
     }
 
     /// Eighths are stops of their own, a tuplet has no stops inside its
