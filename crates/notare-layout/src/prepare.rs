@@ -706,9 +706,9 @@ fn space_bar(
             } else {
                 continue;
             };
-            let w = crate::expression_width(&t.text);
+            let w = crate::rows::expression_width(&t.text);
             let dx = t.offset.map_or(0.0, |o| o.x as f32);
-            let left = if crate::is_dynamic(&t.text) {
+            let left = if crate::rows::is_dynamic(&t.text) {
                 head / 2.0 - w / 2.0
             } else {
                 0.0
