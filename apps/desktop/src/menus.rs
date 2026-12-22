@@ -196,7 +196,7 @@ fn item<'a>(editor: &Editor, entry: Entry) -> MItem<'a> {
             Item::new(row_button(
                 look,
                 label,
-                c.shortcut(editor.input.profile),
+                c.shortcut(editor.input.prefs.profile),
                 editor.is_on(c),
                 editor.can(c).then_some(Message::Run(c)),
             ))

@@ -730,22 +730,22 @@ pub(crate) fn input_state(editor: &Editor) -> String {
     let input = &editor.input;
     let value = (0..=8)
         .map(crate::commands::duration)
-        .find(|d| d.0 == input.duration)
+        .find(|d| d.0 == input.next.duration)
         .map(|d| d.1.trim_end_matches(" note").to_owned())
-        .unwrap_or_else(|| input.duration.to_string());
-    let dots = ".".repeat(usize::from(input.dots));
+        .unwrap_or_else(|| input.next.duration.to_string());
+    let dots = ".".repeat(usize::from(input.next.dots));
     let mut parts = vec![
         "Note input".to_owned(),
         format!(
             "Voice {}",
-            input.caret.as_ref().map_or(1, |c| c.loc.voice + 1)
+            input.cursor.caret.as_ref().map_or(1, |c| c.loc.voice + 1)
         ),
         format!("{value}{dots}"),
     ];
     if input.mode == EntryMode::Insert {
         use notare_engine::edit::InsertScope;
-        let scope = match input.insert_scope {
-            _ if !input.profile.scopes_insert() => "Insert",
+        let scope = match input.dorico.insert_scope {
+            _ if !input.prefs.profile.scopes_insert() => "Insert",
             InsertScope::Voice => "Insert (voice)",
             InsertScope::Staff => "Insert (staff)",
             InsertScope::All => "Insert (all staves)",
@@ -755,19 +755,20 @@ pub(crate) fn input_state(editor: &Editor) -> String {
         parts.push("Overwrite".into());
     }
     for (on, name) in [
-        (input.rest_mode, "Rests"),
-        (input.chord_mode, "Chord"),
-        (input.pitch_first, "Pitch before duration"),
+        (input.dorico.rest_mode, "Rests"),
+        (input.dorico.chord_mode, "Chord"),
+        (input.dorico.pitch_first, "Pitch before duration"),
         (input.reinput, "Lock duration"),
-        (input.grace.is_some(), "Grace notes"),
+        (input.next.grace.is_some(), "Grace notes"),
         (editor.doc.force_duration, "Force Duration"),
     ] {
         if on {
             parts.push(name.into());
         }
     }
-    if !input.waiting.is_empty() {
+    if !input.dorico.waiting.is_empty() {
         let names: Vec<String> = input
+            .dorico
             .waiting
             .iter()
             .map(|p| {
@@ -783,8 +784,8 @@ pub(crate) fn input_state(editor: &Editor) -> String {
             .collect();
         parts.push(format!("{} waiting for a duration", names.join(" ")));
     }
-    if input.profile.latches() {
-        parts.push(format!("Grid {}", input.grid));
+    if input.prefs.profile.latches() {
+        parts.push(format!("Grid {}", input.dorico.grid));
     }
     parts.join(" · ")
 }
@@ -830,7 +831,7 @@ fn status_bar(editor: &Editor) -> Element<'_, Message> {
     if let Some(block) = editor.block() {
         right = right.push(small(block.title.clone()));
     }
-    if !input.instrument_pitch {
+    if !input.prefs.instrument_pitch {
         right = right.push(small("Concert pitch".into()));
     }
     if editor.mode == Mode::Edit {

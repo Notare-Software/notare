@@ -63,7 +63,7 @@ fn click_pitch(ed: &mut Editor, block: usize, staff: usize, p: Pitch, shift_on: 
             e.x + e.width / 2.0
         }
         None => {
-            let caret = ed.input.caret.as_ref().expect("a caret");
+            let caret = ed.input.cursor.caret.as_ref().expect("a caret");
             board::x_of(&strip.map, caret.at).expect("a bar") + 0.2
         }
     };
@@ -196,9 +196,12 @@ fn a_lead_sheet_with_the_ribbon() {
     enter(&mut ed, &verse, 0, &[pitch(D, 5), pitch(C, 5)]);
     ribbon(&mut ed, Cmd::Duration(2));
     ribbon(&mut ed, Cmd::Flat);
-    assert_eq!(ed.input.accidental, Some(-1));
+    assert_eq!(ed.input.next.accidental, Some(-1));
     enter(&mut ed, &verse, 0, &[pitch(B, 4)]);
-    assert_eq!(ed.input.accidental, None, "the accidental is used once");
+    assert_eq!(
+        ed.input.next.accidental, None,
+        "the accidental is used once"
+    );
     enter(&mut ed, &verse, 0, &[pitch(A, 4), pitch(G, 4)]);
     ribbon(&mut ed, Cmd::Duration(3));
     enter(&mut ed, &verse, 0, &[pitch(F, 4), pitch(E, 4)]);
@@ -395,7 +398,7 @@ fn a_four_part_choir_score_with_the_ribbon() {
         Picker::Profile,
         Message::Input(InputMessage::Profile(Profile::FinaleSimple)),
     );
-    assert_eq!(ed.input.profile, Profile::FinaleSimple);
+    assert_eq!(ed.input.prefs.profile, Profile::FinaleSimple);
     ribbon(&mut ed, Cmd::ScoreInfo);
     let _ = ed.update(Message::Score(ScoreMessage::Info(
         notare_engine::edit::InfoField::Title,

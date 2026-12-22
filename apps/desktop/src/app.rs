@@ -150,9 +150,9 @@ impl Editor {
             read_only: false,
             input: {
                 let mut input = NoteInput::default();
-                input.profile = profile;
-                input.laptop = prefs.laptop_keys;
-                input.duration_commits = prefs.duration_commits;
+                input.prefs.profile = profile;
+                input.prefs.laptop = prefs.laptop_keys;
+                input.prefs.duration_commits = prefs.duration_commits;
                 input
             },
             board: Arc::new(Board::default()),

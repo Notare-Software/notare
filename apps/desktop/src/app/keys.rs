@@ -31,21 +31,25 @@ impl Editor {
                 }
             }
             InputMessage::Toggle => {
-                if let Some(key) = self.input.profile.input_key() {
+                if let Some(key) = self.input.prefs.profile.input_key() {
                     return self.key(key);
                 }
                 // The key map has no key for it (Finale's N is the natural sign):
                 // start at the caret, or the selected section's start.
                 if self.input.active {
                     self.input.stop();
-                } else if let Some(caret) =
-                    self.input.caret.clone().or_else(|| self.default_caret())
+                } else if let Some(caret) = self
+                    .input
+                    .cursor
+                    .caret
+                    .clone()
+                    .or_else(|| self.default_caret())
                 {
                     self.input.start(caret);
                 }
             }
             InputMessage::Voice(v) => {
-                if let Some(c) = &mut self.input.caret {
+                if let Some(c) = &mut self.input.cursor.caret {
                     c.loc.voice = v;
                 }
             }
@@ -57,12 +61,12 @@ impl Editor {
                 };
             }
             InputMessage::InstrumentPitch(on) => {
-                self.input.instrument_pitch = on;
+                self.input.prefs.instrument_pitch = on;
                 self.board_options.instrument_pitch = on;
                 self.preview_cache = None;
             }
             InputMessage::Profile(p) => {
-                self.input.profile = p;
+                self.input.prefs.profile = p;
                 self.input.articulation_key = None;
                 self.prefs.keyboard = p.id().into();
                 self.status = keymaps::of(p).chosen.into();
@@ -110,7 +114,7 @@ impl Editor {
         }
         // The profile's keys win. First its window keys (panels, the
         // palette, Find, Fit)...
-        let profile = self.input.profile;
+        let profile = self.input.prefs.profile;
         if let Some((_, cmd)) = keymaps::window_keys(profile)
             .into_iter()
             .find(|(k, _)| *k == key)
@@ -153,9 +157,9 @@ impl Editor {
         // Starting input with nothing selected starts at the selected section.
         if profile.toggles_input(key)
             && !self.input.active
-            && self.input.selected.is_none()
-            && self.input.range.is_none()
-            && self.input.caret.is_none()
+            && self.input.cursor.selected.is_none()
+            && self.input.cursor.range.is_none()
+            && self.input.cursor.caret.is_none()
             && let Some(caret) = self.default_caret()
         {
             self.input.start(caret);
@@ -164,8 +168,13 @@ impl Editor {
         // Finale's caret is on as soon as a duration is chosen.
         if profile.starts_input(key)
             && !self.input.active
-            && self.input.selected.is_none()
-            && let Some(caret) = self.input.caret.clone().or_else(|| self.default_caret())
+            && self.input.cursor.selected.is_none()
+            && let Some(caret) = self
+                .input
+                .cursor
+                .caret
+                .clone()
+                .or_else(|| self.default_caret())
         {
             self.input.start(caret);
         }

@@ -101,7 +101,7 @@ impl NoteInput {
             return self.pick_articulation(doc, key, sticky);
         }
         let m = key.mods;
-        let laptop = self.profile == Profile::FinaleLaptop;
+        let laptop = self.prefs.profile == Profile::FinaleLaptop;
         let plain = !m.command && !m.alt && !m.shift;
         let shift = m.shift && !m.command && !m.alt;
         let alt = m.alt && !m.command && !m.shift;
@@ -214,8 +214,8 @@ impl NoteInput {
     /// The selected note, when it is the one just typed: the caret stands at
     /// its end.
     fn just_typed(&self, score: &Score) -> Option<(String, String)> {
-        let caret = self.caret.as_ref().filter(|_| self.active)?;
-        let (section, event) = self.selected.clone()?;
+        let caret = self.cursor.caret.as_ref().filter(|_| self.active)?;
+        let (section, event) = self.cursor.selected.clone()?;
         let (loc, _) = locate(score, &section, &event).ok()?;
         let e = event_ref(score, &section, &event).ok()?;
         // A note split at a barline ends where its last tied piece does.
@@ -232,9 +232,9 @@ impl NoteInput {
 
     /// A duration key: the value of the next note.
     fn pick_duration(&mut self, doc: &mut Document, digit: u8) -> Result<Effect, EditError> {
-        self.duration = duration(digit).expect("0 to 8");
-        self.dots = 0;
-        if self.duration_commits && self.active {
+        self.next.duration = duration(digit).expect("0 to 8");
+        self.next.dots = 0;
+        if self.prefs.duration_commits && self.active {
             return self.type_caret_note(doc);
         }
         Ok(Effect::State)
@@ -247,7 +247,7 @@ impl NoteInput {
         doc: &mut Document,
         dur: Fraction,
     ) -> Result<Effect, EditError> {
-        let Some((section, event)) = self.selected.clone() else {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(Effect::Status("Select a note first".into()));
         };
         let follow = self.just_typed(doc.score()).is_some();
@@ -260,7 +260,7 @@ impl NoteInput {
                 times: Fraction::ZERO,
                 plus: dur,
             })?;
-            if let Some(c) = &mut self.caret {
+            if let Some(c) = &mut self.cursor.caret {
                 c.at = at + dur;
             }
             return Ok(Effect::Edited(out));
@@ -271,11 +271,11 @@ impl NoteInput {
             dur,
         })?;
         if out.event.is_some() {
-            self.selected = out.event.clone();
+            self.cursor.selected = out.event.clone();
         }
         if follow
             && let Some(end) = out.next_at
-            && let Some(c) = &mut self.caret
+            && let Some(c) = &mut self.cursor.caret
         {
             c.at = end;
         }
@@ -307,8 +307,8 @@ impl NoteInput {
 
     /// An interval above or below the note just typed.
     fn stack(&mut self, doc: &mut Document, n: u8, above: bool) -> Result<Effect, EditError> {
-        if self.selected.is_none() {
-            let hint = if self.profile == Profile::FinaleLaptop {
+        if self.cursor.selected.is_none() {
+            let hint = if self.prefs.profile == Profile::FinaleLaptop {
                 "Function keys add intervals to a note: type a note first"
             } else {
                 "Numbers add intervals to a note. Durations are on the numeric keypad; \
@@ -321,7 +321,7 @@ impl NoteInput {
 
     /// R: the selected note becomes a rest, or a rest a note.
     fn toggle_rest(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
-        let Some((section, event)) = self.selected.clone() else {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(Effect::Unhandled);
         };
         let e = event_ref(doc.score(), &section, &event)?;
@@ -337,6 +337,7 @@ impl NoteInput {
         }
         let (loc, _) = locate(doc.score(), &section, &event)?;
         let shown = self
+            .next
             .last
             .unwrap_or_else(|| self.middle(doc.score(), &loc.staff));
         let pitch = self.to_stored(doc.score(), &loc.staff, shown);
@@ -350,7 +351,7 @@ impl NoteInput {
 
     /// The caret's height, as a shown pitch.
     fn caret_pitch(&self, score: &Score) -> Option<Pitch> {
-        let caret = self.caret.as_ref()?;
+        let caret = self.cursor.caret.as_ref()?;
         Some(
             caret
                 .pitch
@@ -363,7 +364,7 @@ impl NoteInput {
         let Some(pitch) = self.caret_pitch(doc.score()) else {
             return Ok(Effect::Unhandled);
         };
-        let caret = self.caret.clone().expect("it has a pitch");
+        let caret = self.cursor.caret.clone().expect("it has a pitch");
         let pitch = self.spell(doc.score(), &caret.loc, caret.at, pitch);
         self.place_pitch(doc, pitch)
     }
@@ -371,7 +372,7 @@ impl NoteInput {
     /// Ctrl+Enter: adds the caret's height to the note just typed.
     fn add_caret_pitch(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
         let (Some(shown), Some((section, event))) =
-            (self.caret_pitch(doc.score()), self.selected.clone())
+            (self.caret_pitch(doc.score()), self.cursor.selected.clone())
         else {
             return Ok(Effect::Unhandled);
         };
@@ -394,13 +395,13 @@ impl NoteInput {
         octave: bool,
     ) -> Result<Effect, EditError> {
         let steps = if octave { 7 } else { 1 } * if up { 1 } else { -1 };
-        if !self.active && self.selected.is_some() {
+        if !self.active && self.cursor.selected.is_some() {
             return self.move_pitch(doc, steps, false);
         }
         let Some(from) = self.caret_pitch(doc.score()) else {
             return Ok(Effect::Unhandled);
         };
-        if let Some(caret) = &mut self.caret {
+        if let Some(caret) = &mut self.cursor.caret {
             caret.pitch = Some(diatonic_shift(from, steps, 0));
         }
         Ok(Effect::State)
@@ -414,9 +415,10 @@ impl NoteInput {
         up: bool,
     ) -> Result<Effect, EditError> {
         let score = doc.score();
-        if let Some((section, event)) = &self.selected {
+        if let Some((section, event)) = &self.cursor.selected {
             let n = event_ref(score, section, event)?.notes.len();
             let current = self
+                .cursor
                 .chord_note
                 .as_ref()
                 .filter(|(id, _)| id == event)
@@ -439,14 +441,14 @@ impl NoteInput {
         let Some(staff) = target.map(|j| staves[j].clone()) else {
             return Ok(Effect::State);
         };
-        self.chord_note = None;
-        self.last = None;
+        self.cursor.chord_note = None;
+        self.next.last = None;
         if self.active {
-            if let Some(c) = &mut self.caret {
+            if let Some(c) = &mut self.cursor.caret {
                 c.loc.staff = staff;
                 c.pitch = None;
             }
-            self.selected = None;
+            self.cursor.selected = None;
             return Ok(Effect::State);
         }
         let event = score
@@ -460,14 +462,14 @@ impl NoteInput {
                     .map(|e| e.id.clone())
             });
         if let Some(event) = event {
-            self.selected = Some((loc.section, event));
+            self.cursor.selected = Some((loc.section, event));
         }
         Ok(Effect::State)
     }
 
     /// Shift+T: ties the note before the selected one to it.
     fn tie_before(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
-        let Some((section, event)) = self.selected.clone() else {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(Effect::Unhandled);
         };
         let score = doc.score();
@@ -495,7 +497,7 @@ impl NoteInput {
     /// Alt+G: the note just typed (or selected) becomes a grace note on the
     /// note after it, or on the next note typed.
     fn make_grace(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
-        let Some((section, event)) = self.selected.clone() else {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(Effect::Status("Select a note first".into()));
         };
         let typed = self.just_typed(doc.score()).is_some();
@@ -510,11 +512,11 @@ impl NoteInput {
         }
         if typed {
             let out = doc.apply(Command::DeleteEvent { section, event })?;
-            if let Some(c) = &mut self.caret {
+            if let Some(c) = &mut self.cursor.caret {
                 c.at = at;
             }
-            self.selected = None;
-            self.pending_graces.push((pitch, Grace::Acciaccatura));
+            self.cursor.selected = None;
+            self.next.pending_graces.push((pitch, Grace::Acciaccatura));
             return Ok(Effect::Edited(out));
         }
         let next = neighbour(score, &section, &event, true)
@@ -542,7 +544,7 @@ impl NoteInput {
             ],
         )?;
         let out = out.into_iter().last().unwrap_or_default();
-        self.selected = out.event.clone();
+        self.cursor.selected = out.event.clone();
         Ok(Effect::Edited(out))
     }
 
@@ -550,8 +552,8 @@ impl NoteInput {
 
     /// The selected events: a passage's, or the one selected.
     pub(super) fn chosen(&self, score: &Score) -> Option<(String, Vec<String>)> {
-        let Some(r) = &self.range else {
-            return self.selected.clone().map(|(s, e)| (s, vec![e]));
+        let Some(r) = &self.cursor.range else {
+            return self.cursor.selected.clone().map(|(s, e)| (s, vec![e]));
         };
         let section = score.sections.get(&r.section)?;
         let events = r
@@ -593,7 +595,7 @@ impl NoteInput {
 
     /// `/`: breaks the beam from the note before, or joins it.
     fn break_beam(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
-        let Some((section, event)) = self.selected.clone() else {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(Effect::Unhandled);
         };
         let s = &doc.score().sections[&section];
@@ -646,12 +648,12 @@ impl NoteInput {
             return Ok(Effect::State);
         };
         if how == ArticulationKey::Sticky {
-            if let Some(i) = self.sticky_articulations.iter().position(|x| *x == a) {
-                self.sticky_articulations.remove(i);
+            if let Some(i) = self.next.sticky_articulations.iter().position(|x| *x == a) {
+                self.next.sticky_articulations.remove(i);
                 return Ok(Effect::State);
             }
-            self.sticky_articulations.push(a);
-            let has = match &self.selected {
+            self.next.sticky_articulations.push(a);
+            let has = match &self.cursor.selected {
                 Some((s, e)) => event_ref(doc.score(), s, e)?.articulations.contains(&a),
                 None => true,
             };

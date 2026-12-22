@@ -74,7 +74,7 @@ pub(crate) fn enter_text(ed: &mut Editor, text: &str) {
 
 /// The key that opens lyrics (L), Chord Symbols (K) or a Rehearsal Mark (R).
 fn text_key(ed: &mut Editor, letter: char) {
-    if ed.input.profile == Profile::Dorico {
+    if ed.input.prefs.profile == Profile::Dorico {
         shift(
             ed,
             match letter {
@@ -115,7 +115,7 @@ fn pad(ed: &mut Editor, d: u8) {
 /// 7 a whole (Finale's numbers; Sibelius's keypad is one lower and Dorico's
 /// number row one higher).
 fn value(ed: &mut Editor, n: u8) {
-    match ed.input.profile {
+    match ed.input.prefs.profile {
         Profile::Sibelius => pad(ed, n - 1),
         Profile::FinaleSimple => pad(ed, n),
         Profile::FinaleLaptop => plain(ed, KeyCode::Digit(n)),
@@ -126,10 +126,10 @@ fn value(ed: &mut Editor, n: u8) {
 /// Starts note input with a duration: N and the Keypad in Sibelius, Shift+N in
 /// Dorico, just the duration in Finale.
 fn begin(ed: &mut Editor, n: u8) {
-    if ed.input.profile == Profile::Sibelius {
+    if ed.input.prefs.profile == Profile::Sibelius {
         plain(ed, KeyCode::Letter('n'));
     }
-    if ed.input.profile == Profile::Dorico {
+    if ed.input.prefs.profile == Profile::Dorico {
         shift(ed, 'n');
     }
     value(ed, n);
@@ -305,7 +305,7 @@ fn lead_sheet(profile: Profile) {
     let sibelius = profile == Profile::Sibelius;
     let dorico = profile == Profile::Dorico;
     let mut ed = editor(Template::LeadSheet);
-    ed.input.profile = profile;
+    ed.input.prefs.profile = profile;
     let _ = ed.update(Message::Score(ScoreMessage::Info(
         notare_engine::edit::InfoField::Title,
         "Harbor Song".into(),
@@ -399,7 +399,7 @@ fn lead_sheet(profile: Profile) {
     let block = block_of_section(&ed, &verse);
     click_event(&mut ed, block, &ids[0]);
     assert_eq!(
-        ed.input.selected.as_ref().map(|s| s.1.as_str()),
+        ed.input.cursor.selected.as_ref().map(|s| s.1.as_str()),
         Some(ids[0].as_str())
     );
     text_key(&mut ed, 'k');
@@ -469,7 +469,7 @@ fn lead_sheet(profile: Profile) {
         let b = &ed.board.blocks[cb];
         let strip = b.strip.as_ref().unwrap();
         let (ox, oy) = b.strip_origin();
-        let caret = ed.input.caret.clone().unwrap();
+        let caret = ed.input.cursor.caret.clone().unwrap();
         let x = crate::board::x_of(&strip.map, caret.at).unwrap_or(strip.map.bars[0].left + 1.0);
         let top = strip.map.staves[0].top;
         click_board(
@@ -638,7 +638,7 @@ fn a_four_part_choir_score_with_finale_laptop_keys() {
 fn choir_with_finale(profile: Profile) {
     let mut ed = editor(Template::ChoirSatb);
     // Set directly: the Profile message also saves preferences to disk.
-    ed.input.profile = profile;
+    ed.input.prefs.profile = profile;
     let _ = ed.update(Message::Score(ScoreMessage::Info(
         notare_engine::edit::InfoField::Title,
         "Evening Hymn".into(),
@@ -791,7 +791,7 @@ pub(crate) fn keys(ed: &mut Editor, code: KeyCode, shift: bool, command: bool, a
 #[test]
 fn a_four_part_choir_score_with_sibelius_keys() {
     let mut ed = editor(Template::ChoirSatb);
-    assert_eq!(ed.input.profile, Profile::Sibelius);
+    assert_eq!(ed.input.prefs.profile, Profile::Sibelius);
     let verse = ed.selected_section().unwrap().to_owned();
     let staves: Vec<String> = ed
         .doc
@@ -955,7 +955,7 @@ fn sibelius_window_keys() {
     assert!((ed.camera.zoom - 1.0).abs() > 1e-6);
     // Ctrl+A selects the section as a passage.
     cmd(&mut ed, 'a');
-    assert!(ed.input.range.is_some());
+    assert!(ed.input.cursor.range.is_some());
     assert!(!ed.marks().ranges.is_empty());
 }
 
@@ -1018,7 +1018,7 @@ fn finale_window_keys() {
     assert!(ed.shell.find.is_none());
     // The ribbon's 128th works in every key map.
     let _ = ed.update(Message::Run(Cmd::Duration(8)));
-    assert_eq!(ed.input.duration, Fraction::new(1, 128));
+    assert_eq!(ed.input.next.duration, Fraction::new(1, 128));
     // Duration keys can enter notes.
     let _ = ed.update(Message::Run(Cmd::DurationCommits));
     let count = notes(ed.doc.score(), &verse, "s-voice").len();
@@ -1031,7 +1031,7 @@ fn finale_window_keys() {
 #[test]
 fn every_duration_is_drawn() {
     let mut ed = editor(Template::LeadSheet);
-    ed.input.profile = Profile::FinaleLaptop;
+    ed.input.prefs.profile = Profile::FinaleLaptop;
     let _ = ed.update(Message::Section(SectionMessage::Time(4, 2)));
     let verse = ed.selected_section().unwrap().to_owned();
     for n in (0..=8).rev() {
@@ -1117,7 +1117,7 @@ fn sections_bars_and_the_clipboard() {
     assert_eq!(section_bars(&ed.doc.score().sections[&chorus]).len(), 4);
     plain(&mut ed, KeyCode::Letter('n'));
     assert!(ed.input.active);
-    assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, chorus);
+    assert_eq!(ed.input.cursor.caret.as_ref().unwrap().loc.section, chorus);
     plain(&mut ed, KeyCode::Escape);
 
     // Selecting the verse again: N starts in the verse.
@@ -1125,7 +1125,7 @@ fn sections_bars_and_the_clipboard() {
     let _ = ed.update(Message::Section(SectionMessage::SelectBlock(b)));
     plain(&mut ed, KeyCode::Escape);
     plain(&mut ed, KeyCode::Letter('n'));
-    assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, verse);
+    assert_eq!(ed.input.cursor.caret.as_ref().unwrap().loc.section, verse);
     plain(&mut ed, KeyCode::Escape);
 
     // An eighth-note pick-up in the chorus moves the caret to its start.
@@ -1136,7 +1136,7 @@ fn sections_bars_and_the_clipboard() {
     assert_eq!(s.pickup, Some(Fraction::new(1, 8)));
     let bars = section_bars(s);
     assert_eq!(bars.len(), 5, "the pick-up and four full bars");
-    let caret = ed.input.caret.clone().unwrap();
+    let caret = ed.input.cursor.caret.clone().unwrap();
     assert_eq!(
         (caret.loc.section.as_str(), caret.at),
         (chorus.as_str(), Fraction::ZERO)
@@ -1158,7 +1158,7 @@ fn sections_bars_and_the_clipboard() {
     // clears bar 3 again.
     let b = block_of_section(&ed, &verse);
     click_bar(&mut ed, b, 0, 0);
-    let range = ed.input.range.clone().expect("the bar is selected");
+    let range = ed.input.cursor.range.clone().expect("the bar is selected");
     assert_eq!(
         (range.from, range.to),
         (Fraction::ZERO, Fraction::new(1, 1))
@@ -1168,7 +1168,12 @@ fn sections_bars_and_the_clipboard() {
     click_bar(&mut ed, b, 0, 2);
     cmd(&mut ed, 'v');
     assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 4);
-    let range = ed.input.range.clone().expect("the pasted bar is selected");
+    let range = ed
+        .input
+        .cursor
+        .range
+        .clone()
+        .expect("the pasted bar is selected");
     assert_eq!(range.from, Fraction::new(2, 1));
     plain(&mut ed, KeyCode::Delete);
     assert_eq!(notes(ed.doc.score(), &verse, "s-voice").len(), 2);
@@ -1194,7 +1199,7 @@ fn last_bars_become_alternate_endings() {
     click_bar(&mut ed, b, 0, 2);
     let (x, y) = bar_point(&ed, b, 0, 3);
     click_board(&mut ed, x, y, true);
-    let range = ed.input.range.clone().expect("two bars");
+    let range = ed.input.cursor.range.clone().expect("two bars");
     assert_eq!(
         (range.from, range.to),
         (Fraction::new(2, 1), Fraction::new(4, 1))
@@ -1207,7 +1212,7 @@ fn last_bars_become_alternate_endings() {
         button: mouse::Button::Right,
         modifiers: Modifiers::empty(),
     }));
-    assert_eq!(ed.input.range, Some(range));
+    assert_eq!(ed.input.cursor.range, Some(range));
     let _ = ed.update(Message::Overlay(OverlayMessage::Dismiss));
     assert!(ed.can(crate::commands::Cmd::MakeEndings));
     keys(&mut ed, KeyCode::Letter('e'), false, false, true);
@@ -1309,7 +1314,7 @@ fn triplet_after_a_slur(mouse_entry: bool) {
             let blk = &ed.board.blocks[b];
             let strip = blk.strip.as_ref().unwrap();
             let (ox, oy) = blk.strip_origin();
-            let at = ed.input.caret.as_ref().unwrap().at;
+            let at = ed.input.cursor.caret.as_ref().unwrap().at;
             let x = crate::board::x_of(&strip.map, at).unwrap() + 0.2;
             let y = strip.map.staves[0].top + 1.0;
             click_board(&mut ed, ox + x, oy + y, false);
@@ -1345,9 +1350,15 @@ fn the_caret_follows_undo_redo_and_the_selected_section() {
     plain(&mut ed, KeyCode::Letter('n'));
     letters(&mut ed, "c d e");
     cmd(&mut ed, 'z');
-    assert_eq!(ed.input.caret.as_ref().unwrap().at, Fraction::new(1, 2));
+    assert_eq!(
+        ed.input.cursor.caret.as_ref().unwrap().at,
+        Fraction::new(1, 2)
+    );
     cmd(&mut ed, 'y');
-    assert_eq!(ed.input.caret.as_ref().unwrap().at, Fraction::new(3, 4));
+    assert_eq!(
+        ed.input.cursor.caret.as_ref().unwrap().at,
+        Fraction::new(3, 4)
+    );
     cmd(&mut ed, 'z');
     // The corrected third note goes straight after the second.
     letters(&mut ed, "f");
@@ -1374,7 +1385,7 @@ fn the_caret_follows_undo_redo_and_the_selected_section() {
     assert!(ed.input.active);
     let b = block_of_section(&ed, &verse);
     let _ = ed.update(Message::Section(SectionMessage::SelectBlock(b)));
-    let caret = ed.input.caret.clone().unwrap();
+    let caret = ed.input.cursor.caret.clone().unwrap();
     assert_eq!(
         (caret.loc.section.as_str(), caret.at),
         (verse.as_str(), Fraction::ZERO)
@@ -1382,7 +1393,7 @@ fn the_caret_follows_undo_redo_and_the_selected_section() {
     assert!(ed.input.active);
     let b = block_of_section(&ed, &chorus);
     let _ = ed.update(Message::Section(SectionMessage::SelectBlock(b)));
-    assert_eq!(ed.input.caret.as_ref().unwrap().loc.section, chorus);
+    assert_eq!(ed.input.cursor.caret.as_ref().unwrap().loc.section, chorus);
 }
 
 /// A triplet after a pick-up and a slur keeps its three notes as one
@@ -1450,11 +1461,11 @@ fn buttons_do_not_depend_on_the_keypad_layout() {
             for mac in [false, true] {
                 let mut ed = editor(Template::LeadSheet);
                 let _ = ed.update(Message::Input(InputMessage::Profile(profile)));
-                ed.input.mac_keypad = mac;
+                ed.input.prefs.mac_keypad = mac;
                 let _ = ed.update(Message::Input(InputMessage::Toggle));
                 ed.input.layout = layout;
                 let _ = ed.update(Message::Run(Cmd::Duration(2)));
-                assert_eq!(ed.input.duration, Fraction::new(1, 4));
+                assert_eq!(ed.input.next.duration, Fraction::new(1, 4));
                 let _ = ed.update(Message::Key(KeyPress::plain(KeyCode::Letter('c'))));
                 let _ = ed.update(Message::Run(Cmd::Accent));
                 if profile.latches() {
@@ -1462,7 +1473,7 @@ fn buttons_do_not_depend_on_the_keypad_layout() {
                     assert!(ed.is_on(Cmd::Accent));
                     letters(&mut ed, "d");
                 }
-                let (section, event) = ed.input.selected.clone().expect("a note");
+                let (section, event) = ed.input.cursor.selected.clone().expect("a note");
                 let e = {
                     let s = &ed.doc.score().sections[&section];
                     let (staff, v, i) = notare_engine::edit::find_event(s, &event).unwrap();

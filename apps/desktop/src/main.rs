@@ -129,7 +129,7 @@ fn view(editor: &Editor) -> Element<'_, Message> {
 
 fn subscription(editor: &Editor) -> Subscription<Message> {
     // Keys no widget took (a focused text box keeps its own keys).
-    let dorico = editor.input.profile == Profile::Dorico;
+    let dorico = editor.input.prefs.profile == Profile::Dorico;
     let keys = keyboard::listen()
         .with(dorico)
         .filter_map(|(dorico, event)| match event {

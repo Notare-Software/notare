@@ -32,7 +32,7 @@ impl NoteInput {
     /// The selection as a passage: the range, or the selected event (a whole
     /// tuplet when the event is in one).
     pub(super) fn passage(&self, score: &Score) -> Option<Passage> {
-        if let Some(r) = &self.range {
+        if let Some(r) = &self.cursor.range {
             return Some(Passage {
                 section: r.section.clone(),
                 staves: r.staves.clone(),
@@ -41,7 +41,7 @@ impl NoteInput {
                 to: r.to,
             });
         }
-        let (section, event) = self.selected.as_ref()?;
+        let (section, event) = self.cursor.selected.as_ref()?;
         let (loc, _) = locate(score, section, event).ok()?;
         let s = score.sections.get(section)?;
         if let Some((staff, at, dur)) = bars::gap_rest(s, event) {
@@ -93,15 +93,16 @@ impl NoteInput {
             to_staves: p.staves.clone(),
             at: p.to,
         })?;
-        if let Some(r) = &mut self.range {
+        if let Some(r) = &mut self.cursor.range {
             r.from = p.to;
             r.to = p.to + len;
         } else if out.event.is_some() {
             // The last event of the copy, so R again repeats once more.
-            self.selected = last_event_before(doc.score(), &p, p.to + len).or(out.event.clone());
+            self.cursor.selected =
+                last_event_before(doc.score(), &p, p.to + len).or(out.event.clone());
         }
         if self.active
-            && let Some(c) = &mut self.caret
+            && let Some(c) = &mut self.cursor.caret
         {
             c.at = p.to + len;
         }
@@ -146,16 +147,16 @@ impl NoteInput {
             at: target.at,
         }) {
             Ok(out) => {
-                if self.range.is_some() || p.voice.is_none() {
-                    self.selected = None;
-                    self.range = Some(Range {
+                if self.cursor.range.is_some() || p.voice.is_none() {
+                    self.cursor.selected = None;
+                    self.cursor.range = Some(Range {
                         section: target.loc.section.clone(),
                         staves: to_staves.to_vec(),
                         from: target.at,
                         to: target.at + len,
                     });
                 } else if out.event.is_some() {
-                    self.selected = out.event.clone();
+                    self.cursor.selected = out.event.clone();
                 }
                 Effect::Edited(out)
             }
@@ -166,7 +167,7 @@ impl NoteInput {
     /// Where a paste goes: the start of the selected passage or note, or the
     /// caret.
     pub fn paste_target(&self, score: &Score) -> Option<Caret> {
-        if let Some(r) = &self.range {
+        if let Some(r) = &self.cursor.range {
             return Some(Caret {
                 loc: Loc {
                     section: r.section.clone(),
@@ -177,7 +178,7 @@ impl NoteInput {
                 pitch: None,
             });
         }
-        if let Some((section, event)) = &self.selected {
+        if let Some((section, event)) = &self.cursor.selected {
             let (loc, at) = locate(score, section, event).ok()?;
             return Some(Caret {
                 loc,
@@ -185,12 +186,12 @@ impl NoteInput {
                 pitch: None,
             });
         }
-        self.caret.clone()
+        self.cursor.caret.clone()
     }
 
     /// Delete on a passage: clears it to rests and keeps it selected.
     pub fn clear_passage(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
-        let Some(passage) = self.range.as_ref().map(|r| Passage {
+        let Some(passage) = self.cursor.range.as_ref().map(|r| Passage {
             section: r.section.clone(),
             staves: r.staves.clone(),
             voice: None,
@@ -230,12 +231,12 @@ impl NoteInput {
         let Some(p) = self.passage(score) else {
             return Ok(Effect::Unhandled);
         };
-        let events = if self.range.is_some() {
+        let events = if self.cursor.range.is_some() {
             Self::passage_events(score, &p)
         } else {
-            vec![self.selected.clone().expect("a passage").1]
+            vec![self.cursor.selected.clone().expect("a passage").1]
         };
-        let lines = if self.range.is_some() {
+        let lines = if self.cursor.range.is_some() {
             score.sections[&p.section]
                 .lines
                 .iter()
@@ -265,9 +266,9 @@ impl NoteInput {
             to: p.to,
         });
         let out = doc.apply_all("Swap voices", commands.collect::<Vec<_>>())?;
-        if let Some((section, event)) = &self.selected
+        if let Some((section, event)) = &self.cursor.selected
             && let Ok((loc, _)) = locate(doc.score(), section, event)
-            && let Some(c) = &mut self.caret
+            && let Some(c) = &mut self.cursor.caret
         {
             c.loc.voice = loc.voice;
         }
@@ -308,10 +309,10 @@ impl NoteInput {
                 staves: vec![staff.clone()],
                 ..p.clone()
             };
-            let events = if self.range.is_some() {
+            let events = if self.cursor.range.is_some() {
                 Self::passage_events(score, &one)
             } else {
-                vec![self.selected.clone().expect("a passage").1]
+                vec![self.cursor.selected.clone().expect("a passage").1]
             };
             commands.push(Command::MoveToStaff {
                 section: p.section.clone(),
@@ -321,14 +322,14 @@ impl NoteInput {
             moved.push((staff.clone(), target.clone()));
         }
         let out = doc.apply_all("Move to staff", commands)?;
-        if let Some(r) = &mut self.range {
+        if let Some(r) = &mut self.cursor.range {
             for s in &mut r.staves {
                 if let Some((_, t)) = moved.iter().find(|(f, _)| f == s) {
                     *s = t.clone();
                 }
             }
         }
-        if let Some(c) = &mut self.caret
+        if let Some(c) = &mut self.cursor.caret
             && let Some((_, t)) = moved.iter().find(|(f, _)| *f == c.loc.staff)
         {
             c.loc.staff = t.clone();
@@ -337,11 +338,12 @@ impl NoteInput {
     }
 
     pub(super) fn section_of_selection(&self) -> Option<String> {
-        self.range
+        self.cursor
+            .range
             .as_ref()
             .map(|r| r.section.clone())
-            .or_else(|| self.caret.as_ref().map(|c| c.loc.section.clone()))
-            .or_else(|| self.selected.as_ref().map(|s| s.0.clone()))
+            .or_else(|| self.cursor.caret.as_ref().map(|c| c.loc.section.clone()))
+            .or_else(|| self.cursor.selected.as_ref().map(|s| s.0.clone()))
     }
 
     /// Ctrl+B: a bar at the end of the section.
@@ -392,10 +394,8 @@ impl NoteInput {
             from,
             to,
         })?;
-        self.range = None;
-        self.selected = None;
-        self.chord_note = None;
-        if let Some(c) = &mut self.caret
+        self.cursor.clear_selection();
+        if let Some(c) = &mut self.cursor.caret
             && c.loc.section == p.section
         {
             c.at = from;
@@ -428,6 +428,7 @@ impl NoteInput {
         }
         all.sort();
         let current = self
+            .cursor
             .selected
             .as_ref()
             .filter(|(sec, _)| *sec == section)
@@ -439,15 +440,15 @@ impl NoteInput {
             (Some(i), true) => (i + 1) % n,
             (Some(i), false) => (i + n - 1) % n,
         };
-        self.selected = Some((section, all[next].4.clone()));
-        self.range = None;
-        self.chord_note = None;
+        self.cursor.selected = Some((section, all[next].4.clone()));
+        self.cursor.range = None;
+        self.cursor.chord_note = None;
         Ok(Effect::State)
     }
 
     /// Alt+Up and Down: one note of the selected chord.
     pub(super) fn chord_step(&mut self, doc: &mut Document, up: bool) -> Result<Effect, EditError> {
-        let Some((section, event)) = self.selected.clone() else {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(Effect::Unhandled);
         };
         let n = event_ref(doc.score(), &section, &event)?.notes.len();
@@ -455,6 +456,7 @@ impl NoteInput {
             return Ok(Effect::Status("Select a chord to choose its notes".into()));
         }
         let current = self
+            .cursor
             .chord_note
             .as_ref()
             .filter(|(id, _)| *id == event)
@@ -465,16 +467,16 @@ impl NoteInput {
             (Some(i), true) => (i + 1).min(n - 1),
             (Some(i), false) => i.saturating_sub(1),
         };
-        self.chord_note = Some((event, i));
+        self.cursor.chord_note = Some((event, i));
         Ok(Effect::State)
     }
 
     /// The range, or a new one around the selected event.
     pub(super) fn range_or_selection(&self, score: &Score) -> Option<(Range, usize)> {
-        if let Some(r) = &self.range {
+        if let Some(r) = &self.cursor.range {
             return Some((r.clone(), 0));
         }
-        let (section, event) = self.selected.as_ref()?;
+        let (section, event) = self.cursor.selected.as_ref()?;
         let (loc, at) = locate(score, section, event).ok()?;
         let e = event_ref(score, section, event).ok()?;
         Some((
@@ -548,7 +550,7 @@ impl NoteInput {
                 }
             }
         }
-        self.range = Some(r);
+        self.cursor.range = Some(r);
         Ok(Effect::State)
     }
 
@@ -579,7 +581,7 @@ impl NoteInput {
             r.staves.push(staves[i].clone());
             r.staves.sort_by_key(index);
         }
-        self.range = Some(r);
+        self.cursor.range = Some(r);
         Ok(Effect::State)
     }
 }

@@ -390,7 +390,7 @@ fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
                 .collect();
             let now = profiles
                 .iter()
-                .find(|p| p.value == editor.input.profile)
+                .find(|p| p.value == editor.input.prefs.profile)
                 .cloned();
             widgets::dropdown(look, profiles, now, |c| {
                 Message::Input(InputMessage::Profile(c.value))
@@ -493,7 +493,7 @@ fn tabs(editor: &Editor) -> Element<'_, Message> {
             widgets::hint(look, "Search commands"),
             text(
                 Cmd::Palette
-                    .shortcut(editor.input.profile)
+                    .shortcut(editor.input.prefs.profile)
                     .unwrap_or_default()
             )
             .size(text_size::CAPTION)

@@ -60,7 +60,7 @@ impl Editor {
             let options = notare_layout::Options {
                 target: self.preview.target.clone(),
                 transpose: self.preview.transpose,
-                instrument_pitch: self.input.instrument_pitch,
+                instrument_pitch: self.input.prefs.instrument_pitch,
                 viewport: Some(notare_layout::Viewport {
                     width: device.0,
                     height: device.1,

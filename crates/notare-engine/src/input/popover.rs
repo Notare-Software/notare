@@ -710,7 +710,7 @@ impl NoteInput {
         if self.waits_for_note(doc.score(), popover, text) {
             // Read it now, so a mistake shows while the field is open.
             self.check(popover, text)?;
-            self.next_note.push((popover, text.to_owned(), local));
+            self.waiting_marks.push((popover, text.to_owned(), local));
             return Ok(Effect::Status(format!("“{text}” goes on the next note")));
         }
         self.on_gap_rest(doc, |input, doc| input.write(doc, popover, text, local))
@@ -720,15 +720,15 @@ impl NoteInput {
     /// note at the caret yet.
     fn waits_for_note(&self, score: &Score, popover: Popover, text: &str) -> bool {
         self.active
-            && self.profile.marks_at_caret()
+            && self.prefs.profile.marks_at_caret()
             && popover.on_notes(text)
-            && self.caret.is_some()
+            && self.cursor.caret.is_some()
             && self.note_at_caret(score).is_none()
     }
 
     /// The note, not a rest, that starts at the caret.
     fn note_at_caret(&self, score: &Score) -> Option<(String, String)> {
-        let c = self.caret.as_ref()?;
+        let c = self.cursor.caret.as_ref()?;
         let e = score
             .sections
             .get(&c.loc.section)?
@@ -761,7 +761,7 @@ impl NoteInput {
     /// Writes the markings that waited for the note just typed, as part of
     /// typing it.
     pub(super) fn write_waiting(&mut self, doc: &mut Document) -> Result<(), EditError> {
-        for (popover, text, local) in std::mem::take(&mut self.next_note) {
+        for (popover, text, local) in std::mem::take(&mut self.waiting_marks) {
             let mut commands = Commands::default();
             let written = self.marking(doc.score(), popover, &text, local, &mut commands);
             if written.is_err() {
@@ -825,7 +825,7 @@ impl NoteInput {
 
     /// Starts a line on the note just typed, as part of the last undo step.
     fn open_line_amended(&mut self, doc: &mut Document, kind: LineKind) -> Result<(), EditError> {
-        let Some((section, event)) = self.selected.clone() else {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(());
         };
         let out = doc.apply_amend(Command::AddLine {
@@ -842,11 +842,11 @@ impl NoteInput {
 
     /// The notes a marking goes on, one span for each staff it is written to.
     fn spans(&self, score: &Score, local: bool, whole: bool) -> Option<(String, Vec<Span>)> {
-        let Some(r) = self.range.as_ref().filter(|_| !self.active) else {
-            let at_caret = (self.active && self.profile.marks_at_caret())
+        let Some(r) = self.cursor.range.as_ref().filter(|_| !self.active) else {
+            let at_caret = (self.active && self.prefs.profile.marks_at_caret())
                 .then(|| self.note_at_caret(score))
                 .flatten();
-            let (section, event) = at_caret.or_else(|| self.selected.clone())?;
+            let (section, event) = at_caret.or_else(|| self.cursor.selected.clone())?;
             if whole && !local {
                 // Every staff of the instrument, where a note starts too.
                 let (loc, at) = locate(score, &section, &event).ok()?;
@@ -985,7 +985,7 @@ impl NoteInput {
             Popover::Clef => {
                 let clef = parse_clef(text)
                     .ok_or_else(|| format!("“{text}” is not a clef (try treble or bass)"))?;
-                let staves = match self.range.as_ref().filter(|_| !self.active) {
+                let staves = match self.cursor.range.as_ref().filter(|_| !self.active) {
                     Some(r) => r.staves.clone(),
                     None => vec![loc.staff],
                 };
@@ -1184,7 +1184,7 @@ impl NoteInput {
             TempoEntry::Gradual { line, text } => {
                 let first = self
                     .spans(score, false, false)
-                    .filter(|_| self.range.is_some() && !self.active)
+                    .filter(|_| self.cursor.range.is_some() && !self.active)
                     .and_then(|(_, spans)| spans.into_iter().next())
                     .filter(|x| x.from != x.to);
                 out.list.push(match first {
@@ -1267,9 +1267,7 @@ impl NoteInput {
                 for _ in 1..n {
                     to = edit::bar_at(s, to).1;
                 }
-                self.selected = None;
-                self.range = None;
-                self.chord_note = None;
+                self.cursor.clear_selection();
                 vec![Command::DeleteBars {
                     section,
                     from: start,
@@ -1279,7 +1277,7 @@ impl NoteInput {
             BarsEntry::Barline(style) => {
                 // The barline at the caret, or the one that ends the
                 // selection's bar.
-                let selected = self.range.as_ref().filter(|_| !self.active);
+                let selected = self.cursor.range.as_ref().filter(|_| !self.active);
                 let at = match selected {
                     Some(r) if edit::bar_at(s, r.to).0 == r.to => r.to,
                     Some(r) => edit::bar_at(s, r.to).1,
@@ -1295,7 +1293,7 @@ impl NoteInput {
         };
         let out = doc.apply_all(Popover::Bars.title(), commands)?;
         if let BarsEntry::Delete(_) = entry
-            && let Some(c) = &mut self.caret
+            && let Some(c) = &mut self.cursor.caret
         {
             c.at = start;
         }
@@ -1440,11 +1438,10 @@ impl NoteInput {
         // Where the marking is, as a place to write it again.
         let mut there = self.clone();
         there.active = false;
-        there.range = None;
-        there.selected = None;
+        there.cursor.deselect();
         let place = |there: &mut NoteInput, staff: Option<String>, at: Fraction| {
             if let Some(staff) = staff.or_else(|| all_staves(score).into_iter().next()) {
-                there.caret = Some(Caret {
+                there.cursor.caret = Some(Caret {
                     loc: Loc {
                         section: section.clone(),
                         staff,
@@ -1473,7 +1470,7 @@ impl NoteInput {
                         section: section.clone(),
                         id: id.clone(),
                     });
-                    there.selected = t.event.clone().map(|e| (section.clone(), e));
+                    there.cursor.selected = t.event.clone().map(|e| (section.clone(), e));
                 }
                 (!remove && !words).then_some(kind)
             }
@@ -1490,7 +1487,7 @@ impl NoteInput {
                     event_ref(score, &section, &l.to),
                     locate(score, &section, &l.to),
                 ) {
-                    there.range = Some(Range {
+                    there.cursor.range = Some(Range {
                         section: section.clone(),
                         staves: vec![a.staff],
                         from,

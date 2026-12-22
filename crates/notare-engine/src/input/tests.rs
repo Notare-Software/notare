@@ -116,7 +116,7 @@ fn sibelius_letters_take_the_nearest_octave_and_the_key() {
     assert_eq!(names, ["G4", "A4", "B4", "C5", "D5", "F#5", "E5", "Bb4"]);
     assert_eq!(got[6].1, f(1, 8));
     assert_eq!(got[7].1, f(3, 8));
-    assert!(input.selected.is_some());
+    assert!(input.cursor.selected.is_some());
 }
 
 #[test]
@@ -181,8 +181,8 @@ fn sibelius_triplets_and_voices() {
         },
     );
     press(&mut input, &mut doc, &[alt2]);
-    input.caret.as_mut().unwrap().at = Fraction::ZERO;
-    input.last = None;
+    input.cursor.caret.as_mut().unwrap().at = Fraction::ZERO;
+    input.next.last = None;
     press(&mut input, &mut doc, &[k(Pad(PadKey::Digit(6)))]);
     press(&mut input, &mut doc, &letters("c"));
     let v2 = pitches(&doc, "s-voice", 1);
@@ -205,15 +205,15 @@ fn transposing_instruments_are_typed_as_written() {
     // Written D sounds C.
     assert_eq!(pitches(&doc, "s-trumpet-in-bb", 0)[0].0, "C5");
     // In concert pitch, the same key types a D.
-    input.instrument_pitch = false;
-    input.last = None;
+    input.prefs.instrument_pitch = false;
+    input.next.last = None;
     press(&mut input, &mut doc, &letters("d"));
     assert_eq!(pitches(&doc, "s-trumpet-in-bb", 0)[1].0, "D5");
 }
 
 fn finale(profile: Profile) -> (Document, NoteInput) {
     let (doc, mut input) = lead_sheet();
-    input.profile = profile;
+    input.prefs.profile = profile;
     (doc, input)
 }
 
@@ -242,7 +242,7 @@ fn finale_full_keyboard() {
     assert_eq!(got[2].1, f(3, 16));
     assert_eq!(got[3].1, f(1, 16));
     // Without a selection the number row says where durations are.
-    input.selected = None;
+    input.cursor.selected = None;
     assert!(matches!(
         input.key(&mut doc, k(Digit(5))),
         Effect::Status(_)
@@ -292,8 +292,12 @@ fn finale_changes_the_note_just_typed() {
     press(&mut input, &mut doc, &[k(Letter('s')), alt(Digit(4))]);
     assert_eq!(event(&doc, 0).articulations, [Articulation::Staccato]);
     assert_eq!(event(&doc, 0).dur, f(1, 8));
-    assert_eq!(input.caret.as_ref().unwrap().at, f(1, 8));
-    assert_eq!(input.duration, f(1, 4), "the next note keeps its value");
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(1, 8));
+    assert_eq!(
+        input.next.duration,
+        f(1, 4),
+        "the next note keeps its value"
+    );
     press(&mut input, &mut doc, &[pad(4), k(Letter('c'))]);
     // Shift+T ties back.
     press(&mut input, &mut doc, &[shift(Letter('t'))]);
@@ -370,7 +374,7 @@ fn finale_graces_layers_and_sticky_articulations() {
     assert_eq!(accents, [false, true, true, true, false, false]);
     // Shift+Alt+2 is the second voice.
     press(&mut input, &mut doc, &[mods(Digit(2), true, false, true)]);
-    assert_eq!(input.caret.as_ref().unwrap().loc.voice, 1);
+    assert_eq!(input.cursor.caret.as_ref().unwrap().loc.voice, 1);
     assert!(notare_model::validate(doc.score()).is_empty());
 }
 
@@ -379,11 +383,11 @@ fn finale_duration_commits_and_staff_moves() {
     let mut doc = Document::new(bare(Template::ChoirSatb));
     doc.force_duration = true;
     doc.short_last_bars = true;
-    let mut input = NoteInput {
+    let mut input = NoteInput::new(InputPrefs {
         profile: Profile::FinaleSimple,
         duration_commits: true,
         ..Default::default()
-    };
+    });
     start(&doc, &mut input, "s-soprano");
     // Up and a number enter music with no letters.
     press(&mut input, &mut doc, &[k(Up), pad(5), k(Up), pad(4)]);
@@ -391,17 +395,17 @@ fn finale_duration_commits_and_staff_moves() {
     assert_eq!(got, [("C5".into(), f(1, 4)), ("D5".into(), f(1, 8))]);
     // Ctrl+Down goes to the staff below, at the same place.
     press(&mut input, &mut doc, &[cmd(Down)]);
-    let caret = input.caret.clone().unwrap();
+    let caret = input.cursor.caret.clone().unwrap();
     assert_eq!((caret.loc.staff.as_str(), caret.at), ("s-alto", f(3, 8)));
     // Outside input, arrows move the selected note and Shift extends.
     press(&mut input, &mut doc, &[k(Escape)]);
     let section = doc.score().arrangement[0].section_id.clone();
     let first = section_of(&doc).staves["s-soprano"].voices[0][0].id.clone();
-    input.selected = Some((section, first));
+    input.cursor.selected = Some((section, first));
     press(&mut input, &mut doc, &[k(Up)]);
     assert_eq!(names(&doc, "s-soprano", 0)[0], "D5");
     press(&mut input, &mut doc, &[shift(Right), shift(Down)]);
-    let r = input.range.clone().unwrap();
+    let r = input.cursor.range.clone().unwrap();
     assert_eq!((r.to, r.staves.len()), (f(3, 8), 2));
 }
 
@@ -426,10 +430,10 @@ fn arrows_move_the_caret_by_note_and_rest() {
     ] {
         let score = templates::new_score(Template::LeadSheet, "T");
         let mut doc = Document::new(score);
-        let mut input = NoteInput {
+        let mut input = NoteInput::new(InputPrefs {
             profile,
             ..Default::default()
-        };
+        });
         start(&doc, &mut input, "s-voice");
         press(&mut input, &mut doc, &letters("cdef"));
         let f = Fraction::new;
@@ -437,7 +441,7 @@ fn arrows_move_the_caret_by_note_and_rest() {
             (0..n)
                 .map(|_| {
                     press(input, doc, &[k(code)]);
-                    input.caret.as_ref().unwrap().at
+                    input.cursor.caret.as_ref().unwrap().at
                 })
                 .collect::<Vec<_>>()
         };
@@ -465,13 +469,18 @@ fn arrows_move_the_caret_by_note_and_rest() {
         // A bar at a time.
         let ctrl = |code| mods(code, false, true, false);
         press(&mut input, &mut doc, &[ctrl(Left), ctrl(Left)]);
-        assert_eq!(input.caret.as_ref().unwrap().at, f(2, 1));
+        assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(2, 1));
         press(&mut input, &mut doc, &[ctrl(Right)]);
-        assert_eq!(input.caret.as_ref().unwrap().at, f(3, 1));
+        assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(3, 1));
         // Starting input on a selected note, the first press isn't lost.
         press(&mut input, &mut doc, &[k(Escape), k(Left)]);
-        let caret = input.caret.clone().unwrap();
-        assert_eq!(caret.at, f(2, 1), "{profile:?}: {:?}", input.selected);
+        let caret = input.cursor.caret.clone().unwrap();
+        assert_eq!(
+            caret.at,
+            f(2, 1),
+            "{profile:?}: {:?}",
+            input.cursor.selected
+        );
     }
 }
 
@@ -487,18 +496,18 @@ fn arrows_pass_over_the_beats_inside_a_note() {
     press(&mut input, &mut doc, &[pad(4)]);
     press(&mut input, &mut doc, &letters("d"));
     press(&mut input, &mut doc, &[k(Left), k(Left)]);
-    assert_eq!(input.caret.as_ref().unwrap().at, Fraction::ZERO);
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, Fraction::ZERO);
     for at in [f(1, 2), f(3, 4), f(1, 1)] {
         press(&mut input, &mut doc, &[k(Right)]);
-        assert_eq!(input.caret.as_ref().unwrap().at, at);
+        assert_eq!(input.cursor.caret.as_ref().unwrap().at, at);
     }
     // A voice that shows nothing has its beats.
     press(&mut input, &mut doc, &[k(Left)]);
-    input.caret.as_mut().unwrap().loc.voice = 1;
+    input.cursor.caret.as_mut().unwrap().loc.voice = 1;
     press(&mut input, &mut doc, &[k(Left)]);
-    assert_eq!(input.caret.as_ref().unwrap().at, f(1, 2));
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(1, 2));
     press(&mut input, &mut doc, &[k(Left)]);
-    assert_eq!(input.caret.as_ref().unwrap().at, f(1, 4));
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(1, 4));
 }
 
 /// Eighths are stops of their own, a tuplet has no stops inside its
@@ -530,9 +539,9 @@ fn caret_stops() {
     press(&mut input, &mut doc, &[pad(4)]);
     press(&mut input, &mut doc, &letters("d"));
     press(&mut input, &mut doc, &[k(Left), k(Left)]);
-    assert_eq!(input.caret.as_ref().unwrap().at, Fraction::ZERO);
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, Fraction::ZERO);
     press(&mut input, &mut doc, &[k(Right), k(Right)]);
-    assert_eq!(input.caret.as_ref().unwrap().at, f(3, 8));
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(3, 8));
     // Three halves in the time of two: beats 2 to 4 are inside them.
     let mut doc = Document::new(bare(Template::LeadSheet));
     let mut input = NoteInput::default();
@@ -543,7 +552,7 @@ fn caret_stops() {
     press(&mut input, &mut doc, &letters("fg"));
     for want in [f(2, 3), f(1, 3), f(0, 1)] {
         press(&mut input, &mut doc, &[k(Left)]);
-        assert_eq!(input.caret.as_ref().unwrap().at, want);
+        assert_eq!(input.cursor.caret.as_ref().unwrap().at, want);
     }
 }
 
@@ -574,10 +583,10 @@ fn editing_outside_note_input() {
     press(&mut input, &mut doc, &letters("a"));
     assert_eq!(pitches(&doc, "s-voice", 0)[1].0, "A5");
     assert!(input.active);
-    assert_eq!(input.caret.as_ref().unwrap().at, Fraction::new(3, 4));
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, Fraction::new(3, 4));
     press(&mut input, &mut doc, &[k(Escape), k(Delete)]);
     assert_eq!(pitches(&doc, "s-voice", 0).len(), 1);
-    assert_eq!(input.selected.as_ref().unwrap().1, "e1");
+    assert_eq!(input.cursor.selected.as_ref().unwrap().1, "e1");
     // Grace note before C: `;` in Sibelius (Ctrl+G is Find next).
     press(&mut input, &mut doc, &[k(Symbol(';'))]);
     let v = pitches(&doc, "s-voice", 0);
@@ -640,10 +649,10 @@ fn lead_sheet() -> (Document, NoteInput) {
     let mut doc = Document::new(bare(Template::LeadSheet));
     doc.force_duration = true;
     doc.short_last_bars = true;
-    let mut input = NoteInput {
+    let mut input = NoteInput::new(InputPrefs {
         mac_keypad: false,
-        ..NoteInput::default()
-    };
+        ..Default::default()
+    });
     start(&doc, &mut input, "s-voice");
     (doc, input)
 }
@@ -654,7 +663,7 @@ fn r_repeats_the_note_and_ctrl_numbers_make_tuplets() {
     press(&mut input, &mut doc, &letters("c"));
     press(&mut input, &mut doc, &[k(Letter('r')), k(Letter('r'))]);
     assert_eq!(names(&doc, "s-voice", 0), ["C5", "C5", "C5"]);
-    assert_eq!(input.caret.as_ref().unwrap().at, f(3, 4));
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(3, 4));
     // Ctrl+5 turns the quarter just typed into the first of a quintuplet.
     press(&mut input, &mut doc, &letters("d"));
     press(&mut input, &mut doc, &[cmd(Digit(5))]);
@@ -673,7 +682,7 @@ fn sticky_tuplets_start_the_next_one() {
     press(&mut input, &mut doc, &letters("c"));
     press(&mut input, &mut doc, &[cmd(Digit(3))]);
     let _ = input.key(&mut doc, mods(Letter('k'), true, false, true));
-    assert!(input.sticky_tuplets);
+    assert!(input.next.sticky_tuplets);
     press(&mut input, &mut doc, &letters("defga"));
     let s = section_of(&doc);
     assert_eq!(s.staves["s-voice"].tuplets.len(), 2);
@@ -741,16 +750,16 @@ fn return_respells_and_alt_arrows_pick_a_chord_note() {
     assert_eq!(names(&doc, "s-voice", 0), ["C#5"]);
     press(&mut input, &mut doc, &[k(Escape)]);
     // A chord: C (sharp from earlier in the bar) E G. Alt+Down picks G, Down moves only it.
-    input.selected = None;
+    input.cursor.selected = None;
     start(&doc, &mut input, "s-voice");
-    input.caret.as_mut().unwrap().at = f(1, 4);
+    input.cursor.caret.as_mut().unwrap().at = f(1, 4);
     press(&mut input, &mut doc, &letters("c"));
     press(&mut input, &mut doc, &[k(Digit(3)), k(Digit(3))]);
     press(&mut input, &mut doc, &[mods(Down, false, false, true)]);
     press(&mut input, &mut doc, &[k(Down)]);
     assert_eq!(names(&doc, "s-voice", 0)[1], "C#5+E5+F5");
     // Alt+Up from the bottom picks C; Up moves it to D.
-    input.chord_note = None;
+    input.cursor.chord_note = None;
     press(&mut input, &mut doc, &[mods(Up, false, false, true)]);
     press(&mut input, &mut doc, &[k(Up)]);
     assert_eq!(names(&doc, "s-voice", 0)[1], "D5+E5+F5");
@@ -794,7 +803,7 @@ fn keypad_layouts() {
     assert_eq!(after.notes[0].pitch.step, Step::F);
     // F8 0 mid-bar: a bar rest in the next bar, and the caret after it.
     press(&mut input, &mut doc, &[k(F(8)), pad(0)]);
-    let caret = input.caret.as_ref().unwrap().at;
+    let caret = input.cursor.caret.as_ref().unwrap().at;
     assert_eq!(caret, f(2, 1));
     assert!(notare_model::validate(doc.score()).is_empty());
 }
@@ -802,7 +811,7 @@ fn keypad_layouts() {
 #[test]
 fn mac_keypad_top_row() {
     let (mut doc, mut input) = lead_sheet();
-    input.mac_keypad = true;
+    input.prefs.mac_keypad = true;
     press(&mut input, &mut doc, &letters("c"));
     press(
         &mut input,
@@ -827,7 +836,7 @@ fn mac_keypad_top_row() {
 #[test]
 fn laptop_keys() {
     let (mut doc, mut input) = lead_sheet();
-    input.laptop = true;
+    input.prefs.laptop = true;
     press(&mut input, &mut doc, &[k(Digit(5))]);
     press(&mut input, &mut doc, &letters("c"));
     press(&mut input, &mut doc, &[shift(Digit(3))]);
@@ -881,7 +890,7 @@ fn bars_are_added_inserted_and_deleted() {
     assert_eq!(names(&doc, "s-voice", 0), ["C5", "D5", "r"]);
     // Ctrl+Shift+B before the D's bar pushes it on.
     press(&mut input, &mut doc, &[k(Escape)]);
-    assert_eq!(input.selected.as_ref().unwrap().1, "e2");
+    assert_eq!(input.cursor.selected.as_ref().unwrap().1, "e2");
     press(
         &mut input,
         &mut doc,
@@ -911,14 +920,14 @@ fn passages_flip_swap_move_and_repeat() {
     // starting at the first note.
     let first = section_of(&doc).staves["s-soprano"].voices[0][0].id.clone();
     let section = doc.score().arrangement[0].section_id.clone();
-    input.selected = Some((section.clone(), first));
+    input.cursor.selected = Some((section.clone(), first));
     press(&mut input, &mut doc, &[shift(Right)]);
-    let r = input.range.clone().unwrap();
+    let r = input.cursor.range.clone().unwrap();
     assert_eq!((r.from, r.to), (f(0, 1), f(1, 2)));
     // R repeats the passage after itself, over E and F.
     press(&mut input, &mut doc, &[k(Letter('r'))]);
     assert_eq!(names(&doc, "s-soprano", 0), ["C5", "D5", "C5", "D5"]);
-    assert_eq!(input.range.as_ref().unwrap().from, f(1, 2));
+    assert_eq!(input.cursor.range.as_ref().unwrap().from, f(1, 2));
     // X flips the copied stems.
     press(&mut input, &mut doc, &[k(Letter('x'))]);
     let v = &section_of(&doc).staves["s-soprano"].voices[0];
@@ -929,7 +938,7 @@ fn passages_flip_swap_move_and_repeat() {
     // Ctrl+Shift+Down moves them to the alto staff.
     press(&mut input, &mut doc, &[mods(Down, true, true, false)]);
     assert_eq!(names(&doc, "s-alto", 0), ["C5", "D5"]);
-    assert_eq!(input.range.as_ref().unwrap().staves, ["s-alto"]);
+    assert_eq!(input.cursor.range.as_ref().unwrap().staves, ["s-alto"]);
     // Shift+V puts them in voice 2.
     press(&mut input, &mut doc, &[shift(Letter('v'))]);
     assert_eq!(names(&doc, "s-alto", 1), ["C5", "D5"]);
@@ -939,13 +948,13 @@ fn passages_flip_swap_move_and_repeat() {
         &mut doc,
         &[shift(Up), mods(Right, true, true, false)],
     );
-    let r = input.range.clone().unwrap();
+    let r = input.cursor.range.clone().unwrap();
     assert_eq!(r.staves, ["s-soprano", "s-alto"]);
     assert_eq!(r.to, f(2, 1));
     // Tab cycles through the objects.
-    input.range = None;
+    input.cursor.range = None;
     press(&mut input, &mut doc, &[k(Tab), k(Tab)]);
-    assert!(input.selected.is_some());
+    assert!(input.cursor.selected.is_some());
     assert!(notare_model::validate(doc.score()).is_empty());
 }
 
@@ -1004,10 +1013,10 @@ fn bars_copy_paste_and_clear() {
         to: f(n + 1, 1),
     };
     // Copy bar 1 and paste it into bar 2.
-    input.range = Some(bar(0));
+    input.cursor.range = Some(bar(0));
     let clip = input.copy(&doc).expect("a bar is selected");
-    input.range = None;
-    input.caret = Some(Caret {
+    input.cursor.range = None;
+    input.cursor.caret = Some(Caret {
         loc: Loc {
             section: section.clone(),
             staff: "s-voice".into(),
@@ -1025,7 +1034,11 @@ fn bars_copy_paste_and_clear() {
         names(&doc, "s-voice", 0),
         ["C5", "D5", "E5", "F5", "C5", "D5", "E5", "F5"]
     );
-    assert_eq!(input.range, Some(bar(1)), "the pasted bar is selected");
+    assert_eq!(
+        input.cursor.range,
+        Some(bar(1)),
+        "the pasted bar is selected"
+    );
     // Delete clears the last bar to a bar rest; the bar stays.
     press(&mut input, &mut doc, &[k(Delete)]);
     assert_eq!(names(&doc, "s-voice", 0), ["C5", "D5", "E5", "F5", "r"]);
@@ -1040,10 +1053,10 @@ fn a_triplet_after_a_slur_fills_its_three_places() {
     // As in a new score: four empty bars, the last bar kept full.
     let mut doc = Document::new(templates::new_score(Template::LeadSheet, "T"));
     doc.force_duration = true;
-    let mut input = NoteInput {
+    let mut input = NoteInput::new(InputPrefs {
         mac_keypad: false,
-        ..NoteInput::default()
-    };
+        ..Default::default()
+    });
     start(&doc, &mut input, "s-voice");
     press(&mut input, &mut doc, &[pad(4)]);
     press(&mut input, &mut doc, &letters("c"));
@@ -1065,7 +1078,7 @@ fn a_triplet_after_a_slur_fills_its_three_places() {
         ],
         "{got:?}"
     );
-    assert_eq!(input.caret.as_ref().unwrap().at, f(1, 2));
+    assert_eq!(input.cursor.caret.as_ref().unwrap().at, f(1, 2));
     // The slur survives Ctrl+3 and runs from the C to the last note.
     let s = section_of(&doc);
     let v = &s.staves["s-voice"].voices[0];

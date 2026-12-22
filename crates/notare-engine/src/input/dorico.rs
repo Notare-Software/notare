@@ -30,7 +30,7 @@ impl NoteInput {
         key: KeyPress,
     ) -> Result<Effect, EditError> {
         use KeyCode::*;
-        let last_digit = self.last_digit.take();
+        let last_digit = self.dorico.last_digit.take();
         let m = key.mods;
         let plain = !m.command && !m.alt && !m.shift;
         let shift = m.shift && !m.command && !m.alt;
@@ -58,11 +58,11 @@ impl NoteInput {
             )),
             Symbol(';') if plain => Ok(Effect::Popover(Popover::Tuplet)),
             Symbol(':' | ';') if shift => {
-                self.tuplet_run = None;
+                self.dorico.tuplet_run = None;
                 Ok(Effect::State)
             }
             Symbol(':') if plain => {
-                self.tuplet_run = None;
+                self.dorico.tuplet_run = None;
                 Ok(Effect::State)
             }
             // ---- Durations and rests
@@ -72,16 +72,16 @@ impl NoteInput {
                 if twice {
                     return self.toggle_dot(doc);
                 }
-                self.last_digit = Some((d, Instant::now()));
+                self.dorico.last_digit = Some((d, Instant::now()));
                 self.dorico_duration(doc, duration(d))
             }
             Symbol('.') if plain => self.toggle_dot(doc),
             Symbol('.') if alt => self.cycle_dots(doc),
             Symbol(',') if plain => {
-                self.rest_mode = !self.rest_mode;
+                self.dorico.rest_mode = !self.dorico.rest_mode;
                 Ok(Effect::State)
             }
-            Letter('y') if plain && self.active && self.rest_mode => self.type_rest(doc),
+            Letter('y') if plain && self.active && self.dorico.rest_mode => self.type_rest(doc),
             Letter('o') if plain => Ok(self.toggle_force_duration(doc)),
             // ---- Accidentals for the next note
             Symbol('-') if plain => self.accidental(doc, -1),
@@ -105,15 +105,15 @@ impl NoteInput {
             Letter('i') if alt => Ok(self.cycle_insert_scope()),
             Letter('i') if shift_alt => Ok(self.toggle_insert_stop()),
             Symbol('/') if plain && self.active => {
-                let kind = self.grace_kind;
+                let kind = self.dorico.grace_kind;
                 self.toggle_grace(doc, kind)
             }
             Symbol('/') if alt => {
-                self.grace_kind = match self.grace_kind {
+                self.dorico.grace_kind = match self.dorico.grace_kind {
                     Grace::Acciaccatura => Grace::Appoggiatura,
                     Grace::Appoggiatura => Grace::Acciaccatura,
                 };
-                self.grace = self.grace.map(|_| self.grace_kind);
+                self.next.grace = self.next.grace.map(|_| self.dorico.grace_kind);
                 Ok(Effect::State)
             }
             Letter('v') if plain && self.active => Ok(self.next_voice(doc.score())),
@@ -146,9 +146,9 @@ impl NoteInput {
             Left | Right if m.alt => {
                 let later = key.code == Right;
                 let grid = if later {
-                    self.grid
+                    self.dorico.grid
                 } else {
-                    Fraction::ZERO - self.grid
+                    Fraction::ZERO - self.dorico.grid
                 };
                 match (m.command, m.shift) {
                     (_, false) => self.move_in_time(doc, grid),
@@ -178,7 +178,7 @@ impl NoteInput {
             Tab if bare => self.cycle(doc, !m.shift),
             Left | Right if m.shift => self.extend(doc, key.code == Right, m.command),
             Left | Right => {
-                self.range = None;
+                self.cursor.range = None;
                 self.step_selection(doc, key.code == Right, m.command)
             }
             Up | Down if shift => self.extend_staff(doc, key.code == Up),
@@ -186,9 +186,7 @@ impl NoteInput {
             Up | Down if command => self.outer_staff(doc, key.code == Up),
             Letter('a') if m.command && m.shift && !m.alt => self.select_more(doc),
             Letter('d') if command => {
-                self.selected = None;
-                self.range = None;
-                self.chord_note = None;
+                self.cursor.clear_selection();
                 Ok(Effect::State)
             }
             _ => Ok(Effect::Unhandled),
@@ -213,15 +211,15 @@ impl NoteInput {
 
     /// Chord mode on or off.
     pub(super) fn toggle_chord_mode(&mut self, score: &Score) -> Effect {
-        self.chord_mode = !self.chord_mode;
+        self.dorico.chord_mode = !self.dorico.chord_mode;
         self.leave_chord(score);
         Effect::State
     }
 
     /// Pitch before duration on or off.
     pub(super) fn toggle_pitch_first(&mut self) -> Effect {
-        self.pitch_first = !self.pitch_first;
-        self.waiting.clear();
+        self.dorico.pitch_first = !self.dorico.pitch_first;
+        self.dorico.waiting.clear();
         Effect::State
     }
 
@@ -230,15 +228,15 @@ impl NoteInput {
     /// A duration key: with pitch before duration on it writes the pitches
     /// waiting, otherwise it chooses the next note's value.
     fn dorico_duration(&mut self, doc: &mut Document, dur: Fraction) -> Result<Effect, EditError> {
-        if !self.active || !self.pitch_first {
+        if !self.active || !self.dorico.pitch_first {
             return self.set_duration(doc, dur);
         }
-        self.duration = dur;
-        self.dots = 0;
-        if self.rest_mode {
+        self.next.duration = dur;
+        self.next.dots = 0;
+        if self.dorico.rest_mode {
             return self.type_rest(doc);
         }
-        let waiting = std::mem::take(&mut self.waiting);
+        let waiting = std::mem::take(&mut self.dorico.waiting);
         if waiting.is_empty() {
             return Ok(Effect::State);
         }
@@ -253,25 +251,25 @@ impl NoteInput {
         letter: char,
         octave: i8,
     ) -> Result<Effect, EditError> {
-        let Some(caret) = self.caret.clone().filter(|_| self.active) else {
+        let Some(caret) = self.cursor.caret.clone().filter(|_| self.active) else {
             return Ok(Effect::Unhandled);
         };
-        if self.rest_mode {
+        if self.dorico.rest_mode {
             return self.type_rest(doc);
         }
-        self.octave = octave;
+        self.next.octave = octave;
         if self.reinput {
             return self.reinput_letter(doc, letter);
         }
-        if self.grace.is_some() || !(self.chord_mode || self.pitch_first) {
+        if self.next.grace.is_some() || !(self.dorico.chord_mode || self.dorico.pitch_first) {
             return self.type_letter(doc, letter);
         }
         // The notes this one joins: those waiting for a duration, or the
         // chord being typed at the caret.
         let score = doc.score();
-        let joins: Vec<Pitch> = if self.pitch_first {
-            if self.chord_mode {
-                self.waiting.clone()
+        let joins: Vec<Pitch> = if self.dorico.pitch_first {
+            if self.dorico.chord_mode {
+                self.dorico.waiting.clone()
             } else {
                 Vec::new()
             }
@@ -293,19 +291,19 @@ impl NoteInput {
         };
         if let Some(edge) = edge {
             // Chords are built upwards, or downwards from the lowest note.
-            self.last = Some(*edge);
+            self.next.last = Some(*edge);
             if octave == 0 {
-                self.octave = 1;
+                self.next.octave = 1;
             }
         }
         let pitch = self.letter_pitch(score, &caret, letter)?;
-        if self.pitch_first {
-            self.last = Some(pitch);
-            if !self.chord_mode {
-                self.waiting.clear();
+        if self.dorico.pitch_first {
+            self.next.last = Some(pitch);
+            if !self.dorico.chord_mode {
+                self.dorico.waiting.clear();
             }
-            self.waiting.push(pitch);
-            self.waiting.sort_by_key(|p| p.midi());
+            self.dorico.waiting.push(pitch);
+            self.dorico.waiting.sort_by_key(|p| p.midi());
             return Ok(Effect::State);
         }
         if let Some((section, event)) = self.chord_here(score) {
@@ -316,15 +314,15 @@ impl NoteInput {
                 events,
                 pitches: vec![stored],
             })?;
-            self.last = Some(pitch);
+            self.next.last = Some(pitch);
             return Ok(Effect::Edited(out));
         }
         // The caret waits at the chord until Space moves it on.
         let effect = self.place_pitch(doc, pitch)?;
-        if let Some(event) = self.selected.clone() {
-            self.chord_at = Some((event, caret.at));
+        if let Some(event) = self.cursor.selected.clone() {
+            self.dorico.chord_at = Some((event, caret.at));
         }
-        if let Some(c) = &mut self.caret {
+        if let Some(c) = &mut self.cursor.caret {
             c.at = caret.at;
         }
         Ok(effect)
@@ -332,18 +330,18 @@ impl NoteInput {
 
     /// The chord being typed in chord mode, when the caret is still at it.
     pub(super) fn chord_here(&self, score: &Score) -> Option<(String, String)> {
-        let (event, at) = self.chord_at.as_ref()?;
-        let caret = self.caret.as_ref()?;
+        let (event, at) = self.dorico.chord_at.as_ref()?;
+        let caret = self.cursor.caret.as_ref()?;
         let (loc, _) = locate(score, &event.0, &event.1).ok()?;
-        (self.chord_mode && caret.at == *at && caret.loc == loc).then(|| event.clone())
+        (self.dorico.chord_mode && caret.at == *at && caret.loc == loc).then(|| event.clone())
     }
 
     /// Chord mode ended: the caret moves past the chord it was at.
     fn leave_chord(&mut self, score: &Score) {
-        let Some((event, at)) = self.chord_at.take() else {
+        let Some((event, at)) = self.dorico.chord_at.take() else {
             return;
         };
-        if let Some(c) = &mut self.caret
+        if let Some(c) = &mut self.cursor.caret
             && c.at == at
             && let Ok(e) = event_ref(score, &event.0, &event.1)
         {
@@ -361,66 +359,70 @@ impl NoteInput {
         if !self.active {
             return self.articulations(doc, marks);
         }
-        let all = marks.iter().all(|a| self.sticky_articulations.contains(a));
-        self.sticky_articulations.retain(|a| !marks.contains(a));
+        let all = marks
+            .iter()
+            .all(|a| self.next.sticky_articulations.contains(a));
+        self.next
+            .sticky_articulations
+            .retain(|a| !marks.contains(a));
         if !all {
-            self.sticky_articulations.extend(marks);
+            self.next.sticky_articulations.extend(marks);
         }
         Ok(Effect::State)
     }
 
     /// Alt+.: one dot, two, three, four, none.
     fn cycle_dots(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
-        let dots = (self.dots + 1) % 5;
-        let selected = self.selected.clone().filter(|_| !self.active);
+        let dots = (self.next.dots + 1) % 5;
+        let selected = self.cursor.selected.clone().filter(|_| !self.active);
         let Some((section, event)) = selected else {
-            self.dots = dots;
+            self.next.dots = dots;
             return Ok(Effect::State);
         };
         let dur = event_ref(doc.score(), &section, &event)?.dur;
         let Some((base, now)) = base_value(dur) else {
             return Ok(Effect::Status("This note's value can't take dots".into()));
         };
-        self.duration = base;
-        self.dots = (now + 1) % 5;
+        self.next.duration = base;
+        self.next.dots = (now + 1) % 5;
         let dur = self.value();
         self.apply_length(doc, dur)
     }
 
     fn cycle_insert_scope(&mut self) -> Effect {
-        let (scope, what) = match self.insert_scope {
+        let (scope, what) = match self.dorico.insert_scope {
             InsertScope::Voice => (InsertScope::Staff, "the staff"),
             InsertScope::Staff => (InsertScope::All, "all staves"),
             InsertScope::All => (InsertScope::Voice, "the voice"),
         };
-        self.insert_scope = scope;
+        self.dorico.insert_scope = scope;
         Effect::Status(format!("Insert mode moves {what}"))
     }
 
     fn toggle_insert_stop(&mut self) -> Effect {
-        let Some(c) = self.caret.as_ref().filter(|_| self.active) else {
+        let Some(c) = self.cursor.caret.as_ref().filter(|_| self.active) else {
             return Effect::Status("Put the caret where Insert mode should stop".into());
         };
         let here = (c.loc.section.clone(), c.at);
-        if self.insert_stop.as_ref() == Some(&here) {
-            self.insert_stop = None;
+        if self.dorico.insert_stop.as_ref() == Some(&here) {
+            self.dorico.insert_stop = None;
             return Effect::Status("Insert mode moves everything after the caret".into());
         }
-        self.insert_stop = Some(here);
+        self.dorico.insert_stop = Some(here);
         Effect::Status("Insert mode stops here".into())
     }
 
     fn change_grid(&mut self, coarser: bool) -> Effect {
         let i = GRID
             .iter()
-            .position(|d| Fraction::new(1, *d) == self.grid)
+            .position(|d| Fraction::new(1, *d) == self.dorico.grid)
             .unwrap_or(3);
         let i = if coarser {
             (i + 1).min(GRID.len() - 1)
         } else {
             i.saturating_sub(1)
         };
-        self.grid = Fraction::new(1, GRID[i]);
+        self.dorico.grid = Fraction::new(1, GRID[i]);
         Effect::State
     }
 
@@ -428,7 +430,7 @@ impl NoteInput {
 
     /// Voices with music on the caret's staff, and the caret's own.
     fn voices_here(&self, score: &Score) -> Vec<usize> {
-        let Some(c) = &self.caret else {
+        let Some(c) = &self.cursor.caret else {
             return Vec::new();
         };
         let content = score
@@ -448,11 +450,11 @@ impl NoteInput {
 
     fn next_voice(&mut self, score: &Score) -> Effect {
         let voices = self.voices_here(score);
-        if let Some(c) = &mut self.caret {
+        if let Some(c) = &mut self.cursor.caret {
             let i = voices.iter().position(|v| *v == c.loc.voice).unwrap_or(0);
             c.loc.voice = voices[(i + 1) % voices.len()];
         }
-        self.chord_at = None;
+        self.dorico.chord_at = None;
         Effect::State
     }
 
@@ -461,11 +463,11 @@ impl NoteInput {
         let Some(voice) = (0..4).find(|v| !used.contains(v)) else {
             return Effect::Status("A staff has four voices".into());
         };
-        if let Some(c) = &mut self.caret {
+        if let Some(c) = &mut self.cursor.caret {
             c.loc.voice = voice;
-            self.slash_voice = slash.then(|| c.loc.clone());
+            self.dorico.slash_voice = slash.then(|| c.loc.clone());
         }
-        self.chord_at = None;
+        self.dorico.chord_at = None;
         Effect::State
     }
 
@@ -474,10 +476,10 @@ impl NoteInput {
     /// The note before the caret is the one Backspace, T and Alt with the
     /// arrows act on.
     fn select_before_caret(&mut self, score: &Score) {
-        self.chord_at = None;
-        self.waiting.clear();
-        self.last = None;
-        self.selected = self.caret.as_ref().and_then(|c| {
+        self.dorico.chord_at = None;
+        self.dorico.waiting.clear();
+        self.next.last = None;
+        self.cursor.selected = self.cursor.caret.as_ref().and_then(|c| {
             let voice = score
                 .sections
                 .get(&c.loc.section)?
@@ -494,11 +496,11 @@ impl NoteInput {
 
     /// Space: moves on by the chosen duration and writes nothing.
     fn advance(&mut self, score: &Score) -> Effect {
-        if let Some(caret) = self.caret.clone() {
+        if let Some(caret) = self.cursor.caret.clone() {
             let by = self.entry_value(score, &caret);
-            self.chord_at = None;
-            self.waiting.clear();
-            if let Some(c) = &mut self.caret {
+            self.dorico.chord_at = None;
+            self.dorico.waiting.clear();
+            if let Some(c) = &mut self.cursor.caret {
                 c.at = c.at + by;
             }
         }
@@ -508,7 +510,7 @@ impl NoteInput {
     /// Left and Right: the next line of the grid or note, whichever is
     /// nearer; with Ctrl or Cmd, the next bar.
     fn step_caret(&mut self, score: &Score, forward: bool, by_bar: bool) -> Effect {
-        let Some(c) = self.caret.clone() else {
+        let Some(c) = self.cursor.caret.clone() else {
             return Effect::Unhandled;
         };
         let Some(s) = score.sections.get(&c.loc.section) else {
@@ -525,7 +527,7 @@ impl NoteInput {
             let mut x = start;
             while x < end {
                 stops.push(x);
-                x = x + self.grid;
+                x = x + self.dorico.grid;
             }
             let voice = s
                 .staves
@@ -544,7 +546,7 @@ impl NoteInput {
         } else {
             stops.into_iter().filter(|x| *x < c.at).max()
         };
-        if let (Some(to), Some(c)) = (to, &mut self.caret) {
+        if let (Some(to), Some(c)) = (to, &mut self.cursor.caret) {
             c.at = to;
         }
         self.select_before_caret(score);
@@ -555,7 +557,7 @@ impl NoteInput {
     /// bottom one.
     fn step_staff(&mut self, score: &Score, up: bool, outer: bool) -> Effect {
         let staves = all_staves(score);
-        let Some(c) = &mut self.caret else {
+        let Some(c) = &mut self.cursor.caret else {
             return Effect::Unhandled;
         };
         let i = staves.iter().position(|s| *s == c.loc.staff).unwrap_or(0);
@@ -580,9 +582,9 @@ impl NoteInput {
     /// Ctrl+Up and Down: the note at this place on the top or bottom staff.
     fn outer_staff(&mut self, doc: &mut Document, up: bool) -> Result<Effect, EditError> {
         for _ in 0..all_staves(doc.score()).len() * 8 {
-            let before = (self.selected.clone(), self.chord_note.clone());
+            let before = (self.cursor.selected.clone(), self.cursor.chord_note.clone());
             self.chord_or_staff(doc, up)?;
-            if before == (self.selected.clone(), self.chord_note.clone()) {
+            if before == (self.cursor.selected.clone(), self.cursor.chord_note.clone()) {
                 break;
             }
         }
@@ -610,16 +612,18 @@ impl NoteInput {
             to: end,
             ..r.clone()
         };
-        self.range = Some(if self.range.is_none() || (r != bar && r.to < bar.to) {
-            bar
-        } else if r != whole {
-            whole
-        } else {
-            Range {
-                staves: all_staves(score),
-                ..whole
-            }
-        });
+        self.cursor.range = Some(
+            if self.cursor.range.is_none() || (r != bar && r.to < bar.to) {
+                bar
+            } else if r != whole {
+                whole
+            } else {
+                Range {
+                    staves: all_staves(score),
+                    ..whole
+                }
+            },
+        );
         Ok(Effect::State)
     }
 
@@ -634,7 +638,7 @@ impl NoteInput {
             events,
             by,
         })?;
-        if let Some(r) = &mut self.range {
+        if let Some(r) = &mut self.cursor.range {
             r.from = r.from + by;
             r.to = r.to + by;
         }
@@ -664,7 +668,7 @@ impl NoteInput {
     /// After a change in time: the caret goes to the end of the note typed
     /// last during input, or stays with the selection outside it.
     fn caret_to_selection(&mut self, score: &Score) {
-        let Some((section, event)) = self.selected.clone() else {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return;
         };
         let end = self
@@ -673,7 +677,7 @@ impl NoteInput {
             .and_then(|id| event_ref(score, &section, id).ok())
             .map(|e| e.at + e.dur);
         if let (Ok((loc, at)), Some(end), Some(c)) =
-            (locate(score, &section, &event), end, &mut self.caret)
+            (locate(score, &section, &event), end, &mut self.cursor.caret)
         {
             c.at = if self.active { end } else { at };
             c.loc = loc;
@@ -683,7 +687,7 @@ impl NoteInput {
     /// Alt+U: cuts the note the caret is in, or the selection by the grid.
     fn split_notes(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
         let score = doc.score();
-        let caret = self.caret.as_ref().filter(|_| self.active);
+        let caret = self.cursor.caret.as_ref().filter(|_| self.active);
         let (section, events, at) = if let Some(c) = caret {
             let inside = score
                 .sections
@@ -705,7 +709,7 @@ impl NoteInput {
         if at.is_some() && events.is_empty() {
             return Ok(Effect::Status("Put the caret inside a note".into()));
         }
-        let grid = self.grid;
+        let grid = self.dorico.grid;
         let out = doc.apply(Command::Split {
             section,
             events,

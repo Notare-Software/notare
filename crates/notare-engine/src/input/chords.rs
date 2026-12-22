@@ -19,7 +19,7 @@ impl NoteInput {
         for bar in bars::section_bars(section) {
             let mut beats = beats(&bar);
             beats.dedup();
-            if self.profile.marks_at_caret() {
+            if self.prefs.profile.marks_at_caret() {
                 stops.extend(beats);
                 continue;
             }

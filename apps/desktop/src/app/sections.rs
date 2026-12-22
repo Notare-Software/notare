@@ -163,12 +163,11 @@ impl Editor {
         let Some(caret) = self.default_caret() else {
             return;
         };
-        self.input.selected = None;
-        self.input.range = None;
+        self.input.cursor.deselect();
         if self.input.active {
             self.input.start(caret);
         } else {
-            self.input.caret = Some(caret);
+            self.input.cursor.caret = Some(caret);
         }
     }
 
@@ -244,7 +243,7 @@ impl Editor {
     /// where the endings start, when the selection runs to the section's end
     /// in a section that can take endings.
     pub(crate) fn endings_range(&self) -> Option<(String, Fraction)> {
-        let r = self.input.range.as_ref()?;
+        let r = self.input.cursor.range.as_ref()?;
         let score = self.doc.score();
         let s = score.sections.get(&r.section)?;
         if s.ending_of.is_some()
@@ -332,8 +331,7 @@ impl Editor {
             from,
             count,
         }) {
-            self.input.range = None;
-            self.input.selected = None;
+            self.input.cursor.deselect();
             self.refresh_board();
             if let Some(b) = out.entry.and_then(|e| self.board.block_of_entry(e)) {
                 self.select_block(Some(b));

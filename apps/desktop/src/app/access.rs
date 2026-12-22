@@ -28,7 +28,7 @@ impl Editor {
         if let Some(block) = self.block()
             && !block.editable()
             && what != KeyUse::Lyrics
-            && (self.input.selected.is_some() || self.input.range.is_some())
+            && (self.input.cursor.selected.is_some() || self.input.cursor.range.is_some())
         {
             self.status = "This is a linked repeat: its notes are the source's. Use Make independent to change them.".into();
             return true;

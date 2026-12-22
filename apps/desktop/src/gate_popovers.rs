@@ -490,15 +490,23 @@ fn a_keypad_duration_on_an_empty_bar_starts_note_input() {
             if whole_rest {
                 click_event(&mut ed, b, &ids[3]);
                 plain(&mut ed, KeyCode::Right);
-                assert!(ed.input.selected.as_ref().unwrap().1.starts_with("gap:"));
+                assert!(
+                    ed.input
+                        .cursor
+                        .selected
+                        .as_ref()
+                        .unwrap()
+                        .1
+                        .starts_with("gap:")
+                );
             } else {
                 click_bar(&mut ed, b, 0, 1);
-                assert!(ed.input.range.is_some());
+                assert!(ed.input.cursor.range.is_some());
             }
             let before = ed.doc.score().clone();
             let _ = ed.update(Message::Run(Cmd::Duration(2)));
             assert!(ed.input.active, "{profile:?}");
-            let caret = ed.input.caret.clone().unwrap();
+            let caret = ed.input.cursor.caret.clone().unwrap();
             assert_eq!(caret.at, Fraction::new(1, 1));
             assert_eq!(caret.loc.staff, "s-voice");
             let bar2 = |ed: &Editor| {
@@ -752,7 +760,7 @@ fn rests_in_empty_bars_are_selected_like_any_other() {
         };
         click(&mut ed, 1);
         assert_eq!(at(&ed), 1);
-        assert!(ed.input.range.is_none());
+        assert!(ed.input.cursor.range.is_none());
         // Right stops in every bar, and Left comes back.
         for want in [2, 3, 3] {
             plain(&mut ed, KeyCode::Right);
@@ -795,14 +803,14 @@ fn bar_menu_and_a_click_on_empty_canvas() {
     let section = ed.selected_section().unwrap().to_owned();
     let b = block_of_section(&ed, &section);
     click_bar(&mut ed, b, 0, 1);
-    assert!(ed.input.range.is_some());
+    assert!(ed.input.cursor.range.is_some());
     assert!(ed.can(Cmd::DeleteBars));
     assert!(
         ed.context_commands(false, false)
             .contains(&Some(Cmd::DeleteBars))
     );
     ed.click(iced::Point::new(-5000.0, -5000.0), false);
-    assert!(ed.input.range.is_none() && ed.input.selected.is_none());
+    assert!(ed.input.cursor.range.is_none() && ed.input.cursor.selected.is_none());
 }
 
 /// During note input the caret shows and the selected note does not.
@@ -813,7 +821,7 @@ fn only_the_caret_shows_during_note_input() {
     let _ = ed.update(Message::Input(InputMessage::Toggle));
     let marks = ed.marks();
     assert!(marks.events.is_empty() && marks.caret.is_some());
-    assert!(ed.input.selected.is_some(), "it is still selected");
+    assert!(ed.input.cursor.selected.is_some(), "it is still selected");
     plain(&mut ed, KeyCode::Escape);
     assert_eq!(ed.marks().events.len(), 1);
 }
@@ -936,7 +944,7 @@ fn retyping_a_letter_keeps_its_accidental() {
         // The caret on it, in note input.
         let on_it = || {
             let (mut ed, section, _) = sharp();
-            let mut caret = ed.input.caret.clone().unwrap();
+            let mut caret = ed.input.cursor.caret.clone().unwrap();
             caret.at = Fraction::ZERO;
             ed.input.start(caret);
             (ed, section)

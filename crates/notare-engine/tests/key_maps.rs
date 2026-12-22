@@ -75,8 +75,8 @@ fn name(key: KeyPress) -> String {
 fn typed(profile: Profile, active: bool) -> (Document, NoteInput) {
     let mut doc = Document::new(new_score(Template::LeadSheet, "T"));
     let mut input = NoteInput::default();
-    input.profile = profile;
-    input.mac_keypad = false;
+    input.prefs.profile = profile;
+    input.prefs.mac_keypad = false;
     let section = doc.score().arrangement[0].section_id.clone();
     input.start(Caret {
         loc: Loc {
@@ -111,7 +111,7 @@ fn typed(profile: Profile, active: bool) -> (Document, NoteInput) {
 
 /// The parts of the input state a key can change, by name.
 fn state(doc: &Document, input: &NoteInput) -> Vec<(&'static str, String)> {
-    let selected = input.selected.as_ref().and_then(|(section, event)| {
+    let selected = input.cursor.selected.as_ref().and_then(|(section, event)| {
         let s = &doc.score().sections[section];
         let Some((staff, voice, i)) = find_event(s, event) else {
             // A rest that only fills a gap.
@@ -152,7 +152,7 @@ fn state(doc: &Document, input: &NoteInput) -> Vec<(&'static str, String)> {
             e.at.den()
         ))
     });
-    let caret = input.caret.as_ref().map(|c| {
+    let caret = input.cursor.caret.as_ref().map(|c| {
         let height = c.pitch.map_or(String::new(), |p| {
             format!(" height {:?}{}", p.step, p.octave)
         });
@@ -164,7 +164,7 @@ fn state(doc: &Document, input: &NoteInput) -> Vec<(&'static str, String)> {
             c.at.den()
         )
     });
-    let range = input.range.as_ref().map(|r| {
+    let range = input.cursor.range.as_ref().map(|r| {
         let (from, to) = (r.from, r.to);
         format!(
             "{} from {}/{} to {}/{}",
@@ -185,42 +185,49 @@ fn state(doc: &Document, input: &NoteInput) -> Vec<(&'static str, String)> {
             "duration",
             format!(
                 "{}/{} dots {}",
-                input.duration.num(),
-                input.duration.den(),
-                input.dots
+                input.next.duration.num(),
+                input.next.duration.den(),
+                input.next.dots
             ),
         ),
         (
             "accidental",
-            or_none(input.accidental.map(|a| a.to_string())),
+            or_none(input.next.accidental.map(|a| a.to_string())),
         ),
-        ("grace", or_none(input.grace.map(|g| format!("{g:?}")))),
+        ("grace", or_none(input.next.grace.map(|g| format!("{g:?}")))),
         ("layout", format!("{:?}", input.layout)),
         (
             "chord note",
-            or_none(input.chord_note.as_ref().map(|(_, i)| i.to_string())),
+            or_none(input.cursor.chord_note.as_ref().map(|(_, i)| i.to_string())),
         ),
         ("force duration", doc.force_duration.to_string()),
         ("lock duration", input.reinput.to_string()),
-        ("rests", input.rest_mode.to_string()),
-        ("chords", input.chord_mode.to_string()),
-        ("pitch first", input.pitch_first.to_string()),
+        ("rests", input.dorico.rest_mode.to_string()),
+        ("chords", input.dorico.chord_mode.to_string()),
+        ("pitch first", input.dorico.pitch_first.to_string()),
         (
             "insert",
-            format!("{:?} {:?}", input.mode, input.insert_scope),
+            format!("{:?} {:?}", input.mode, input.dorico.insert_scope),
         ),
         (
             "insert stop",
             or_none(
                 input
+                    .dorico
                     .insert_stop
                     .as_ref()
                     .map(|s| format!("{}/{}", s.1.num(), s.1.den())),
             ),
         ),
-        ("grid", format!("{}/{}", input.grid.num(), input.grid.den())),
-        ("grace kind", format!("{:?}", input.grace_kind)),
-        ("articulations", format!("{:?}", input.sticky_articulations)),
+        (
+            "grid",
+            format!("{}/{}", input.dorico.grid.num(), input.dorico.grid.den()),
+        ),
+        ("grace kind", format!("{:?}", input.dorico.grace_kind)),
+        (
+            "articulations",
+            format!("{:?}", input.next.sticky_articulations),
+        ),
         ("open lines", input.open_lines.len().to_string()),
     ]
 }

@@ -260,7 +260,12 @@ impl Editor {
     /// The instrument of the staff with the caret or selection, as an index.
     fn current_instrument(&self) -> Option<usize> {
         let score = self.doc.score();
-        let staff = self.input.caret.as_ref().map(|c| c.loc.staff.clone())?;
+        let staff = self
+            .input
+            .cursor
+            .caret
+            .as_ref()
+            .map(|c| c.loc.staff.clone())?;
         score
             .instruments
             .iter()
@@ -275,7 +280,7 @@ impl Editor {
         }
         let edit = self.mode == Mode::Edit;
         let section = self.selected_section().is_some();
-        let selection = self.input.selected.is_some() || self.input.range.is_some();
+        let selection = self.input.cursor.selected.is_some() || self.input.cursor.range.is_some();
         match cmd.when() {
             When::Always => true,
             When::Writable => !self.read_only,
@@ -284,7 +289,7 @@ impl Editor {
             When::EditAndSelection => edit && selection,
             When::Editing => self.editing(),
             When::Selection => self.editing() && selection,
-            When::Place => self.editing() && (section || self.input.caret.is_some()),
+            When::Place => self.editing() && (section || self.input.cursor.caret.is_some()),
             When::Section => self.editing() && section,
             When::Entry => self.editing() && self.block().and_then(|b| b.entry).is_some(),
             When::Own => self.can_by_own_rule(cmd),
@@ -298,7 +303,7 @@ impl Editor {
         let entry = self.block().and_then(|b| b.entry);
         match cmd {
             // An option of one key map.
-            LaptopKeys => keymaps::of(self.input.profile)
+            LaptopKeys => keymaps::of(self.input.prefs.profile)
                 .options
                 .iter()
                 .any(|(c, _)| *c == cmd),
@@ -311,17 +316,19 @@ impl Editor {
                     .current_instrument()
                     .is_some_and(|i| i + 1 < self.doc.score().instruments.len())
             }
-            SelectSection => self.input.caret.is_some() || self.input.selected.is_some(),
+            SelectSection => {
+                self.input.cursor.caret.is_some() || self.input.cursor.selected.is_some()
+            }
             MakeEndings => edit && self.endings_range().is_some(),
             Paste => {
                 edit && self.clipboard.is_some()
-                    && (self.input.range.is_some()
-                        || self.input.selected.is_some()
-                        || self.input.caret.is_some())
+                    && (self.input.cursor.range.is_some()
+                        || self.input.cursor.selected.is_some()
+                        || self.input.cursor.caret.is_some())
             }
             FindNext => !self.shell.find_query.is_empty(),
             // Ways of typing only Dorico has.
-            ChordMode | PitchFirst => edit && self.input.profile.latches(),
+            ChordMode | PitchFirst => edit && self.input.prefs.profile.latches(),
             SectionUp => edit && entry.is_some_and(|e| e > 0),
             SectionDown => {
                 edit && entry.is_some_and(|e| e + 1 < self.doc.score().arrangement.len())
@@ -351,37 +358,37 @@ impl Editor {
             NoteInput => input.active,
             Insert => input.mode == EntryMode::Insert,
             Keypad => self.prefs.keypad,
-            Duration(d) => input.duration == duration(d).0,
-            Dot => input.dots == 1,
-            DoubleDot => input.dots == 2,
-            Grace => input.grace == Some(notare_model::Grace::Acciaccatura),
-            Appoggiatura => input.grace == Some(notare_model::Grace::Appoggiatura),
-            StickyTuplets => input.sticky_tuplets,
+            Duration(d) => input.next.duration == duration(d).0,
+            Dot => input.next.dots == 1,
+            DoubleDot => input.next.dots == 2,
+            Grace => input.next.grace == Some(notare_model::Grace::Acciaccatura),
+            Appoggiatura => input.next.grace == Some(notare_model::Grace::Appoggiatura),
+            StickyTuplets => input.next.sticky_tuplets,
             ReinputPitches => input.reinput,
             ForceDuration => self.doc.force_duration,
-            ChordMode => input.chord_mode,
-            PitchFirst => input.pitch_first,
-            Rest => input.rest_mode,
+            ChordMode => input.dorico.chord_mode,
+            PitchFirst => input.dorico.pitch_first,
+            Rest => input.dorico.rest_mode,
             Accent | Staccato | Tenuto | Marcato | Staccatissimo => {
                 input.active
                     && cmd.action().is_some_and(|a| {
                         matches!(a, notare_engine::input::Action::Articulation(a)
-                            if input.sticky_articulations.contains(&a))
+                            if input.next.sticky_articulations.contains(&a))
                     })
             }
-            LaptopKeys => input.laptop,
+            LaptopKeys => input.prefs.laptop,
             ShortLastBars => self.doc.short_last_bars,
             PadLayout(n) => input.layout.key() == n,
             HidePanels => self.shell.hidden_panels.is_some(),
             Natural => input.shows_accidental(self.doc.score(), 0),
             Sharp => input.shows_accidental(self.doc.score(), 1),
             Flat => input.shows_accidental(self.doc.score(), -1),
-            Voice(v) => input.caret.as_ref().map_or(0, |c| c.loc.voice) == usize::from(v),
-            KeyMap(p) => input.profile == p,
-            DurationCommits => input.duration_commits,
+            Voice(v) => input.cursor.caret.as_ref().map_or(0, |c| c.loc.voice) == usize::from(v),
+            KeyMap(p) => input.prefs.profile == p,
+            DurationCommits => input.prefs.duration_commits,
             EditMode => self.mode == Mode::Edit,
             PreviewMode => self.mode == Mode::Preview,
-            ConcertPitch => !input.instrument_pitch,
+            ConcertPitch => !input.prefs.instrument_pitch,
             Panorama => self.mode == Mode::Preview && self.preview.landscape,
             Wrapped => self.mode == Mode::Preview && !self.preview.landscape,
             Device(d) => self.mode == Mode::Preview && self.preview.device == usize::from(d),
@@ -444,21 +451,21 @@ impl Editor {
             SelectSection => {
                 let section = self
                     .input
+                    .cursor
                     .caret
                     .as_ref()
                     .map(|c| c.loc.section.clone())
-                    .or_else(|| self.input.selected.as_ref().map(|s| s.0.clone()));
+                    .or_else(|| self.input.cursor.selected.as_ref().map(|s| s.0.clone()));
                 if let Some(b) = section.and_then(|s| self.board.block_of_section(&s)) {
                     self.input.stop();
-                    self.input.selected = None;
+                    self.input.cursor.selected = None;
                     return self.update(Message::Section(SectionMessage::SelectBlock(b)));
                 }
                 return Task::none();
             }
             SelectNone => {
                 self.input.stop();
-                self.input.selected = None;
-                self.input.range = None;
+                self.input.cursor.deselect();
                 return Task::none();
             }
             SelectAll => {
@@ -478,13 +485,13 @@ impl Editor {
             }
             LaptopKeys => {
                 self.prefs.laptop_keys = !self.prefs.laptop_keys;
-                self.input.laptop = self.prefs.laptop_keys;
+                self.input.prefs.laptop = self.prefs.laptop_keys;
                 self.save_prefs();
                 return Task::none();
             }
             DurationCommits => {
                 self.prefs.duration_commits = !self.prefs.duration_commits;
-                self.input.duration_commits = self.prefs.duration_commits;
+                self.input.prefs.duration_commits = self.prefs.duration_commits;
                 self.save_prefs();
                 return Task::none();
             }
@@ -591,9 +598,9 @@ impl Editor {
             }
             EditMode => Message::Mode(Mode::Edit),
             PreviewMode => Message::Mode(Mode::Preview),
-            ConcertPitch => {
-                Message::Input(InputMessage::InstrumentPitch(!self.input.instrument_pitch))
-            }
+            ConcertPitch => Message::Input(InputMessage::InstrumentPitch(
+                !self.input.prefs.instrument_pitch,
+            )),
             ZoomIn => Message::Zoom(ZoomMessage::By(1.25)),
             ZoomOut => Message::Zoom(ZoomMessage::By(0.8)),
             Fit => Message::Zoom(ZoomMessage::FitSection),
@@ -729,7 +736,7 @@ impl Editor {
             }
             return items;
         }
-        if self.input.range.is_some() {
+        if self.input.cursor.range.is_some() {
             return vec![
                 Some(Cut),
                 Some(Copy),

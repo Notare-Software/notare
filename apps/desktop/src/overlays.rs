@@ -86,7 +86,7 @@ pub fn palette(editor: &Editor) -> Option<Element<'_, Message>> {
         }
         if let Some(why) = cmd.later() {
             r = r.push(caption(look, why));
-        } else if let Some(key) = cmd.shortcut(editor.input.profile) {
+        } else if let Some(key) = cmd.shortcut(editor.input.prefs.profile) {
             r = r.push(
                 text(key)
                     .size(text_size::MONO)
@@ -301,7 +301,7 @@ fn context_items<'a>(editor: &'a Editor, items: &'a [Option<Cmd>]) -> Element<'a
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center);
-                if let Some(key) = cmd.shortcut(editor.input.profile) {
+                if let Some(key) = cmd.shortcut(editor.input.prefs.profile) {
                     r = r.push(
                         text(key)
                             .size(text_size::CAPTION)
@@ -425,7 +425,7 @@ fn keypad_keys<'a>(
 
 /// The Keypad layouts the selection uses, so their tabs can light.
 fn layouts_in_use(editor: &Editor) -> Vec<Layout> {
-    let Some((section, event)) = &editor.input.selected else {
+    let Some((section, event)) = &editor.input.cursor.selected else {
         return Vec::new();
     };
     let Some(s) = editor.doc.score().sections.get(section) else {
@@ -519,7 +519,7 @@ pub fn keypad(editor: &Editor) -> Option<Element<'_, Message>> {
     let look = editor.look();
     let cell = 40.0;
     let gap = 4.0;
-    let (grid, header) = match &keymaps::of(editor.input.profile).keypad {
+    let (grid, header) = match &keymaps::of(editor.input.prefs.profile).keypad {
         Keypad::Layouts(grid) => (grid(editor.input.layout), layout_tabs(editor)),
         Keypad::Single(name, grid) => (grid(), caption(look, *name).into()),
     };
@@ -662,7 +662,7 @@ pub fn preferences(editor: &Editor) -> Option<Element<'_, Message>> {
 /// options only it has.
 fn keyboard_options(editor: &Editor) -> Element<'static, Message> {
     let look = editor.look();
-    let map = keymaps::of(editor.input.profile);
+    let map = keymaps::of(editor.input.prefs.profile);
     let mut col = column![].spacing(8);
     if let Some(line) = map.hint {
         col = col.push(hint(look, line));
@@ -790,7 +790,7 @@ pub fn start(editor: &Editor) -> Element<'_, Message> {
         );
     }
     let shortcut = Cmd::Palette
-        .shortcut(editor.input.profile)
+        .shortcut(editor.input.prefs.profile)
         .unwrap_or_default();
     let page = column![
         svg(brand::logo(dark)).width(200),

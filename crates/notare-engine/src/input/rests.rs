@@ -70,7 +70,7 @@ impl NoteInput {
     /// The empty bar that is selected, by its whole rest or as a bar on one
     /// staff: where it starts, and its length.
     fn empty_bar(&self, score: &Score) -> Option<(Loc, Fraction, Fraction)> {
-        if let Some(r) = &self.range {
+        if let Some(r) = &self.cursor.range {
             let [staff] = r.staves.as_slice() else {
                 return None;
             };
@@ -90,7 +90,7 @@ impl NoteInput {
             };
             return empty.then_some((loc, bar.start, bar.length));
         }
-        let (section, event) = self.selected.as_ref()?;
+        let (section, event) = self.cursor.selected.as_ref()?;
         let s = score.sections.get(section)?;
         let (staff, voice, at, dur) = extent(score, section, event)?;
         let whole = bars::section_bars(s)
@@ -128,8 +128,8 @@ impl NoteInput {
         } else {
             None
         };
-        self.duration = dur;
-        self.dots = 0;
+        self.next.duration = dur;
+        self.next.dots = 0;
         self.start(Caret {
             loc,
             at,
@@ -137,7 +137,7 @@ impl NoteInput {
         });
         Ok(match out {
             Some(out) => {
-                self.selected.clone_from(&out.event);
+                self.cursor.selected.clone_from(&out.event);
                 Effect::Edited(out)
             }
             None => Effect::State,
@@ -153,6 +153,7 @@ impl NoteInput {
         f: impl FnOnce(&mut Self, &mut Document) -> T,
     ) -> T {
         let Some((section, id)) = self
+            .cursor
             .selected
             .clone()
             .filter(|(_, e)| bars::is_gap_rest_id(e))
@@ -161,14 +162,14 @@ impl NoteInput {
         };
         let Some(held) = doc.hold_rest(&section, &id) else {
             // An edit elsewhere took the rest away.
-            self.selected = None;
+            self.cursor.selected = None;
             return f(self, doc);
         };
         let stored = (section.clone(), held.event.clone());
-        self.selected = Some(stored.clone());
+        self.cursor.selected = Some(stored.clone());
         let out = f(self, doc);
-        if !doc.release_rest(held) && self.selected.as_ref() == Some(&stored) {
-            self.selected = Some((section, id));
+        if !doc.release_rest(held) && self.cursor.selected.as_ref() == Some(&stored) {
+            self.cursor.selected = Some((section, id));
         }
         out
     }

@@ -41,8 +41,8 @@ impl Editor {
             self.select_block(Some(b));
             self.scroll_to_block(b);
         }
-        self.input.range = None;
-        self.input.selected = event.map(|e| (section, e));
+        self.input.cursor.range = None;
+        self.input.cursor.selected = event.map(|e| (section, e));
         self.status = format!("{what} ({} of {})", i + 1, matches.len());
     }
 
@@ -73,12 +73,13 @@ impl Editor {
             .filter(|e| e.grace.is_none() && e.at >= bar.start && e.at < bar.end())
             .min_by_key(|e| e.at)
             .map(|e| e.id.clone());
-        self.input.range = None;
-        self.input.selected = first.map(|e| (section_id.clone(), e));
+        self.input.cursor.range = None;
+        self.input.cursor.selected = first.map(|e| (section_id.clone(), e));
         // During note input the caret goes there.
         if self.input.active
             && let Some(c) = self
                 .input
+                .cursor
                 .caret
                 .as_mut()
                 .filter(|c| c.loc.section == section_id)

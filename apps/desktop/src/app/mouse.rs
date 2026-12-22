@@ -94,11 +94,12 @@ impl Editor {
                     // In Dorico a double-click on a staff starts note input.
                     if double
                         && !typing
-                        && self.input.profile == Profile::Dorico
+                        && self.input.prefs.profile == Profile::Dorico
                         && self.selected_mark.is_none()
                         && self.block().is_some_and(Block::editable)
-                        && (self.input.range.is_some() || self.input.selected.is_some())
-                        && let Some(caret) = self.input.caret.clone()
+                        && (self.input.cursor.range.is_some()
+                            || self.input.cursor.selected.is_some())
+                        && let Some(caret) = self.input.cursor.caret.clone()
                     {
                         self.input.start(caret);
                     }
@@ -144,9 +145,7 @@ impl Editor {
         self.selected_mark = None;
         let (bx, by) = self.camera.to_board(at.x, at.y);
         let Some(hit) = self.board.hit(bx, by) else {
-            self.input.selected = None;
-            self.input.range = None;
-            self.input.chord_note = None;
+            self.input.cursor.clear_selection();
             return;
         };
         let block = self.board.blocks[hit.block].clone();
@@ -170,9 +169,7 @@ impl Editor {
         {
             let strip = block.strip.as_ref().expect("not a header");
             let marking = crate::popovers::marking(&strip.map.marks[m]);
-            self.input.selected = None;
-            self.input.range = None;
-            self.input.chord_note = None;
+            self.input.cursor.clear_selection();
             self.selected_mark = Some((block.section.clone(), marking));
             return;
         }
@@ -207,11 +204,11 @@ impl Editor {
                     pitches: vec![stored],
                     mode: self.input.mode,
                 }) {
-                    self.input.caret = Some(Caret {
+                    self.input.cursor.caret = Some(Caret {
                         at: out.next_at.unwrap_or(caret.at),
                         ..caret
                     });
-                    self.input.selected = out.event;
+                    self.input.cursor.selected = out.event;
                 }
             }
             return;
@@ -219,35 +216,38 @@ impl Editor {
         // Otherwise select the event, or place the caret for note input.
         // Shift-click extends the selection to a passage.
         let strip = block.strip.as_ref().expect("not a header");
-        self.input.chord_note = None;
+        self.input.cursor.chord_note = None;
         if shift
             && let Some(event) = &hit.event
             && let Some(range) = self.passage_to(&block.section, event)
         {
-            self.input.range = Some(range);
+            self.input.cursor.range = Some(range);
             return;
         }
         // What a Shift-click in a bar extends from.
-        let anchor = (self.input.range.take(), self.input.selected.clone());
+        let anchor = (
+            self.input.cursor.range.take(),
+            self.input.cursor.selected.clone(),
+        );
         if let Some(event) = hit.event {
-            self.input.selected = Some((block.section.clone(), event.clone()));
+            self.input.cursor.selected = Some((block.section.clone(), event.clone()));
             if let Ok((loc, at)) =
                 notare_engine::input::locate(self.doc.score(), &block.section, &event)
             {
-                self.input.caret = Some(Caret {
+                self.input.cursor.caret = Some(Caret {
                     loc,
                     at,
                     pitch: None,
                 });
             }
         } else {
-            self.input.selected = None;
+            self.input.cursor.selected = None;
             // A click in a bar's empty space selects the bar; Shift-click
             // extends a bar selection to it.
             if let (Some(s), Some(b)) = (hit.staff, hit.bar) {
                 let bar = &strip.map.bars[b];
                 let staff = strip.map.staves[s].staff.clone();
-                self.input.range = Some(self.bar_range(
+                self.input.cursor.range = Some(self.bar_range(
                     &anchor,
                     &block.section,
                     &staff,
@@ -263,11 +263,11 @@ impl Editor {
                 } else {
                     bar.start
                 };
-                self.input.caret = Some(Caret {
+                self.input.cursor.caret = Some(Caret {
                     loc: Loc {
                         section: block.section.clone(),
                         staff: strip.map.staves[s].staff.clone(),
-                        voice: self.input.caret.as_ref().map_or(0, |c| c.loc.voice),
+                        voice: self.input.cursor.caret.as_ref().map_or(0, |c| c.loc.voice),
                     },
                     at,
                     pitch: None,
@@ -278,7 +278,7 @@ impl Editor {
 
     /// True when a hit falls inside the selected bars.
     pub(super) fn in_bar_selection(&self, hit: Option<&crate::board::Hit>) -> bool {
-        let (Some(hit), Some(r)) = (hit, &self.input.range) else {
+        let (Some(hit), Some(r)) = (hit, &self.input.cursor.range) else {
             return false;
         };
         let Some(block) = self.board.blocks.get(hit.block) else {
@@ -366,7 +366,8 @@ impl Editor {
         let score = self.doc.score();
         let extent = |event: &str| notare_engine::input::extent(score, section, event);
         let (staff, _, at, dur) = extent(event)?;
-        let (anchor_staff, from, to) = match (&self.input.range, &self.input.selected) {
+        let (anchor_staff, from, to) = match (&self.input.cursor.range, &self.input.cursor.selected)
+        {
             (Some(r), _) if r.section == section => (r.staves.first()?.clone(), r.from, r.to),
             (_, Some((sec, sel))) if sec == section => {
                 let (staff, _, at, dur) = extent(sel)?;
@@ -418,6 +419,7 @@ impl Editor {
         };
         let voice = self
             .input
+            .cursor
             .selected
             .as_ref()
             .and_then(|(sec, e)| notare_engine::input::locate(self.doc.score(), sec, e).ok())

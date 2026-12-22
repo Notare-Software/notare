@@ -38,9 +38,9 @@ pub fn parse_ratio(text: &str) -> Option<[u32; 2]> {
 impl NoteInput {
     /// Turns sticky tuplets on or off.
     pub(super) fn toggle_sticky_tuplets(&mut self) -> Effect {
-        self.sticky_tuplets = !self.sticky_tuplets;
+        self.next.sticky_tuplets = !self.next.sticky_tuplets;
         Effect::Status(
-            if self.sticky_tuplets {
+            if self.next.sticky_tuplets {
                 "Sticky tuplets on: each tuplet starts the next"
             } else {
                 "Sticky tuplets off"
@@ -57,11 +57,11 @@ impl NoteInput {
         doc: &mut Document,
         ratio: [u32; 2],
     ) -> Result<Effect, EditError> {
-        let Some(caret) = self.caret.clone() else {
+        let Some(caret) = self.cursor.caret.clone() else {
             return Ok(Effect::Unhandled);
         };
         // The note just typed, ending at the caret.
-        let just_typed = self.selected.clone().and_then(|(section, event)| {
+        let just_typed = self.cursor.selected.clone().and_then(|(section, event)| {
             let e = event_ref(doc.score(), &section, &event).ok()?;
             // It may be written as tied pieces.
             let end = self
@@ -82,7 +82,7 @@ impl NoteInput {
             _ => (caret.at, self.value(), Vec::new()),
         };
         // Lines on the note (a slur being drawn) move to its first member.
-        let old = self.selected.clone().filter(|_| !pitches.is_empty());
+        let old = self.cursor.selected.clone().filter(|_| !pitches.is_empty());
         let lines: Vec<notare_model::Line> = old
             .as_ref()
             .and_then(|(section, id)| {
@@ -102,7 +102,7 @@ impl NoteInput {
             unit,
             ratio,
         })?;
-        self.last_ratio = Some(ratio);
+        self.next.last_ratio = Some(ratio);
         let mut next = at;
         if !pitches.is_empty() {
             // Put the typed note back as the first member.
@@ -117,13 +117,13 @@ impl NoteInput {
                 pitches,
                 mode: EntryMode::Overwrite,
             })?;
-            self.selected = o.event.clone();
+            self.cursor.selected = o.event.clone();
             next = at + each;
             if let (Some((section, old)), Some((_, new))) = (&old, &o.event) {
                 self.carry_lines(doc, section, old, new, lines)?;
             }
         }
-        if let Some(c) = &mut self.caret {
+        if let Some(c) = &mut self.cursor.caret {
             c.at = next;
         }
         Ok(Effect::Edited(out))
@@ -179,7 +179,7 @@ impl NoteInput {
         ratio: [u32; 2],
     ) -> Result<Effect, EditError> {
         if !self.active {
-            let Some((section, event)) = self.selected.clone() else {
+            let Some((section, event)) = self.cursor.selected.clone() else {
                 return Ok(Effect::Status(
                     "Select the note the tuplet starts on".into(),
                 ));
@@ -205,9 +205,9 @@ impl NoteInput {
         ratio: [u32; 2],
         unit: Option<Fraction>,
     ) -> Result<Effect, EditError> {
-        if self.active && self.profile.latches() {
-            self.tuplet_run = Some((ratio, unit));
-            self.last_ratio = Some(ratio);
+        if self.active && self.prefs.profile.latches() {
+            self.dorico.tuplet_run = Some((ratio, unit));
+            self.next.last_ratio = Some(ratio);
             return Ok(Effect::State);
         }
         if let Some(unit) = unit {
@@ -218,12 +218,12 @@ impl NoteInput {
 
     /// Gives the note a tuplet starts with the value it counts.
     fn change_unit(&mut self, doc: &mut Document, unit: Fraction) -> Result<(), EditError> {
-        if self.selected.is_some() {
+        if self.cursor.selected.is_some() {
             self.change_duration(doc, unit)?;
         }
         if let Some((base, dots)) = base_value(unit) {
-            self.duration = base;
-            self.dots = dots;
+            self.next.duration = base;
+            self.next.dots = dots;
         }
         Ok(())
     }
@@ -235,10 +235,11 @@ impl NoteInput {
         doc: &mut Document,
         caret: &Caret,
     ) -> Result<bool, EditError> {
-        let run = self.tuplet_run.filter(|_| self.active);
+        let run = self.dorico.tuplet_run.filter(|_| self.active);
         let sticky = self
+            .next
             .last_ratio
-            .filter(|_| self.sticky_tuplets && self.active);
+            .filter(|_| self.next.sticky_tuplets && self.active);
         let Some((ratio, unit)) = run.or(sticky.map(|r| (r, None))) else {
             return Ok(false);
         };

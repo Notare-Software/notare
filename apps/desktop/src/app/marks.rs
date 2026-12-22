@@ -20,8 +20,8 @@ impl Editor {
         // section (a linked repeat), otherwise on the section's own block.
         // During note input only the caret shows: it often runs ahead of the
         // selected note, and two marks read as two places.
-        let hidden = self.input.active && self.input.caret.is_some();
-        if let Some((section, event)) = self.input.selected.as_ref().filter(|_| !hidden) {
+        let hidden = self.input.active && self.input.cursor.caret.is_some();
+        if let Some((section, event)) = self.input.cursor.selected.as_ref().filter(|_| !hidden) {
             let block = self
                 .selected_block
                 .filter(|b| {
@@ -43,7 +43,7 @@ impl Editor {
                 marks.events.push((bi, ev.clone(), voice));
             }
         }
-        if let Some(r) = &self.input.range
+        if let Some(r) = &self.input.cursor.range
             && let Some(bi) = self
                 .selected_block
                 .filter(|b| self.board.blocks[*b].section == r.section)
@@ -86,18 +86,19 @@ impl Editor {
         marks.caret_shape = CaretShape {
             locked: self.input.reinput,
             insert: self.input.mode == EntryMode::Insert,
-            chord: self.input.chord_mode,
-            rest: self.input.rest_mode,
-            grace: self.input.grace.is_some(),
+            chord: self.input.dorico.chord_mode,
+            rest: self.input.dorico.rest_mode,
+            grace: self.input.next.grace.is_some(),
             forced: self.doc.force_duration,
         };
         if self.input.active {
             marks.input_block = self
                 .input
+                .cursor
                 .caret
                 .as_ref()
                 .and_then(|c| self.board.block_of_section(&c.loc.section));
-            if let Some(caret) = &self.input.caret
+            if let Some(caret) = &self.input.cursor.caret
                 && let Some(bi) = self.board.block_of_section(&caret.loc.section)
                 && let Some(strip) = &self.board.blocks[bi].strip
             {
@@ -145,7 +146,7 @@ impl Editor {
         let bar = &strip.map.bars[hit.bar?];
         let step = self.input.value().min(bar.end - bar.start);
         // Past the end of the section's last bar: the note goes after it.
-        let voice = self.input.caret.as_ref().map_or(0, |c| c.loc.voice);
+        let voice = self.input.cursor.caret.as_ref().map_or(0, |c| c.loc.voice);
         let mut at = if hit.local.0 >= bar.right && hit.bar? + 1 == strip.map.bars.len() {
             bar.end
         } else {

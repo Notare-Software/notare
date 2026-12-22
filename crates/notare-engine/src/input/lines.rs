@@ -14,7 +14,7 @@ impl NoteInput {
         kind: LineKind,
     ) -> Result<Effect, EditError> {
         let score = doc.score();
-        let (section, from, to, open) = if let Some(r) = self.range.clone() {
+        let (section, from, to, open) = if let Some(r) = self.cursor.range.clone() {
             let staff = r.staves.first().cloned().unwrap_or_default();
             let notes: Vec<String> = score
                 .sections
@@ -37,7 +37,7 @@ impl NoteInput {
                 return Ok(Effect::Status("The selection has no notes".into()));
             };
             (r.section.clone(), a.clone(), b.clone(), false)
-        } else if let Some((section, event)) = self.selected.clone() {
+        } else if let Some((section, event)) = self.cursor.selected.clone() {
             if self.active {
                 (section, event.clone(), event, true)
             } else {

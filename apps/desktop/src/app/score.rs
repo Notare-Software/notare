@@ -23,8 +23,8 @@ impl Editor {
             }
             ScoreMessage::RemoveInstrument(id) => {
                 self.apply(Command::RemoveInstrument { id });
-                self.input.caret = None;
-                self.input.selected = None;
+                self.input.cursor.caret = None;
+                self.input.cursor.selected = None;
                 self.input.stop();
             }
             ScoreMessage::NewViewName(s) => self.forms.new_view = s,

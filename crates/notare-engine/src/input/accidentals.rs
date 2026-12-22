@@ -96,15 +96,15 @@ impl NoteInput {
         pitch: Pitch,
         any_octave: bool,
     ) -> Pitch {
-        let off = std::mem::take(&mut self.accidental_off);
-        if let Some(alter) = self.accidental.take() {
+        let off = std::mem::take(&mut self.next.accidental_off);
+        if let Some(alter) = self.next.accidental.take() {
             return Pitch { alter, ..pitch };
         }
         // A grace note, a chord's next note and an inserted note don't take
         // another's place.
         let adds = self.active
             && !self.reinput
-            && (self.grace.is_some()
+            && (self.next.grace.is_some()
                 || self.mode == EntryMode::Insert
                 || self.chord_here(score).is_some());
         let replaced = if off || adds {
@@ -139,7 +139,7 @@ impl NoteInput {
 
     /// The selected notes. One note of a chord if one is chosen.
     fn selected_marks(&self, score: &Score) -> Result<Vec<Mark>, EditError> {
-        match &self.selected {
+        match &self.cursor.selected {
             Some((section, event)) => self.marks(score, section, event),
             None => Ok(Vec::new()),
         }
@@ -159,6 +159,7 @@ impl NoteInput {
             .iter()
             .find(|x| e.grace.is_none() && x.grace.is_none() && x.at + x.dur == at);
         let only = self
+            .cursor
             .chord_note
             .as_ref()
             .filter(|(id, i)| id == event && *i < e.notes.len())
@@ -191,12 +192,12 @@ impl NoteInput {
     /// next note or, with none chosen, when the note at the caret shows it.
     pub fn shows_accidental(&self, score: &Score, alter: i8) -> bool {
         if self.active {
-            return match self.accidental {
+            return match self.next.accidental {
                 Some(chosen) => chosen == alter,
                 None => self.caret_shows(score, alter),
             };
         }
-        self.range.is_none()
+        self.cursor.range.is_none()
             && self
                 .selected_marks(score)
                 .is_ok_and(|marks| marks.iter().any(|m| m.shows == Some(alter)))
@@ -206,10 +207,10 @@ impl NoteInput {
     /// letter again keeps. Finale's buttons change the note just typed, so
     /// there they don't follow the caret.
     fn caret_shows(&self, score: &Score, alter: i8) -> bool {
-        if self.accidental_off || !self.profile.marks_next_note() {
+        if self.next.accidental_off || !self.prefs.profile.marks_next_note() {
             return false;
         }
-        self.caret.as_ref().is_some_and(|c| {
+        self.cursor.caret.as_ref().is_some_and(|c| {
             self.event_at(score, &c.loc, c.at)
                 .and_then(|e| self.marks(score, &c.loc.section, &e.id).ok())
                 .is_some_and(|marks| marks.iter().any(|m| m.shows == Some(alter)))
@@ -223,14 +224,14 @@ impl NoteInput {
         doc: &mut Document,
         alter: i8,
     ) -> Result<Effect, EditError> {
-        if self.active && self.accidental.is_none() && self.caret_shows(doc.score(), alter) {
-            self.accidental_off = true;
+        if self.active && self.next.accidental.is_none() && self.caret_shows(doc.score(), alter) {
+            self.next.accidental_off = true;
             return Ok(Effect::State);
         }
-        if self.active || self.range.is_some() {
+        if self.active || self.cursor.range.is_some() {
             return self.accidental(doc, alter);
         }
-        let Some((section, event)) = self.selected.clone() else {
+        let Some((section, event)) = self.cursor.selected.clone() else {
             return self.accidental(doc, alter);
         };
         let marks = self.selected_marks(doc.score())?;

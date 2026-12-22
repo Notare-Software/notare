@@ -94,7 +94,7 @@ impl Editor {
             self.status = "A linked repeat only has its own lyrics".into();
             return Task::none();
         }
-        let at_caret = self.input.active && self.input.profile.marks_at_caret();
+        let at_caret = self.input.active && self.input.prefs.profile.marks_at_caret();
         let mut lyric = None;
         match popover {
             Popover::Lyrics => {
@@ -114,8 +114,8 @@ impl Editor {
                     _ => LyricTarget::Section(section.clone()),
                 };
                 self.input.stop();
-                self.input.range = None;
-                self.input.selected = Some((section.clone(), event.clone()));
+                self.input.cursor.range = None;
+                self.input.cursor.selected = Some((section.clone(), event.clone()));
                 lyric = Some(Lyric {
                     section,
                     event,
@@ -126,7 +126,7 @@ impl Editor {
             Popover::Chords => {
                 // During Dorico input it starts at the caret, elsewhere at
                 // the note just typed.
-                if at_caret && let Some(c) = self.input.caret.clone() {
+                if at_caret && let Some(c) = self.input.cursor.caret.clone() {
                     self.input.stop();
                     self.go_to(c);
                 }
@@ -137,7 +137,10 @@ impl Editor {
             | Popover::Ornaments
             | Popover::Holds
             | Popover::NoteTools => {
-                if !at_caret && self.input.selected.is_none() && self.input.range.is_none() {
+                if !at_caret
+                    && self.input.cursor.selected.is_none()
+                    && self.input.cursor.range.is_none()
+                {
                     self.status = "Select a note first".into();
                     return Task::none();
                 }
@@ -148,9 +151,11 @@ impl Editor {
             Popover::RehearsalMark if !at_caret => self.input.stop(),
             _ => {}
         }
-        if self.input.caret.is_none() && self.input.selected.is_none() && self.input.range.is_none()
+        if self.input.cursor.caret.is_none()
+            && self.input.cursor.selected.is_none()
+            && self.input.cursor.range.is_none()
         {
-            self.input.caret = self.default_caret();
+            self.input.cursor.caret = self.default_caret();
         }
         let value = match popover {
             Popover::RehearsalMark => input::next_mark(self.doc.score()),
@@ -345,7 +350,7 @@ impl Editor {
             (Some(lyric), _) => {
                 let back = step == Step::Previous;
                 beside(self.doc.score(), &lyric.section, &lyric.event, back).map(|event| {
-                    self.input.selected = Some((lyric.section.clone(), event.clone()));
+                    self.input.cursor.selected = Some((lyric.section.clone(), event.clone()));
                     Some(Lyric {
                         event,
                         in_word: !back && entry.value.trim_end().ends_with('-'),
@@ -398,8 +403,8 @@ impl Editor {
     /// The note lyrics start on: the selected one, or the first of the
     /// selected bars.
     fn first_note(&self) -> Option<(String, String)> {
-        let Some(r) = &self.input.range else {
-            return self.input.selected.clone();
+        let Some(r) = &self.input.cursor.range else {
+            return self.input.cursor.selected.clone();
         };
         let staves = &self.doc.score().sections.get(&r.section)?.staves;
         let voice = staves.get(r.staves.first()?)?.voices.first()?;
@@ -411,8 +416,8 @@ impl Editor {
 
     /// Puts the caret at a place and selects the note there, if any.
     fn go_to(&mut self, caret: Caret) {
-        self.input.range = None;
-        self.input.selected = self
+        self.input.cursor.range = None;
+        self.input.cursor.selected = self
             .doc
             .score()
             .sections
@@ -423,7 +428,7 @@ impl Editor {
                     .find(|e| e.grace.is_none() && !e.notes.is_empty() && e.at == caret.at)
             })
             .map(|e| (caret.loc.section.clone(), e.id.clone()));
-        self.input.caret = Some(caret);
+        self.input.cursor.caret = Some(caret);
     }
 
     /// Moves the Chord Symbol popover. False past the last place.
@@ -485,7 +490,7 @@ impl Editor {
         } else if let Some(&(b, l, t, _, bottom)) = marks.ranges.first() {
             (b, l, t + 1.0, bottom - 1.0)
         } else {
-            let c = self.input.caret.as_ref()?;
+            let c = self.input.cursor.caret.as_ref()?;
             let b = self.board.block_of_section(&c.loc.section)?;
             let map = &self.board.blocks[b].strip.as_ref()?.map;
             let top = map.staves.iter().find(|s| s.staff == c.loc.staff)?.top;

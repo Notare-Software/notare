@@ -12,7 +12,7 @@ impl Editor {
     /// an undo, to where the undone music started (so a note typed next
     /// replaces it); after a redo, to where the redone music ends.
     pub(super) fn follow_edit(&mut self, before: &notare_model::Score, redo: bool) {
-        let Some(caret) = &self.input.caret else {
+        let Some(caret) = &self.input.cursor.caret else {
             return;
         };
         let voice_of = |score: &notare_model::Score| -> Vec<notare_model::Event> {
@@ -50,7 +50,7 @@ impl Editor {
                 None => return,
             }
         };
-        if let Some(c) = &mut self.input.caret {
+        if let Some(c) = &mut self.input.cursor.caret {
             c.at = at;
         }
     }
@@ -58,15 +58,15 @@ impl Editor {
     /// After undo or redo: drop a selection that no longer exists.
     pub(super) fn fix_selection(&mut self) {
         self.selected_mark = None;
-        if let Some((section, event)) = &self.input.selected
+        if let Some((section, event)) = &self.input.cursor.selected
             && notare_engine::input::extent(self.doc.score(), section, event).is_none()
         {
-            self.input.selected = None;
+            self.input.cursor.selected = None;
         }
-        if let Some(c) = &self.input.caret
+        if let Some(c) = &self.input.cursor.caret
             && !self.doc.score().sections.contains_key(&c.loc.section)
         {
-            self.input.caret = None;
+            self.input.cursor.caret = None;
             self.input.stop();
         }
     }
@@ -75,10 +75,11 @@ impl Editor {
     pub(crate) fn select_all(&mut self) {
         let Some(section) = self
             .input
+            .cursor
             .caret
             .as_ref()
             .map(|c| c.loc.section.clone())
-            .or_else(|| self.input.selected.as_ref().map(|s| s.0.clone()))
+            .or_else(|| self.input.cursor.selected.as_ref().map(|s| s.0.clone()))
             .or_else(|| self.selected_section().map(str::to_owned))
         else {
             return;
@@ -93,7 +94,7 @@ impl Editor {
             .flat_map(|i| i.staves.iter().map(|st| st.id.clone()))
             .collect();
         self.input.stop();
-        self.input.range = Some(notare_engine::input::Range {
+        self.input.cursor.range = Some(notare_engine::input::Range {
             section,
             staves,
             from: Fraction::ZERO,
@@ -109,10 +110,10 @@ impl Editor {
         };
         self.clipboard = Some(clip);
         if cut {
-            if self.input.range.is_some() {
+            if self.input.cursor.range.is_some() {
                 let effect = self.input.clear_passage(&mut self.doc);
                 let _ = self.effect(effect.unwrap_or_else(|e| Effect::Status(e.to_string())));
-            } else if let Some((section, event)) = self.input.selected.clone() {
+            } else if let Some((section, event)) = self.input.cursor.selected.clone() {
                 self.apply(Command::DeleteEvent { section, event });
             }
         }

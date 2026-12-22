@@ -714,7 +714,7 @@ mod tests {
             for (key, _) in app_wide() {
                 let mut doc = Document::new(new_score(Template::LeadSheet, "T"));
                 let mut input = NoteInput::default();
-                input.profile = profile;
+                input.prefs.profile = profile;
                 let section = doc.score().arrangement[0].section_id.clone();
                 input.start(notare_engine::input::Caret {
                     loc: notare_engine::edit::Loc {
