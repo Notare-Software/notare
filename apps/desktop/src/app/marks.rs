@@ -1,0 +1,205 @@
+//! What is drawn over the board: the selection, the caret and the shadow note.
+
+use iced::Point;
+use notare_engine::edit::{EntryMode, Loc};
+use notare_engine::input::Caret;
+use notare_model::Fraction;
+
+use super::Editor;
+use crate::board;
+use crate::painter::{CaretShape, Marks};
+
+impl Editor {
+    /// The marks to draw: selection, caret, shadow note.
+    pub fn marks(&self) -> Marks {
+        let mut marks = Marks {
+            block: self.selected_block,
+            ..Default::default()
+        };
+        // The selected event, on the selected block when it shows that
+        // section (a linked repeat), otherwise on the section's own block.
+        // During note input only the caret shows: it often runs ahead of the
+        // selected note, and two marks read as two places.
+        let hidden = self.input.active && self.input.caret.is_some();
+        if let Some((section, event)) = self.input.selected.as_ref().filter(|_| !hidden) {
+            let block = self
+                .selected_block
+                .filter(|b| {
+                    self.board.blocks[*b].section == *section
+                        && self.board.blocks[*b].strip.is_some()
+                })
+                .or_else(|| self.board.block_of_section(section));
+            if let Some(bi) = block
+                && let Some(strip) = &self.board.blocks[bi].strip
+                && let Some(ev) = strip.map.events.iter().find(|e| e.id == *event)
+            {
+                let voice = self
+                    .doc
+                    .score()
+                    .sections
+                    .get(section)
+                    .and_then(|s| notare_engine::edit::find_event(s, event))
+                    .map_or(0, |(_, v, _)| v);
+                marks.events.push((bi, ev.clone(), voice));
+            }
+        }
+        if let Some(r) = &self.input.range
+            && let Some(bi) = self
+                .selected_block
+                .filter(|b| self.board.blocks[*b].section == r.section)
+                .or_else(|| self.board.block_of_section(&r.section))
+            && let Some(strip) = &self.board.blocks[bi].strip
+        {
+            let tops: Vec<f32> = strip
+                .map
+                .staves
+                .iter()
+                .filter(|s| r.staves.contains(&s.staff))
+                .map(|s| s.top)
+                .collect();
+            if let (Some(top), Some(bottom), Some(left), Some(right)) = (
+                tops.iter().copied().reduce(f32::min),
+                tops.iter().copied().reduce(f32::max),
+                board::x_of(&strip.map, r.from),
+                board::x_of(&strip.map, r.to),
+            ) {
+                marks.ranges.push((
+                    bi,
+                    left - 0.5,
+                    top - 1.0,
+                    right.max(left + 1.0) - 0.3,
+                    bottom + 5.0,
+                ));
+            }
+        }
+        if let Some(p) = self.hover {
+            let (bx, by) = self.camera.to_board(p.x, p.y);
+            marks.hover = self.board.hit(bx, by).map(|h| h.block);
+        }
+        if let Some((section, marking)) = &self.selected_mark
+            && let Some((bi, m)) = self.mark_box(section, marking)
+        {
+            marks
+                .ranges
+                .push((bi, m.left - 0.3, m.top - 0.3, m.right + 0.3, m.bottom + 0.3));
+        }
+        marks.caret_shape = CaretShape {
+            locked: self.input.reinput,
+            insert: self.input.mode == EntryMode::Insert,
+            chord: self.input.chord_mode,
+            rest: self.input.rest_mode,
+            grace: self.input.grace.is_some(),
+            forced: self.doc.force_duration,
+        };
+        if self.input.active {
+            marks.input_block = self
+                .input
+                .caret
+                .as_ref()
+                .and_then(|c| self.board.block_of_section(&c.loc.section));
+            if let Some(caret) = &self.input.caret
+                && let Some(bi) = self.board.block_of_section(&caret.loc.section)
+                && let Some(strip) = &self.board.blocks[bi].strip
+            {
+                let top = strip
+                    .map
+                    .staves
+                    .iter()
+                    .find(|s| s.staff == caret.loc.staff)
+                    .map(|s| s.top);
+                if let (Some(x), Some(top)) = (board::x_of(&strip.map, caret.at), top) {
+                    marks.caret = Some((bi, x, top));
+                }
+            }
+            if let Some(p) = self.hover
+                && let Some((bi, x, y, _, _, _)) = self.mouse_target(p)
+            {
+                marks.shadow = Some((bi, x, y));
+            }
+        }
+        marks
+    }
+
+    /// Where a mouse click in note input would put a note: (block, x, y of
+    /// the notehead in the strip, caret, written pitch, staff clef).
+    #[allow(clippy::type_complexity)]
+    pub(super) fn mouse_target(
+        &self,
+        p: Point,
+    ) -> Option<(
+        usize,
+        f32,
+        f32,
+        Caret,
+        notare_model::Pitch,
+        notare_model::Clef,
+    )> {
+        let (bx, by) = self.camera.to_board(p.x, p.y);
+        let hit = self.board.hit(bx, by)?;
+        let block = &self.board.blocks[hit.block];
+        if hit.header || !block.editable() {
+            return None;
+        }
+        let strip = block.strip.as_ref()?;
+        let staff = &strip.map.staves[hit.staff?];
+        let bar = &strip.map.bars[hit.bar?];
+        let step = self.input.value().min(bar.end - bar.start);
+        // Past the end of the section's last bar: the note goes after it.
+        let voice = self.input.caret.as_ref().map_or(0, |c| c.loc.voice);
+        let mut at = if hit.local.0 >= bar.right && hit.bar? + 1 == strip.map.bars.len() {
+            bar.end
+        } else {
+            board::snap(bar, hit.local.0, step)
+        };
+        // Over a tuplet, notes go on its members' places (a triplet's thirds
+        // are not on the plain grid).
+        if let Some(member) =
+            self.tuplet_place(&block.section, &staff.staff, voice, bar, hit.local.0)
+        {
+            at = member;
+        }
+        let x = board::x_of(&strip.map, at)?;
+        let pitch = board::pitch_at(staff.clef, hit.local.1 - staff.top);
+        let y = staff.top + board::y_of(staff.clef, pitch);
+        let caret = Caret {
+            loc: Loc {
+                section: block.section.clone(),
+                staff: staff.staff.clone(),
+                voice,
+            },
+            at,
+            pitch: Some(pitch),
+        };
+        Some((hit.block, x, y, caret, pitch, staff.clef))
+    }
+
+    /// The tuplet member place nearest `x`, when `x` is over a tuplet in
+    /// this bar on the staff and voice.
+    pub(super) fn tuplet_place(
+        &self,
+        section: &str,
+        staff: &str,
+        voice: usize,
+        bar: &notare_layout::BarBox,
+        x: f32,
+    ) -> Option<Fraction> {
+        let content = self.doc.score().sections.get(section)?.staves.get(staff)?;
+        let events = content.voices.get(voice)?;
+        content.tuplets.iter().find_map(|t| {
+            let a = events.iter().position(|e| e.id == t.from)?;
+            let b = events.iter().position(|e| e.id == t.to)?;
+            let members: Vec<Fraction> = events[a..=b]
+                .iter()
+                .filter(|e| e.grace.is_none())
+                .map(|e| e.at)
+                .collect();
+            let (start, end) = (events[a].at, events[b].at + events[b].dur);
+            if start < bar.start || end > bar.end || x < bar.x(start) || x >= bar.x(end) {
+                return None;
+            }
+            members
+                .into_iter()
+                .min_by(|p, q| (bar.x(*p) - x).abs().total_cmp(&(bar.x(*q) - x).abs()))
+        })
+    }
+}
