@@ -5,7 +5,7 @@
 use iced::keyboard::Modifiers;
 use notare_engine::input::{Action, KeyCode, KeyPress, Marking, Mods, Popover, Profile};
 use notare_engine::templates::Template;
-use notare_model::{Clef, Fraction, TimeSignature};
+use notare_model::{Clef, Fraction, Step, TimeSignature};
 
 use crate::app::{
     Editor, FileMessage, InputMessage, Message, OverlayMessage, PopoverMessage, SectionMessage,
@@ -671,6 +671,56 @@ fn force_duration_in_every_key_map() {
         send(&mut ed, key);
         let _ = ed.update(Message::File(FileMessage::New(Template::LeadSheet)));
         assert!(ed.doc.force_duration);
+    }
+}
+
+/// The Re-input pitches button retypes pitches over the rhythm in every key
+/// map, starting at the selected note.
+#[test]
+fn re_input_pitches_from_the_ribbon() {
+    for profile in Profile::ALL {
+        let mut ed = editor(Template::LeadSheet);
+        let _ = ed.update(Message::Input(InputMessage::Profile(profile)));
+        let section = ed.selected_section().unwrap().to_owned();
+        let b = block_of_section(&ed, &section);
+        click_bar(&mut ed, b, 0, 0);
+        // A half note, then two quarters.
+        let _ = ed.update(Message::Input(InputMessage::Toggle));
+        for (duration, letter) in [(1, "c"), (2, "d"), (2, "e")] {
+            let _ = ed.update(Message::Run(Cmd::Duration(duration)));
+            letters(&mut ed, letter);
+        }
+        plain(&mut ed, KeyCode::Escape);
+        let written = |ed: &Editor| {
+            let score = ed.doc.score();
+            let events = &score.sections[&section].staves["s-voice"].voices[0];
+            events
+                .iter()
+                .filter(|e| !e.notes.is_empty())
+                .map(|e| (e.id.clone(), e.notes[0].pitch.step, e.dur))
+                .collect::<Vec<_>>()
+        };
+        let before = written(&ed);
+        assert_eq!(before.len(), 3, "{profile:?}");
+
+        ed.input.cursor.selected = Some((section.clone(), before[0].0.clone()));
+        let _ = ed.update(Message::Run(Cmd::ReinputPitches));
+        assert!(ed.is_on(Cmd::ReinputPitches), "{profile:?}: on");
+        assert!(ed.input.active, "{profile:?}: ready to type");
+        letters(&mut ed, "gab");
+        let after = written(&ed);
+        let steps: Vec<_> = after.iter().map(|e| e.1).collect();
+        assert_eq!(steps, [Step::G, Step::A, Step::B], "{profile:?}");
+        let durations = |notes: &[(String, Step, Fraction)]| -> Vec<Fraction> {
+            notes.iter().map(|e| e.2).collect()
+        };
+        assert_eq!(durations(&after), durations(&before), "{profile:?}");
+
+        // The button turns it off again. Dorico ends it with the last note.
+        if ed.is_on(Cmd::ReinputPitches) {
+            let _ = ed.update(Message::Run(Cmd::ReinputPitches));
+        }
+        assert!(!ed.is_on(Cmd::ReinputPitches), "{profile:?}: off");
     }
 }
 

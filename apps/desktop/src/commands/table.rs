@@ -191,7 +191,7 @@ impl Cmd {
             Appoggiatura => Entry::new("Appoggiatura", G(Glyph::APPOGGIATURA), When::Editing).action(Action::Grace(notare_model::Grace::Appoggiatura)).toggle(),
             Repeat => Entry::new("Repeat", T("R"), When::Selection).action(Action::Repeat),
             Respell => Entry::new("Respell enharmonically", T("♯♭"), When::Selection).label("Respell").action(Action::Respell),
-            ReinputPitches => Entry::new("Re-input pitches (Lock duration)", I(Icon::TextCursorInput), When::Editing).label("Re-input").toggle(),
+            ReinputPitches => Entry::new("Re-input pitches (Lock duration)", I(Icon::TextCursorInput), When::Editing).label("Re-input").action(Action::ReinputPitches).toggle(),
             ForceDuration => Entry::new("Force Duration", T("!"), When::Editing).action(Action::ForceDuration).toggle(),
             ChordMode => Entry::new("Chord mode", T("Q"), When::Own).action(Action::ChordMode).toggle(),
             PitchFirst => Entry::new("Pitch before duration", T("K"), When::Own).action(Action::PitchFirst).toggle(),

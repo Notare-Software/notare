@@ -79,3 +79,88 @@ fn marks_never_collide() {
         found.join("\n")
     );
 }
+
+/// Technique and plain text set Below keep their own style, and words that
+/// look like dynamics stay words.
+#[test]
+fn text_below_the_staff_keeps_its_style() {
+    let text = include_str!("../../../fixtures/c-major-scale.notare.json");
+    let mut score = notare_model::load_str(text).unwrap().score;
+    let section = score.sections.values_mut().next().unwrap();
+    for (id, event, kind, words) in [
+        ("t1", "e1", "technique", "straight mute"),
+        ("t2", "e5", "plain", "f"),
+        ("t3", "e8", "expression", "sweetly"),
+        ("t4", "e7", "technique", "pizz."),
+        ("t5", "e7", "expression", "mf"),
+    ] {
+        section.texts.push(
+            serde_json::from_value(serde_json::json!({
+                "id": id, "type": kind, "event": event, "text": words, "placement": "below",
+            }))
+            .unwrap(),
+        );
+    }
+    let mut checks = Vec::new();
+    let options = Options {
+        layout: LayoutMode::Panorama,
+        ..Options::default()
+    };
+    let list = layout_with(&score, &options, Some(&mut checks))
+        .0
+        .display_list;
+    let style_of = |want: &str| {
+        list.items.iter().find_map(|i| match i {
+            Item::Text { text, style, .. } if text == want => Some(*style),
+            _ => None,
+        })
+    };
+    assert_eq!(style_of("straight mute"), Some(TextStyle::Technique));
+    assert_eq!(style_of("f"), Some(TextStyle::Plain));
+    assert_eq!(style_of("sweetly"), Some(TextStyle::Expression));
+    assert_eq!(style_of("pizz."), Some(TextStyle::Technique));
+    let found = check::problems(&checks);
+    assert!(found.is_empty(), "{found:?}");
+}
+
+/// Two voices with notes at the same place: the slurs and the editor's map
+/// are the same every time.
+#[test]
+fn notes_at_the_same_place_always_lay_out_the_same() {
+    let text = include_str!("../../../fixtures/c-major-scale.notare.json");
+    let mut score = notare_model::load_str(text).unwrap().score;
+    let section = score.sections.values_mut().next().unwrap();
+    let voices = &mut section.staves.get_mut("s-rh").unwrap().voices;
+    // Whole notes a second apart in voice 1, wider than the quarters under
+    // them in voice 2, with a slur over the quarters.
+    let quarters = std::mem::take(&mut voices[0]);
+    let whole = |id: &str, at: i64| {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "at": [at, 1], "dur": [1, 1],
+            "notes": [
+                {"pitch": {"step": "F", "alter": 0, "octave": 5}},
+                {"pitch": {"step": "G", "alter": 0, "octave": 5}},
+            ],
+        }))
+        .unwrap()
+    };
+    voices[0] = vec![whole("w0", 0), whole("w1", 1)];
+    voices.push(quarters);
+    section.lines.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "sl1", "type": "slur", "from": "e1", "to": "e5", "placement": "above",
+        }))
+        .unwrap(),
+    );
+    let once = || {
+        let (layout, map) = layout_for_editor(&score, &Options::default());
+        let events: Vec<String> = map.events.into_iter().map(|e| e.id).collect();
+        (serde_json::to_string(&layout.display_list).unwrap(), events)
+    };
+    let (list, events) = once();
+    for _ in 0..60 {
+        let again = once();
+        assert!(again.0 == list, "the display list");
+        assert_eq!(again.1, events, "the editor's map");
+    }
+}

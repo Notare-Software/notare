@@ -17,20 +17,35 @@ struct Placed {
     x: f32,
     head_w: f32,
     text: String,
+    style: TextStyle,
     key: Option<(usize, String)>,
     entry: usize,
     id: String,
 }
 
 impl Placed {
-    /// Where an expression starts: a word of dynamic letters is centered
-    /// on its notehead (rule H5); other words start at the note.
-    fn expression_x(&self) -> f32 {
-        if is_dynamic(&self.text) {
-            self.x + self.head_w / 2.0 - expression_width(&self.text) / 2.0
-        } else {
-            self.x
+    /// The kind of mark it is. Only an expression can be a dynamic.
+    fn kind(&self) -> MarkKind {
+        match self.style {
+            TextStyle::Expression if is_dynamic(&self.text) => MarkKind::Dynamic,
+            TextStyle::Expression => MarkKind::Expression,
+            _ => MarkKind::Technique,
         }
+    }
+
+    /// Draws the text at baseline 0. A word of dynamic letters is centered
+    /// on its notehead (rule H5); other words start at the note.
+    fn draw(&self, out: &mut Out) {
+        out.selectable(self.entry, MarkRef::Text(self.id.clone()), |o| {
+            match self.kind() {
+                MarkKind::Dynamic => {
+                    let x = self.x + self.head_w / 2.0 - expression_width(&self.text) / 2.0;
+                    draw_expression(o, &self.text, x, 0.0);
+                }
+                MarkKind::Expression => draw_expression(o, &self.text, self.x, 0.0),
+                _ => o.text(&self.text, self.x, 0.0, 1.4, Align::Start, self.style),
+            }
+        });
     }
 }
 
@@ -38,7 +53,7 @@ impl Placed {
 #[derive(Default)]
 struct Texts {
     /// Technique and plain text above the staff.
-    above: Vec<(Placed, TextStyle)>,
+    above: Vec<Placed>,
     /// Expression text that the user moved above the staff.
     expressions_above: Vec<Placed>,
     /// Everything below the staff.
@@ -98,7 +113,7 @@ impl StaffRows<'_> {
 
         // ---- Above the staff ----
         // 3. Technique and plain text.
-        self.texts_above(out, texts.above);
+        self.texts_above(out, &texts.above);
         // 4. Ottava lines (8va and 15ma above, 8vb and 15mb below).
         ottava_above.above(out, pad::SPAN);
         // 5. Trills, rit. and accel.
@@ -113,7 +128,7 @@ impl StaffRows<'_> {
         ottava_below.below(out, pad::SPAN);
         // 4. Lyrics, nearest the notes.
         self.lyrics(out);
-        // 5. Dynamics, hairpins and expression text, below the lyrics.
+        // 5. Dynamics, hairpins and text, below the lyrics.
         self.dynamics_below(out, &texts.below);
         // 6. Pedal lines, below everything else.
         self.pedals(out);
@@ -161,27 +176,21 @@ impl StaffRows<'_> {
                     x,
                     head_w,
                     text: t.text.clone(),
+                    style: match t.text_type {
+                        TextType::Expression => TextStyle::Expression,
+                        TextType::Technique => TextStyle::Technique,
+                        TextType::Plain => TextStyle::Plain,
+                    },
                     key: key.filter(|_| expression),
                     entry,
                     id: t.id.clone(),
                 };
-                if expression {
-                    if below {
-                        texts.below.push(item);
-                    } else {
-                        texts.expressions_above.push(item);
-                    }
+                if below {
+                    texts.below.push(item);
+                } else if expression {
+                    texts.expressions_above.push(item);
                 } else {
-                    let style = if t.text_type == TextType::Technique {
-                        TextStyle::Technique
-                    } else {
-                        TextStyle::Plain
-                    };
-                    if below {
-                        texts.below.push(item);
-                    } else {
-                        texts.above.push((item, style));
-                    }
+                    texts.above.push(item);
                 }
             }
         }
@@ -189,14 +198,10 @@ impl StaffRows<'_> {
     }
 
     /// Technique and plain text, each on its own.
-    fn texts_above(&self, out: &mut Out, texts: Vec<(Placed, TextStyle)>) {
-        for (item, style) in texts {
+    fn texts_above(&self, out: &mut Out, texts: &[Placed]) {
+        for item in texts {
             let mut row = Row::default();
-            row.add(MarkKind::Technique, |o| {
-                o.selectable(item.entry, MarkRef::Text(item.id), |o| {
-                    o.text(&item.text, item.x, 0.0, 1.4, Align::Start, style)
-                })
-            });
+            row.add(item.kind(), |o| item.draw(o));
             row.above(out, pad::NOTE);
         }
     }
@@ -324,11 +329,7 @@ impl StaffRows<'_> {
     fn dynamics_above(&self, out: &mut Out, texts: &[Placed]) {
         let mut dyn_above = Row::default();
         for item in texts {
-            dyn_above.add(expression_kind(&item.text), |o| {
-                o.selectable(item.entry, MarkRef::Text(item.id.clone()), |o| {
-                    draw_expression(o, &item.text, item.expression_x(), 0.0)
-                })
-            });
+            dyn_above.add(item.kind(), |o| item.draw(o));
         }
         dyn_above.above(out, pad::DYNAMICS);
     }
@@ -443,16 +444,12 @@ impl StaffRows<'_> {
         lyric_row.below(out, pad::LYRICS);
     }
 
-    /// Dynamics and expression text, and the hairpins between them.
+    /// Dynamics and text below the staff, and the hairpins between them.
     fn dynamics_below(&self, out: &mut Out, texts: &[Placed]) {
         let mut dyn_row = Row::default();
         let mut dyn_at: HashMap<(usize, String), Rect> = HashMap::new();
         for item in texts {
-            let rect = dyn_row.add(expression_kind(&item.text), |o| {
-                o.selectable(item.entry, MarkRef::Text(item.id.clone()), |o| {
-                    draw_expression(o, &item.text, item.expression_x(), 0.0)
-                })
-            });
+            let rect = dyn_row.add(item.kind(), |o| item.draw(o));
             if let (Some(rect), Some(key)) = (rect, &item.key) {
                 dyn_at.entry(key.clone()).or_insert(rect);
             }
@@ -564,15 +561,6 @@ impl StaffRows<'_> {
 pub(crate) fn is_dynamic(text: &str) -> bool {
     let mut words = text.split_whitespace().peekable();
     words.peek().is_some() && words.all(|w| smufl::dynamic_glyphs(w).is_some())
-}
-
-/// The kind of mark an expression is.
-fn expression_kind(text: &str) -> MarkKind {
-    if is_dynamic(text) {
-        MarkKind::Dynamic
-    } else {
-        MarkKind::Expression
-    }
 }
 
 /// Width of an expression as [`draw_expression`] draws it.

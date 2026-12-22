@@ -672,7 +672,10 @@ impl Editor {
             | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | AddBar | InsertBar | DeleteBars
             | PadLayout(_) | NextPadLayout | ReinputPitches | ForceDuration | ChordMode
             | PitchFirst | KeySignature | TimeSignature | Tempo | Barline | Ornaments | Holds
-            | StaffText | SystemText | NoteTools | TupletRatio => return Task::none(),
+            | StaffText | SystemText | NoteTools | TupletRatio => {
+                debug_assert!(false, "{cmd:?} has no action in the command table");
+                return Task::none();
+            }
         };
         self.update(message)
     }

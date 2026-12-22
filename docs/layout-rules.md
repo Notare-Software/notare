@@ -53,7 +53,7 @@ above the top staff in `system.rs` (`Engraver::system_rows`). The test
 | 2 | Tuplet brackets and numbers, stems down | drawn with the notes |
 | 3 | Ottava lines (8vb, 15mb) | 0.6 |
 | 4 | Lyrics, always nearest the notes | 1.0 |
-| 5 | Dynamics, hairpins and expression text, below the lyrics | 0.8 |
+| 5 | Dynamics, hairpins and expression text, below the lyrics, with any Technique or plain text set Below | 0.8 |
 | 6 | Pedal marks and lines | 0.8 |
 
 Dynamics and hairpins share one baseline; a hairpin is centered 0.5 sp above
