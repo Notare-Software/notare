@@ -79,3 +79,46 @@ fn marks_never_collide() {
         found.join("\n")
     );
 }
+
+/// Technique and plain text set Below keep their own style, and words that
+/// look like dynamics stay words.
+#[test]
+fn text_below_the_staff_keeps_its_style() {
+    let text = include_str!("../../../fixtures/c-major-scale.notare.json");
+    let mut score = notare_model::load_str(text).unwrap().score;
+    let section = score.sections.values_mut().next().unwrap();
+    for (id, event, kind, words) in [
+        ("t1", "e1", "technique", "straight mute"),
+        ("t2", "e5", "plain", "f"),
+        ("t3", "e8", "expression", "sweetly"),
+        ("t4", "e7", "technique", "pizz."),
+        ("t5", "e7", "expression", "mf"),
+    ] {
+        section.texts.push(
+            serde_json::from_value(serde_json::json!({
+                "id": id, "type": kind, "event": event, "text": words, "placement": "below",
+            }))
+            .unwrap(),
+        );
+    }
+    let mut checks = Vec::new();
+    let options = Options {
+        layout: LayoutMode::Panorama,
+        ..Options::default()
+    };
+    let list = layout_with(&score, &options, Some(&mut checks))
+        .0
+        .display_list;
+    let style_of = |want: &str| {
+        list.items.iter().find_map(|i| match i {
+            Item::Text { text, style, .. } if text == want => Some(*style),
+            _ => None,
+        })
+    };
+    assert_eq!(style_of("straight mute"), Some(TextStyle::Technique));
+    assert_eq!(style_of("f"), Some(TextStyle::Plain));
+    assert_eq!(style_of("sweetly"), Some(TextStyle::Expression));
+    assert_eq!(style_of("pizz."), Some(TextStyle::Technique));
+    let found = check::problems(&checks);
+    assert!(found.is_empty(), "{found:?}");
+}
