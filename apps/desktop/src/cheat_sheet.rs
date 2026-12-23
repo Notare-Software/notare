@@ -646,10 +646,10 @@ fn sheet() -> String {
           spaces it.\n\
         - **F6** adds a sixth in the Laptop Set, as in Finale.\n\n\
         These Finale keys do nothing yet. They are in the [backlog](backlog.md),\n\
-        marked Finale: **H** (hide or show), **Ctrl+F** and **Ctrl+Shift+F** (flip a\n\
-        tie, and back), **Alt+/** (flatten a beam), **6 to 9** outside note input\n\
-        (programmable transpositions), **Ctrl+Alt+V** (paste several times) and\n\
-        **Ctrl+Shift+V** (paste through a filter).\n";
+        marked Finale: **Ctrl+F** and **Ctrl+Shift+F** (flip a tie, and back), **6 to\n\
+        9** outside note input (programmable transpositions), **Ctrl+Alt+V** (paste\n\
+        several times) and **Ctrl+Shift+V** (paste through a filter). **H** (hide or\n\
+        show) and **Alt+/** (flatten a beam) do nothing: Notare has neither.\n";
     out
 }
 
