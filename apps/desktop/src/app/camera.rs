@@ -46,7 +46,7 @@ impl Editor {
     /// Keeps the caret on screen while typing.
     pub(super) fn follow_caret(&mut self) {
         let marks = self.marks();
-        let Some((bi, x, top)) = marks.caret else {
+        let Some((bi, x, top, _)) = marks.caret else {
             return;
         };
         let block = &self.board.blocks[bi];

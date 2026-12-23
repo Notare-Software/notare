@@ -1087,15 +1087,6 @@ fn is_zero(n: &u8) -> bool {
     *n == 0
 }
 
-impl Tuning {
-    /// The fret that gives a pitch on a string (from 1, the highest), counted
-    /// from the capo. `None` when the string cannot play it.
-    pub fn fret(&self, string: u8, pitch: Pitch) -> Option<u8> {
-        let open = self.strings.get(usize::from(string).checked_sub(1)?)?;
-        u8::try_from(pitch.midi() - open.midi() - i32::from(self.capo)).ok()
-    }
-}
-
 /// One drum of a drum map: how it is written and how it sounds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

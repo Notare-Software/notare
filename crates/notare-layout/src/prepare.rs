@@ -12,10 +12,12 @@ use notare_engine::transpose::{
 };
 use notare_model::{
     AccidentalDisplay, Articulation, BarlineType, Clef, Event, Fraction, Instrument, Key, LineKind,
-    Notehead, Pitch, Score, Section, Staff, TimeSignature, Transposition, TremoloKind, key_alter,
+    Notehead, Pitch, Score, Section, Staff, StaffType, StemDirection, TimeSignature, Transposition,
+    TremoloKind, key_alter,
 };
 
 use crate::Options;
+use crate::tab::{self, Fret};
 use crate::text::text_width;
 
 /// A staff being shown.
@@ -29,7 +31,36 @@ pub(crate) struct StaffRef<'a> {
     pub inst_staves: usize,
 }
 
-impl StaffRef<'_> {
+impl<'a> StaffRef<'a> {
+    /// The staff of the instrument whose music this one shows, if it has none
+    /// of its own.
+    pub fn followed(&self) -> Option<&'a Staff> {
+        let id = self.staff.follows.as_ref()?;
+        self.inst.staves.iter().find(|s| s.id == *id)
+    }
+
+    /// The id of the staff that holds the music shown here.
+    pub fn music(&self) -> &'a str {
+        self.staff.follows.as_ref().unwrap_or(&self.staff.id)
+    }
+
+    /// It shows frets on strings.
+    pub fn is_tab(&self) -> bool {
+        self.staff.staff_type == StaffType::Tab
+    }
+
+    /// It only adds the frets to the notation staff it follows, which has the
+    /// rhythm and every mark.
+    pub fn frets_only(&self) -> bool {
+        self.is_tab() && self.staff.follows.is_some()
+    }
+
+    /// Its notes have pitches on its lines, so it has key signatures and
+    /// accidentals.
+    pub fn is_pitched(&self) -> bool {
+        !self.is_tab() && self.staff.staff_type != StaffType::Percussion
+    }
+
     /// The clef in force at a position in a section.
     pub fn clef_at(&self, section: &Section, at: Fraction) -> Clef {
         section.clef_at(&self.staff.id, self.staff.clef, at)
@@ -53,6 +84,10 @@ pub(crate) struct DNote {
     pub head: Notehead,
     /// In brackets.
     pub ghost: bool,
+    /// The way the drum map points the stem of a drum.
+    pub stem: Option<StemDirection>,
+    /// What a tab staff shows for it.
+    pub fret: Option<Fret>,
 }
 
 /// One event as drawn: a note, chord, rest or slash.
@@ -105,17 +140,29 @@ impl Ev<'_> {
         )
     }
 
+    /// The width of the widest fret of a chord on a tab staff.
+    pub fn fret_width(&self) -> Option<f32> {
+        let harmonic = tab::is_harmonic(self);
+        self.notes
+            .iter()
+            .filter_map(|n| tab::label(n, harmonic))
+            .map(|label| tab::label_width(&label, tab::FRET_SIZE))
+            .reduce(f32::max)
+    }
+
     /// Room for a dot, the brackets of the noteheads and the marks after it.
     fn width(&self) -> f32 {
         let (_, dots) = note_value(self.written);
         let brackets = self.notes.iter().any(|n| n.ghost);
-        head_width(self)
-            + if dots > 0 {
-                0.4 + 0.5 * dots as f32
-            } else {
-                0.0
-            }
-            + if brackets { GHOST_ROOM } else { 0.0 }
+        // A fret is centered where the notehead would be.
+        let head = self
+            .fret_width()
+            .map_or_else(|| head_width(self), |w| (w + NOTEHEAD) / 2.0);
+        head + if dots > 0 {
+            0.4 + 0.5 * dots as f32
+        } else {
+            0.0
+        } + if brackets { GHOST_ROOM } else { 0.0 }
             + SIDE_MARK_ROOM * self.side_marks().1.len() as f32
     }
 }
@@ -361,6 +408,9 @@ pub(crate) fn plan<'a>(
         let staff_keys = staves
             .iter()
             .map(|st| {
+                if !st.is_pitched() {
+                    return 0;
+                }
                 let key = section.whole_key_at(pb.bar.start);
                 shown_key(key, display_interval(section, st.inst, options))
             })
@@ -419,7 +469,7 @@ impl Builder<'_> {
         let section = performed.section;
         let (start, end) = (pb.bar.start, pb.bar.end());
         let interval = display_interval(section, staff.inst, self.options);
-        let content = section.staves.get(&staff.staff.id);
+        let content = section.staves.get(staff.music());
         let mut out: Vec<Ev<'a>> = Vec::new();
 
         // Ottava spans on this staff, as (from, to-end, shift).
@@ -465,7 +515,7 @@ impl Builder<'_> {
                     v,
                     event,
                     section,
-                    staff.staff,
+                    staff,
                     interval,
                     &ottavas,
                     &tuplet_scale,
@@ -480,7 +530,7 @@ impl Builder<'_> {
                             v,
                             g,
                             section,
-                            staff.staff,
+                            staff,
                             interval,
                             &ottavas,
                             &tuplet_scale,
@@ -546,13 +596,14 @@ impl Builder<'_> {
         v: usize,
         event: &'a Event,
         section: &Section,
-        staff: &Staff,
+        staff_ref: &StaffRef<'_>,
         interval: Transposition,
         ottavas: &[(Fraction, Fraction, i32)],
         tuplet_scale: &HashMap<&str, Fraction>,
         state: &mut HashMap<(i32, i8), i8>,
         grace: bool,
     ) -> Ev<'a> {
+        let staff = staff_ref.staff;
         let clef = section.clef_at(&staff.id, staff.clef, event.at);
         let key = shown_key(section.whole_key_at(event.at), interval);
         let octave_shift: i32 = ottavas
@@ -567,15 +618,26 @@ impl Builder<'_> {
             _ => event.dur,
         };
         let tied_in = self.tied.remove(&(s, v)).unwrap_or_default();
+        let mut slash = event.slash;
         let mut notes = Vec::new();
         let mut tied_out = Vec::new();
-        if !event.slash {
+        if staff_ref.is_tab() {
+            // A slash stands for the chord, so its pitch gets no fret.
+            slash |= event.notes.iter().any(|n| n.head == Some(Notehead::Slash));
+            if !slash {
+                notes = tab::notes(staff_ref, event, self.options.transpose, &tied_in);
+            }
+            let tied = notes.iter().filter(|n| n.tie);
+            tied_out.extend(tied.map(|n| n.pitch));
+        } else if !event.slash {
             for (index, note) in event.notes.iter().enumerate() {
-                let head = note.head.unwrap_or(Notehead::Normal);
                 let Some(pitch) = note.pitch() else {
-                    // A drum stands where its staff's drum map puts it.
+                    // A drum stands where its staff's drum map puts it, with
+                    // the notehead it has there.
                     let drum = note.drum.as_ref().and_then(|d| staff.drums.get(d));
-                    let pos = drum.map_or(4, |d| i32::from(d.position));
+                    let bottom = staff_ref.shape().bottom_pos();
+                    let pos = drum.map_or(4, |d| bottom + i32::from(d.position));
+                    let head = note.head.or(drum.and_then(|d| d.head));
                     let line = clef.bottom_line().diatonic_index();
                     notes.push(DNote {
                         pos,
@@ -583,8 +645,10 @@ impl Builder<'_> {
                         accidental: None,
                         tie: note.tie,
                         index,
-                        head,
+                        head: head.unwrap_or(Notehead::Normal),
                         ghost: note.ghost,
+                        stem: drum.and_then(|d| d.stem),
+                        fret: None,
                     });
                     continue;
                 };
@@ -620,8 +684,10 @@ impl Builder<'_> {
                     accidental,
                     tie: note.tie,
                     index,
-                    head,
+                    head: note.head.unwrap_or(Notehead::Normal),
                     ghost: note.ghost,
+                    stem: None,
+                    fret: None,
                 });
             }
         }
@@ -636,7 +702,7 @@ impl Builder<'_> {
             voice: v,
             src: Some(event),
             whole_bar: false,
-            slash: event.slash,
+            slash,
             notes,
             graces: Vec::new(),
             tremolo_to_next: None,
@@ -743,8 +809,18 @@ fn space_bar(
     let mut before: BTreeMap<Fraction, f32> = BTreeMap::new();
     // Events that need room after them: (from, to, minimum distance).
     let mut after: Vec<(Fraction, Fraction, f32)> = Vec::new();
-    for cell in &bar.cells {
+    for (cell, staff) in bar.cells.iter().zip(staves) {
         for ev in cell {
+            if let Some(w) = ev.fret_width() {
+                // The number is centered on the note, and clear of the next.
+                let e = extra.entry(ev.at).or_default();
+                *e = e.max((w - NOTEHEAD) / 2.0 - 0.3);
+                after.push((ev.at, ev.at + ev.dur, w + 0.3));
+            }
+            if staff.frets_only() {
+                // The staff it follows makes the room for everything else.
+                continue;
+            }
             if !ev.whole_bar {
                 onsets.push(ev.at);
             }
@@ -810,9 +886,9 @@ fn space_bar(
     for change in &section.key_changes {
         if change.at > start && change.at < end {
             onsets.push(change.at);
-            let w = bar
-                .staff_keys
+            let w = staves
                 .iter()
+                .filter(|s| s.is_pitched())
                 .map(|_| key_width(change.key.fifths))
                 .fold(0.0, f32::max);
             let e = extra.entry(change.at).or_default();
@@ -846,7 +922,7 @@ fn space_bar(
     let mut rows: Vec<Vec<Extent>> = Vec::new();
     // Hairpins inside the bar: (from, to, minimum distance between them).
     let mut pins = after;
-    for (s, staff) in staves.iter().enumerate() {
+    for (s, staff) in staves.iter().enumerate().filter(|s| !s.1.frets_only()) {
         let find = |id: &str| {
             bar.cells[s]
                 .iter()
@@ -1011,10 +1087,10 @@ fn bar_x(cols: &[(Fraction, f32)], at: Fraction) -> f32 {
 pub(crate) const BARLINE_CLEARANCE: f32 = 0.5;
 
 /// Width of a black notehead.
-const NOTEHEAD: f32 = crate::metrics::NOTEHEAD_BLACK.advance;
+pub(crate) const NOTEHEAD: f32 = crate::metrics::NOTEHEAD_BLACK.advance;
 
 /// Width of an event's notehead, as engraving draws it.
-fn head_width(ev: &Ev<'_>) -> f32 {
+pub(crate) fn head_width(ev: &Ev<'_>) -> f32 {
     if ev.notes.iter().any(|n| n.head != Notehead::Normal) {
         let (value, _) = note_value(ev.written);
         return crate::engrave::heads_width(&ev.notes, value);

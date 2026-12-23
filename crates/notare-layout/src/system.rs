@@ -28,13 +28,14 @@ impl Engraver<'_, '_> {
         if tops.is_empty() {
             return;
         }
-        let first_top = tops[0].1;
-        let last_top = tops[tops.len() - 1].1;
+        // The ends of the barlines on a staff.
+        let above = |i: usize| tops[i].1 + self.staves[tops[i].0].shape().barline_top();
+        let below = |i: usize| tops[i].1 + self.staves[tops[i].0].shape().barline_bottom();
         if tops.len() > 1 {
-            out.line(line.left, first_top, line.left, last_top + 4.0, 0.16);
+            out.line(line.left, above(0), line.left, below(tops.len() - 1), 0.16);
         }
         for &(a, b, brace) in &self.groups(tops) {
-            let (ya, yb) = (tops[a].1, tops[b].1 + 4.0);
+            let (ya, yb) = (above(a), below(b));
             if brace {
                 let scale = (yb - ya) / 4.0;
                 out.glyph_scaled(
@@ -94,7 +95,9 @@ impl Engraver<'_, '_> {
     /// Barlines through the gaps between the staves of a group.
     fn joined_barlines(&self, out: &mut Out, line: &LinePlan, tops: &[(usize, f32)]) {
         for pair in tops.windows(2) {
-            let (y1, y2) = (pair[0].1 + 4.0, pair[1].1);
+            let shape = |t: (usize, f32)| self.staves[t.0].shape();
+            let y1 = pair[0].1 + shape(pair[0]).barline_bottom();
+            let y2 = pair[1].1 + shape(pair[1]).barline_top();
             for bi in line.from..line.to {
                 let bar = &self.bars[bi];
                 if bar.join_next {
@@ -141,12 +144,11 @@ impl Engraver<'_, '_> {
             let span = if st.inst_staves > 1 {
                 tops.iter()
                     .filter(|t| std::ptr::eq(self.staves[t.0].inst, st.inst))
-                    .map(|t| t.1)
+                    .map(|t| t.1 + self.staves[t.0].shape().height())
                     .fold(top, f32::max)
-                    + 4.0
                     - top
             } else {
-                4.0
+                st.shape().height()
             };
             let x = line.left - if self.has_brackets() { 1.6 } else { 0.6 } - 0.4;
             out.text(

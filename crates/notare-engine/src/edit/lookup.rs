@@ -1,7 +1,7 @@
 //! Finding things in a score by id, checking what a command is given, and
 //! making new ids.
 
-use notare_model::{Event, Key, Score, Section, TimeSignature};
+use notare_model::{Event, Key, Score, Section, StaffType, TimeSignature};
 
 use super::EditError;
 
@@ -62,6 +62,16 @@ pub(super) fn check_own_music(score: &Score, staff: &str) -> Result<(), EditErro
         return Err(EditError::Invalid(
             "this staff shows the music of another staff; change it there",
         ));
+    }
+    Ok(())
+}
+
+/// Checks that a staff can hold a note with a pitch: a percussion staff holds
+/// drums only.
+pub(super) fn check_pitched(score: &Score, staff: &str) -> Result<(), EditError> {
+    let staff = score.staff(staff).map(|(_, s)| s);
+    if staff.is_some_and(|s| s.staff_type == StaffType::Percussion) {
+        return Err(EditError::Invalid("a drum staff takes drums, not pitches"));
     }
     Ok(())
 }

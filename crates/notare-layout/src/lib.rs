@@ -23,8 +23,10 @@ mod prepare;
 mod rows;
 #[cfg(test)]
 mod rule_tests;
+mod shape;
 pub mod smufl;
 mod system;
+mod tab;
 #[cfg(test)]
 mod tests;
 pub mod text;

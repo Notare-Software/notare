@@ -7,7 +7,9 @@ use notare_model::{
 };
 
 use super::command::{EntryMode, InsertScope, Loc, NoteChange};
-use super::lookup::{check_own_music, check_staff, event_mut, find_event, section_mut, unique_in};
+use super::lookup::{
+    check_own_music, check_pitched, check_staff, event_mut, find_event, section_mut, unique_in,
+};
 use super::place::{
     Attached, bar_at, clear_range, ensure_voice, forget_events, insert_sorted, next_event_number,
     note, notes, place, rest_event, shift_after, tuplet_of,
@@ -24,6 +26,9 @@ pub(super) fn place_event(
 ) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
     check_own_music(score, &loc.staff)?;
+    if !pitches.is_empty() {
+        check_pitched(score, &loc.staff)?;
+    }
     if loc.voice > 3 {
         return Err(EditError::Invalid("there are four voices"));
     }
@@ -51,6 +56,9 @@ pub(super) fn insert_event(
 ) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
     check_own_music(score, &loc.staff)?;
+    if !pitches.is_empty() {
+        check_pitched(score, &loc.staff)?;
+    }
     if loc.voice > 3 {
         return Err(EditError::Invalid("there are four voices"));
     }
@@ -136,6 +144,13 @@ pub(super) fn place_tuplet(
     Ok(out)
 }
 
+/// Checks that an event is on a staff whose notes have pitches.
+fn check_takes_pitches(score: &mut Score, section: &str, event: &str) -> Result<(), EditError> {
+    let (staff, _, _) = find_event(section_mut(score, section)?, event)
+        .ok_or_else(|| EditError::NoEvent(event.to_owned()))?;
+    check_pitched(score, &staff)
+}
+
 pub(super) fn add_pitch(
     score: &mut Score,
     section: String,
@@ -143,6 +158,7 @@ pub(super) fn add_pitch(
     pitch: Pitch,
 ) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
+    check_takes_pitches(score, &section, &event)?;
     let ev = event_mut(score, &section, &event)?;
     if !ev.notes.iter().any(|n| n.pitch() == Some(pitch)) {
         ev.notes.push(note(pitch));
@@ -208,6 +224,7 @@ pub(super) fn add_pitches(
 ) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
     for event in &events {
+        check_takes_pitches(score, &section, event)?;
         let ev = event_mut(score, &section, event)?;
         let tie = !ev.notes.is_empty() && ev.notes.iter().all(|n| n.tie);
         for p in &pitches {

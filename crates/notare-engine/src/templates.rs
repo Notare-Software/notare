@@ -1,8 +1,8 @@
 //! Starting points for new scores, and the instruments the editor can add.
 
 use notare_model::{
-    Bracket, BracketType, CURRENT_SCHEMA_VERSION, Clef, Instrument, Playback, Score, ScoreInfo,
-    Staff, StaffType, Tempo, TimeSignature, Transposition,
+    Bracket, BracketType, CURRENT_SCHEMA_VERSION, Clef, Instrument, Pitch, Playback, Score,
+    ScoreInfo, Staff, StaffType, Step, Tempo, TimeSignature, Transposition, Tuning,
 };
 
 use crate::edit::{self, Command};
@@ -41,7 +41,7 @@ impl Template {
 }
 
 /// The instrument names [`instrument`] knows, in menu order.
-pub const INSTRUMENTS: [&str; 16] = [
+pub const INSTRUMENTS: [&str; 24] = [
     "Voice",
     "Soprano",
     "Alto",
@@ -49,7 +49,15 @@ pub const INSTRUMENTS: [&str; 16] = [
     "Bass",
     "Piano",
     "Acoustic Guitar",
+    "Electric Guitar",
+    "Ukulele",
     "Electric Bass",
+    "5-string Bass",
+    "Drum Kit",
+    "Cajon",
+    "Tambourine",
+    "Shaker",
+    "Claps",
     "Violin",
     "Viola",
     "Cello",
@@ -63,6 +71,9 @@ pub const INSTRUMENTS: [&str; 16] = [
 /// An instrument by name, with its staves, clefs and transposition. Ids are
 /// left empty; [`Command::AddInstrument`] fills them in.
 pub fn instrument(name: &str) -> Option<Instrument> {
+    if let Some(instrument) = crate::percussion::instrument(name) {
+        return Some(instrument);
+    }
     use Clef::*;
     // (type, short name, clefs, transposition (diatonic, chromatic), GM program, chords)
     type Spec = (
@@ -81,6 +92,16 @@ pub fn instrument(name: &str) -> Option<Instrument> {
         "Bass" => ("voice.bass", "B.", &[Bass], None, 52, false),
         "Piano" => ("keyboard.piano", "Pno.", &[Treble, Bass], None, 0, false),
         "Acoustic Guitar" => ("guitar.acoustic", "Gtr.", &[Treble8vb], None, 24, true),
+        "Electric Guitar" => ("guitar.electric", "E. Gtr.", &[Treble8vb], None, 27, true),
+        "Ukulele" => ("guitar.ukulele", "Uke.", &[Treble], None, 24, true),
+        "5-string Bass" => (
+            "bass.electric.fivestring",
+            "B. Gtr.",
+            &[Bass],
+            Some((-7, -12)),
+            33,
+            false,
+        ),
         "Electric Bass" => (
             "bass.electric",
             "B. Gtr.",
@@ -138,7 +159,7 @@ pub fn instrument(name: &str) -> Option<Instrument> {
                 staff_type: StaffType::Standard,
                 clef,
                 lines: None,
-                tuning: None,
+                tuning: tuning(name),
                 drums: Default::default(),
                 follows: None,
                 extra: Default::default(),
@@ -150,6 +171,30 @@ pub fn instrument(name: &str) -> Option<Instrument> {
             ..Default::default()
         }),
         show_chord_diagrams: false,
+        extra: Default::default(),
+    })
+}
+
+/// The usual tuning of a fretted instrument that [`instrument`] knows, from
+/// string 1.
+fn tuning(name: &str) -> Option<Tuning> {
+    use Step::*;
+    let strings: &[(Step, i8)] = match name {
+        "Acoustic Guitar" | "Electric Guitar" => &[(E, 4), (B, 3), (G, 3), (D, 3), (A, 2), (E, 2)],
+        // The fourth string is higher than the third.
+        "Ukulele" => &[(A, 4), (E, 4), (C, 4), (G, 4)],
+        "Electric Bass" => &[(G, 2), (D, 2), (A, 1), (E, 1)],
+        "5-string Bass" => &[(G, 2), (D, 2), (A, 1), (E, 1), (B, 0)],
+        _ => return None,
+    };
+    let open = |&(step, octave): &(Step, i8)| Pitch {
+        step,
+        alter: 0,
+        octave,
+    };
+    Some(Tuning {
+        strings: strings.iter().map(open).map(Into::into).collect(),
+        capo: 0,
         extra: Default::default(),
     })
 }
@@ -246,7 +291,14 @@ mod tests {
     #[test]
     fn every_listed_instrument_exists() {
         for name in INSTRUMENTS {
-            assert!(instrument(name).is_some(), "{name}");
+            let instrument = instrument(name).unwrap_or_else(|| panic!("{name}"));
+            // And makes a valid score that survives a save and load.
+            let mut score = new_score(Template::Blank, "Untitled");
+            edit::apply(&mut score, Command::AddInstrument { instrument }).unwrap();
+            let issues = notare_model::validate(&score);
+            assert!(issues.is_empty(), "{name}: {issues:?}");
+            let text = notare_model::save_string(&score);
+            assert_eq!(notare_model::load_str(&text).unwrap().score, score);
         }
     }
 }

@@ -323,3 +323,34 @@ fn notes_can_be_typed_all_through_a_long_bar() {
         );
     }
 }
+
+#[test]
+fn a_drum_staff_takes_no_pitches() {
+    let mut doc = open();
+    let c4 = Pitch {
+        step: Step::C,
+        alter: 0,
+        octave: 4,
+    };
+    let refused = Err(EditError::Invalid("a drum staff takes drums, not pitches"));
+    let before = doc.score().clone();
+    let place = Command::PlaceEvent {
+        loc: Loc {
+            section: GROOVE.into(),
+            staff: "s-dr".into(),
+            voice: 0,
+        },
+        at: Fraction::new(0, 1),
+        dur: Fraction::new(1, 4),
+        pitches: vec![c4],
+        mode: EntryMode::Overwrite,
+    };
+    assert_eq!(doc.apply(place).map(|_| ()), refused);
+    let add = Command::AddPitch {
+        section: GROOVE.into(),
+        event: "d1".into(),
+        pitch: c4,
+    };
+    assert_eq!(doc.apply(add).map(|_| ()), refused);
+    assert_eq!(*doc.score(), before);
+}

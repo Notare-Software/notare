@@ -58,7 +58,8 @@ above the top staff in `system.rs` (`Engraver::system_rows`). The test
 
 Dynamics and hairpins share one baseline; a hairpin is centered 0.5 sp above
 it. Staves are stacked by their overall bounds with at least 1.5 sp between
-them and 8 sp from staff to staff.
+them and 4 sp from the bottom line of one to the top line of the next, which is
+8 sp from top to top for staves of five lines.
 
 A section name sits over the first full bar of its section. A pick-up bar
 before it is left unlabeled; a section that is only a pick-up keeps its name
@@ -109,6 +110,33 @@ squeezed.
   show the whole value.
 - **A tie** goes on the side away from the stem, unless its side is set. Let
   ring draws a short tie that leads to no note.
+
+## Time signatures
+
+Every staff shows its time signature on one vertical line, past the widest key
+signature of the staves shown.
+
+## Tab staves
+
+- The strings are 1.5 sp apart. Frets are 1.6 sp Inter, centered on the notehead
+  of the staff above, and the string is left out behind them with 0.12 sp on
+  each side. Wide numbers move the notes apart.
+- A staff that follows another shows the TAB clef and the frets alone: no time
+  signature, rests, ties, slurs, tuplets or texts, which the staff above has.
+- A tab staff that stands alone shows its rhythm. Stems go down and start 0.85 sp
+  outside the strings, whatever string the note is on; with two voices the first
+  one's go up. A half note has a short stem and a whole note none. Dots stand by
+  the stem.
+- Neither has a key signature or accidentals.
+- "Capo 2" stands at the start above the instrument's top staff.
+
+## Percussion staves
+
+- Each drum has the place, notehead and stem of the drum map; a notehead or stem
+  set on the note itself wins.
+- There is no key signature and no accidental.
+- A staff with fewer than five lines is centered where the middle line of five
+  would be. Its barlines reach 1 sp past the middle when there is one line.
 
 ## Slurs
 

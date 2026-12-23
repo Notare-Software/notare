@@ -415,8 +415,8 @@ impl Board {
             .iter()
             .enumerate()
             .min_by(|a, b| {
-                let da = (a.1.top + 2.0 - ly).abs();
-                let db = (b.1.top + 2.0 - ly).abs();
+                let da = (a.1.top + a.1.height / 2.0 - ly).abs();
+                let db = (b.1.top + b.1.height / 2.0 - ly).abs();
                 da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
             })
             .map(|(i, _)| i);

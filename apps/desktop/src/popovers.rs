@@ -476,25 +476,28 @@ impl Editor {
     pub fn popover_anchor(&self) -> Option<Anchor> {
         let entry = self.text_entry.as_ref()?;
         let marks = self.marks();
-        let staff = |block: usize, x: f32, top: f32| (block, x, top, top + 4.0);
+        let staff_box = |block: usize, id: &str| {
+            let map = &self.board.blocks[block].strip.as_ref()?.map;
+            let staff = map.staves.iter().find(|s| s.staff == id)?;
+            Some((staff.top, staff.top + staff.height))
+        };
         let (block, x, top, bottom) = if let Some((section, what)) = &entry.marking
             && let Some((b, m)) = self.mark_box(section, what)
         {
             (b, m.left, m.top, m.bottom)
-        } else if let Some((b, x, top)) = marks.caret {
-            staff(b, x, top)
+        } else if let Some((b, x, top, height)) = marks.caret {
+            (b, x, top, top + height)
         } else if let Some((b, e, _)) = marks.events.first() {
-            let map = &self.board.blocks[*b].strip.as_ref()?.map;
-            let top = map.staves.iter().find(|s| s.staff == e.staff)?.top;
-            staff(*b, e.x, top)
+            let (top, bottom) = staff_box(*b, &e.staff)?;
+            (*b, e.x, top, bottom)
         } else if let Some(&(b, l, t, _, bottom)) = marks.ranges.first() {
             (b, l, t + 1.0, bottom - 1.0)
         } else {
             let c = self.input.cursor.caret.as_ref()?;
             let b = self.board.block_of_section(&c.loc.section)?;
             let map = &self.board.blocks[b].strip.as_ref()?.map;
-            let top = map.staves.iter().find(|s| s.staff == c.loc.staff)?.top;
-            staff(b, board::x_of(map, c.at)?, top)
+            let (top, bottom) = staff_box(b, &c.loc.staff)?;
+            (b, board::x_of(map, c.at)?, top, bottom)
         };
         let (ox, oy) = self.board.blocks[block].strip_origin();
         let (x, top) = self.camera.to_screen(ox + x, oy + top);

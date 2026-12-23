@@ -9,6 +9,7 @@
 
 pub mod container;
 mod fraction;
+mod fretting;
 mod kept;
 mod line_kind;
 mod migrate;
@@ -19,6 +20,7 @@ mod validate;
 
 pub use container::{ContainerError, Meta, Package, load_bytes, read_package, write_package};
 pub use fraction::{BadDenominator, Fraction};
+pub use fretting::{Fretted, LAST_FRET};
 pub use kept::Kept;
 pub use line_kind::LineKind;
 pub use migrate::{CURRENT_SCHEMA_VERSION, MIGRATIONS, Migration};

@@ -98,7 +98,8 @@ A staff has a `staffType` and a `clef`, and can have its own number of `lines`, 
 drum map: name, position, notehead, stem and MIDI note of each) and `follows`:
 another staff of the instrument whose music it shows. A tab staff follows the
 notation staff above it this way, so the notes are stored once. A fret is not
-stored: it is the note's pitch less the open `string` and the capo.
+stored: it is the note's pitch less the open `string` and the capo. A note
+without a `string` goes where the chord has the lowest frets.
 
 ## Fixtures
 
@@ -113,8 +114,12 @@ verse as a linked repeat with its own lyrics.
 `fixtures/studio-session.notare.json` uses everything the format has gained since
 then: a flute that changes to piccolo and has cue notes, a guitar with a tuning,
 a tab staff, Chord Diagrams and fingerings, a drum map, an irregular bar, grouped
-beats, an open key, a section without a name, and every new marking. Tab,
-percussion noteheads, cue notes and Chord Diagrams are not drawn yet.
+beats, an open key, a section without a name, and every new marking. Cue notes
+and Chord Diagrams are not drawn yet.
+
+`fixtures/porch-jam.notare.json` is for tab and percussion: an electric guitar
+with only a tab staff, a ukulele whose tab staff follows its notation without a
+stored string, a drum kit in two voices and a tambourine on one line.
 
 ## Changing the format
 
