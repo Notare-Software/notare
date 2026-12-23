@@ -27,7 +27,8 @@ pub(crate) struct Engraver<'a, 'b> {
 const TOP_MARGIN: f32 = 1.0;
 const LINE_GAP: f32 = 2.5;
 const STAFF_GAP: f32 = 1.5;
-const MIN_STAFF_DISTANCE: f32 = 8.0;
+/// From the bottom of a staff to the top of the next.
+const MIN_STAFF_GAP: f32 = 4.0;
 
 impl Engraver<'_, '_> {
     /// The display list, the timeline and the editor map of the lines.
@@ -65,6 +66,9 @@ impl Engraver<'_, '_> {
         // Pass 2: ties, slurs, tuplets outside the slurs, and everything
         // above and below the staves.
         for s in 0..ns {
+            if self.staves[s].frets_only() {
+                continue;
+            }
             self.ties(&mut outs, lines, s, &seqs[s]);
             let slurs = self.slurs(&mut outs, lines, s, &geoms[s]);
             draw_tuplets(&mut outs, s, &mut tuplets[s], &slurs);
@@ -77,7 +81,12 @@ impl Engraver<'_, '_> {
                 }
                 let out = &mut outs[li][s];
                 music[li][s] = out.ink.len();
-                self.rows(out, lines, li, s, &geoms[s], &seqs[s][0]);
+                if self.staves[s].frets_only() {
+                    // The staff it follows has the marks on the notes.
+                    self.rows(out, lines, li, s, &GeomMap::new(), &[]);
+                } else {
+                    self.rows(out, lines, li, s, &geoms[s], &seqs[s][0]);
+                }
             }
             if let Some(&top) = line.staves.first() {
                 self.system_rows(&mut outs[li][top], line, li);
@@ -124,20 +133,19 @@ impl Engraver<'_, '_> {
             let mut tops = Vec::new();
             let mut line_top = f32::INFINITY;
             let mut line_bottom: f32 = y;
-            let mut prev: Option<(f32, f32)> = None; // (staff top, bottom bound)
+            let mut prev: Option<(f32, f32)> = None; // (staff bottom, bottom bound)
             for &s in &line.staves {
                 let out = &outs[li][s];
                 let t = out.top.unwrap_or(0.0).min(0.0);
-                let b = out.bottom.unwrap_or(4.0).max(4.0);
+                let height = self.staves[s].shape().height();
+                let b = out.bottom.unwrap_or(height).max(height);
                 let top = match prev {
                     None => y - t,
-                    Some((ptop, pbottom)) => {
-                        (pbottom + STAFF_GAP - t).max(ptop + MIN_STAFF_DISTANCE)
-                    }
+                    Some((staff, bound)) => (bound + STAFF_GAP - t).max(staff + MIN_STAFF_GAP),
                 };
                 line_top = line_top.min(top + t);
                 line_bottom = line_bottom.max(top + b);
-                prev = Some((top, top + b));
+                prev = Some((top + height, top + b));
                 tops.push((s, top));
             }
             for &(s, top) in &tops {

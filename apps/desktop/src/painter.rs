@@ -219,8 +219,9 @@ pub struct Marks {
     pub hover: Option<usize>,
     /// Note input is on in this block's section: its header is tinted.
     pub input_block: Option<usize>,
-    /// The note input caret: (block, x in the strip, staff top).
-    pub caret: Option<(usize, f32, f32)>,
+    /// The note input caret: (block, x in the strip, staff top, staff
+    /// height).
+    pub caret: Option<(usize, f32, f32, f32)>,
     /// What the caret shows about how notes are typed.
     pub caret_shape: CaretShape,
     /// A selected passage: (block, left, top, right, bottom) in the strip.
@@ -439,12 +440,12 @@ impl Painter for BoardPainter {
                 width: f64::from(scale),
             });
         }
-        if let Some((bi, x, top)) = self.marks.caret
+        if let Some((bi, x, top, height)) = self.marks.caret
             && let Some(block) = self.board.blocks.get(bi)
         {
             let (sx, sy) = block.strip_origin();
             let (cx, t) = px(sx + x - 0.4, sy + top - 1.5);
-            let (_, b) = px(0.0, sy + top + 5.5);
+            let (_, b) = px(0.0, sy + top + height + 1.5);
             let w = 2.0 * f64::from(scale);
             let shape = self.marks.caret_shape;
             for layer in shape.layers(cx, t, b, w, s, colors.accent) {
@@ -502,7 +503,7 @@ impl Painter for BoardPainter {
                 if left + wide > right {
                     continue;
                 }
-                let (_, y) = px(0.0, sy + staff.top + 4.0 + 1.9);
+                let (_, y) = px(0.0, sy + staff.top + staff.height + 1.9);
                 frame.push(Layer::Rect {
                     rect: (
                         left - chip,

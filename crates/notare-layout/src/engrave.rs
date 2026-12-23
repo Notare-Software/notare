@@ -14,6 +14,8 @@ use crate::MarkRef;
 use crate::metrics::{self as m, GlyphMetrics};
 use crate::out::Out;
 use crate::prepare::{BarPlan, DNote, Ev, GHOST_ROOM, StaffRef, key_width, note_value, time_width};
+use crate::shape::Shape;
+use crate::tab::{self, Among, Gaps};
 use crate::{marks, tremolo};
 
 pub(crate) const STAFF_LINE: f32 = 0.13;
@@ -88,6 +90,8 @@ pub(crate) struct EvGeom {
     pub stem_end: Option<f32>,
     /// y where the stem leaves the notehead it starts at.
     pub stem_from: f32,
+    /// The stem goes to the middle of the number, on a tab staff.
+    pub centered: bool,
     /// Left edge of its accidentals and grace notes, and right edge of its
     /// dots.
     pub left: f32,
@@ -98,7 +102,9 @@ pub(crate) struct EvGeom {
 impl EvGeom {
     /// x of the stem.
     pub fn stem_x(&self) -> f32 {
-        if self.stem_up {
+        if self.centered {
+            self.x + self.head_w / 2.0
+        } else if self.stem_up {
             self.x + self.head_w - STEM / 2.0
         } else {
             self.x + STEM / 2.0
@@ -137,7 +143,8 @@ pub(crate) fn clef_glyph(clef: Clef) -> (GlyphMetrics, i32) {
         Clef::Alto => (m::C_CLEF, 2),
         Clef::Tenor => (m::C_CLEF, 3),
         Clef::Baritone => (m::C_CLEF, 4),
-        Clef::Percussion | Clef::Tab => (m::PERCUSSION_CLEF, 2),
+        Clef::Percussion => (m::PERCUSSION_CLEF, 2),
+        Clef::Tab => (m::TAB_CLEF_6, 2),
     }
 }
 
@@ -179,10 +186,11 @@ pub(crate) fn draw_key(out: &mut Out, fifths: i8, clef: Clef, mut x: f32) -> f32
     x
 }
 
-pub(crate) fn draw_time(out: &mut Out, time: TimeSignature, x: f32) -> f32 {
+/// Draws a time signature around `middle`, the middle of the staff.
+pub(crate) fn draw_time(out: &mut Out, time: TimeSignature, x: f32, middle: f32) -> f32 {
     let w = time_width(time);
     if let Some(symbol) = time_symbol(time) {
-        out.glyph(symbol, x, 2.0);
+        out.glyph(symbol, x, middle);
         return x + w;
     }
     let draw = |out: &mut Out, glyphs: Vec<GlyphMetrics>, y: f32| {
@@ -193,8 +201,8 @@ pub(crate) fn draw_time(out: &mut Out, time: TimeSignature, x: f32) -> f32 {
             dx += g.advance;
         }
     };
-    draw(out, time_beats(time), 1.0);
-    draw(out, time_digits(time.beat_type), 3.0);
+    draw(out, time_beats(time), middle - 1.0);
+    draw(out, time_digits(time.beat_type), middle + 1.0);
     x + w
 }
 
@@ -298,17 +306,23 @@ pub(crate) fn engrave_staff(
     tuplets: &mut Vec<TupletMark>,
     options: &crate::Options,
 ) {
-    // Staff lines.
-    for l in 0..5 {
-        out.line(line.left, l as f32, line.right, l as f32, STAFF_LINE);
+    let shape = staff.shape();
+    if !staff.is_tab() {
+        shape.draw(out, line.left, line.right, &[]);
     }
+    // Where the numbers of a tab staff leave out its strings.
+    let mut gaps = Gaps::new();
     // Opening header.
     let first = &bars[line.from];
     let clef = staff.clef_at(first.section, first.start());
     let mut x = line.left + 0.6;
     let entry = first.entry_index;
     out.selectable(entry, MarkRef::Clef(first.start()), |o| {
-        x = draw_clef(o, clef, x, 1.0) + 0.6;
+        x = if staff.is_tab() {
+            tab::draw_clef(o, shape, x)
+        } else {
+            draw_clef(o, clef, x, 1.0)
+        } + 0.6;
     });
     let key = first.staff_keys[staff_index];
     if key != 0 {
@@ -316,9 +330,11 @@ pub(crate) fn engrave_staff(
             x = draw_key(o, key, clef, x) + 0.4;
         });
     }
-    if line.header_time {
+    if line.header_time && !staff.frets_only() {
         out.selectable(entry, MarkRef::Time(first.start()), |o| {
-            draw_time(o, first.time, x + 0.2);
+            // On one vertical line in every staff, past the widest key.
+            let x = line.left + line.header - 0.8 - time_width(first.time);
+            draw_time(o, first.time, x, shape.middle());
         });
     }
 
@@ -344,15 +360,18 @@ pub(crate) fn engrave_staff(
                     });
                 }
             }
-            if bar.show_time {
+            if bar.show_time && !staff.frets_only() {
                 out.selectable(bar.entry_index, MarkRef::Time(bar.start()), |o| {
-                    draw_time(o, bar.time, hx);
+                    let start = line.bar_x[b - line.from] + 0.6;
+                    let x = start + bar.lead - 0.8 - time_width(bar.time);
+                    draw_time(o, bar.time, x, shape.middle());
                 });
             }
         }
         if bar.double_before && b != line.from {
             let x0 = line.bar_x[b - line.from];
-            out.line(x0 - 0.55, 0.0, x0 - 0.55, 4.0, THIN);
+            let (top, bottom) = (shape.barline_top(), shape.barline_bottom());
+            out.line(x0 - 0.55, top, x0 - 0.55, bottom, THIN);
             out.barlines.push((x0 - 0.55 - THIN / 2.0, x0 + THIN / 2.0));
         }
         // Clef and key changes inside the bar.
@@ -371,6 +390,9 @@ pub(crate) fn engrave_staff(
             }
         }
         for change in &bar.section.key_changes {
+            if !staff.is_pitched() {
+                break;
+            }
             if change.at > bar.start() && change.at < bar.end() {
                 let k = crate::prepare::shown_key(
                     &change.key,
@@ -384,67 +406,26 @@ pub(crate) fn engrave_staff(
             }
         }
 
-        let cell = &bar.cells[staff_index];
-        let voices = cell.iter().map(|e| e.voice).max().map_or(1, |v| v + 1);
-        let multi = voices > 1 && cell.iter().any(|e| e.voice > 0 && !e.is_rest());
-        let x_of = |at: Fraction| content_x + bar.x_at(at) * stretch;
-
         out.entry = bar.entry_index;
-        for v in 0..voices.min(4) {
-            let events: Vec<&Ev<'_>> = cell.iter().filter(|e| e.voice == v).collect();
-            let groups = beam_groups(&events, bar.time, bar.start());
-            let mut drawn: Vec<Option<EvGeom>> = vec![None; events.len()];
-            for group in &groups {
-                let up = group_stem_up(&events, group, multi, v);
-                for &i in group {
-                    let ev = events[i];
-                    let x = if ev.whole_bar {
-                        content_x + (bar.content * stretch) / 2.0 - 0.75
-                    } else {
-                        x_of(ev.at)
-                    };
-                    let g = draw_event(out, ev, x, up, group.len() > 1, multi, v, line_index);
-                    drawn[i] = Some(g);
-                }
-                if group.len() > 1 {
-                    let strokes = events[group[0]].tremolo_to_next;
-                    if strokes.is_some() && drawn[group[0]].is_some_and(|g| g.stem_end.is_none()) {
-                        tremolo::between_heads(out, &drawn, group, strokes.unwrap_or(3));
-                    } else {
-                        draw_beams(out, &events, group, &mut drawn, up);
-                    }
-                }
-            }
-            for (i, ev) in events.iter().enumerate() {
-                let g = drawn[i].expect("every event is drawn");
-                tremolo::on_stem(out, ev, &g, drawn_beams(ev, &groups, i));
-                draw_after(out, ev, &g);
-                marks::beside(out, ev, &g);
-                // A rest that only fills a gap can be selected like any other.
-                let id = match ev.src {
-                    Some(src) => Some(src.id.clone()),
-                    None if ev.is_rest() => Some(gap_rest_id(&staff.staff.id, ev.at, ev.dur)),
-                    None => None,
-                };
-                if let Some(id) = id {
-                    geoms.insert((bar.entry_index, id), g);
-                }
-                seqs[v.min(3)].push(Seq {
-                    geom: g,
-                    entry: bar.entry_index,
-                    id: ev.src.map(|s| s.id.clone()),
-                    tied: ties_of(ev, |n| n.tie),
-                    ringing: ties_of(ev, |n| n.let_ring && !n.tie),
-                    pitches: ev.notes.iter().map(|n| (n.pitch, y_of(n.pos))).collect(),
-                });
-            }
-            place_tuplets(tuplets, line_index, bar, staff, &events, &drawn);
+        let place = Place {
+            bar,
+            staff_index,
+            staff,
+            content_x,
+            stretch,
+            line_index,
+        };
+        if staff.frets_only() {
+            draw_frets(out, &place, geoms, &mut gaps);
+        } else {
+            draw_voices(out, &place, geoms, seqs, tuplets, &mut gaps);
         }
 
         // Barline at the end of the bar.
         if !bar.join_next {
             let ex = line.end_x(bars, b);
-            draw_barline(out, bar.end_barline, ex, 0.0, 4.0);
+            let (top, bottom) = (shape.barline_top(), shape.barline_bottom());
+            draw_barline(out, bar.end_barline, ex, top, bottom);
             let x0 = match bar.end_barline {
                 BarlineType::Double => ex - 0.55,
                 BarlineType::Final => ex - 0.95,
@@ -452,6 +433,125 @@ pub(crate) fn engrave_staff(
             };
             out.barlines.push((x0 - THIN / 2.0, ex + THIN / 2.0));
         }
+    }
+    if staff.is_tab() {
+        shape.draw(out, line.left, line.right, &gaps);
+    }
+}
+
+/// One bar of one staff, and where it is on its line.
+struct Place<'e, 'a> {
+    bar: &'e BarPlan<'a>,
+    staff_index: usize,
+    staff: &'e StaffRef<'a>,
+    /// Left edge of the notes, and how far they are stretched.
+    content_x: f32,
+    stretch: f32,
+    line_index: usize,
+}
+
+impl Place<'_, '_> {
+    /// x of a position in the bar.
+    fn x(&self, at: Fraction) -> f32 {
+        self.content_x + self.bar.x_at(at) * self.stretch
+    }
+}
+
+/// Draws the frets of a bar whose rhythm is on the notation staff.
+fn draw_frets(out: &mut Out, place: &Place<'_, '_>, geoms: &mut GeomMap, gaps: &mut Gaps) {
+    for ev in &place.bar.cells[place.staff_index] {
+        let g = tab::draw_frets(out, ev, place.x(ev.at), place.line_index, gaps);
+        if let (Some(g), Some(src)) = (g, ev.src) {
+            geoms.insert((place.bar.entry_index, src.id.clone()), g);
+        }
+    }
+}
+
+/// Draws the notes and rests of a bar, with what stands on them.
+fn draw_voices(
+    out: &mut Out,
+    place: &Place<'_, '_>,
+    geoms: &mut GeomMap,
+    seqs: &mut [Vec<Seq>; 4],
+    tuplets: &mut Vec<TupletMark>,
+    gaps: &mut Gaps,
+) {
+    let &Place {
+        bar,
+        staff_index,
+        staff,
+        content_x,
+        stretch,
+        line_index,
+    } = place;
+    let (shape, tab) = (staff.shape(), staff.is_tab());
+    let cell = &bar.cells[staff_index];
+    let voices = cell.iter().map(|e| e.voice).max().map_or(1, |v| v + 1);
+    let multi = voices > 1 && cell.iter().any(|e| e.voice > 0 && !e.is_rest());
+    for v in 0..voices.min(4) {
+        let events: Vec<&Ev<'_>> = cell.iter().filter(|e| e.voice == v).collect();
+        let groups = beam_groups(&events, bar.time, bar.start());
+        let mut drawn: Vec<Option<EvGeom>> = vec![None; events.len()];
+        for group in &groups {
+            let up = if tab {
+                tab::stem_up(&events, group, multi, v)
+            } else {
+                group_stem_up(&events, group, multi, v)
+            };
+            for &i in group {
+                let ev = events[i];
+                let x = if ev.whole_bar {
+                    content_x + (bar.content * stretch) / 2.0 - 0.75
+                } else {
+                    place.x(ev.at)
+                };
+                let among = Among {
+                    up,
+                    beamed: group.len() > 1,
+                    multi,
+                    voice: v,
+                    line: line_index,
+                };
+                let g = if tab {
+                    tab::draw_event(out, ev, x, shape, among, gaps)
+                } else {
+                    draw_event(out, ev, x, shape, among)
+                };
+                drawn[i] = Some(g);
+            }
+            if group.len() > 1 {
+                let strokes = events[group[0]].tremolo_to_next;
+                if strokes.is_some() && drawn[group[0]].is_some_and(|g| g.stem_end.is_none()) {
+                    tremolo::between_heads(out, &drawn, group, strokes.unwrap_or(3));
+                } else {
+                    draw_beams(out, &events, group, &mut drawn, up);
+                }
+            }
+        }
+        for (i, ev) in events.iter().enumerate() {
+            let g = drawn[i].expect("every event is drawn");
+            tremolo::on_stem(out, ev, &g, drawn_beams(ev, &groups, i));
+            draw_after(out, ev, &g);
+            marks::beside(out, ev, &g);
+            // A rest that only fills a gap can be selected like any other.
+            let id = match ev.src {
+                Some(src) => Some(src.id.clone()),
+                None if ev.is_rest() => Some(gap_rest_id(&staff.staff.id, ev.at, ev.dur)),
+                None => None,
+            };
+            if let Some(id) = id {
+                geoms.insert((bar.entry_index, id), g);
+            }
+            seqs[v.min(3)].push(Seq {
+                geom: g,
+                entry: bar.entry_index,
+                id: ev.src.map(|s| s.id.clone()),
+                tied: ties_of(ev, |n| n.tie),
+                ringing: ties_of(ev, |n| n.let_ring && !n.tie),
+                pitches: ev.notes.iter().map(|n| (n.pitch, y_of(n.pos))).collect(),
+            });
+        }
+        place_tuplets(tuplets, line_index, bar, staff, &events, &drawn);
     }
 }
 
@@ -477,7 +577,7 @@ fn beam_groups(events: &[&Ev<'_>], time: TimeSignature, start: Fraction) -> Vec<
             continue;
         }
         let (value, _) = note_value(ev.written);
-        let stem = ev.src.and_then(|s| s.stem);
+        let stem = stem_of(ev);
         let beamable = !ev.is_rest()
             && !ev.whole_bar
             && value < Fraction::new(1, 4)
@@ -511,16 +611,41 @@ fn beam_groups(events: &[&Ev<'_>], time: TimeSignature, start: Fraction) -> Vec<
     groups
 }
 
+/// The way the stem of an event is told to go: by the user, or by the drum
+/// map. Hands and feet in one chord share the stem of the hands.
+fn stem_of(ev: &Ev<'_>) -> Option<StemDirection> {
+    let own = ev.src.and_then(|s| s.stem);
+    own.or_else(|| {
+        let mut drums = ev.notes.iter().filter_map(|n| n.stem);
+        let first = drums.next()?;
+        Some(drums.fold(first, |a, b| {
+            if b == StemDirection::Up || a == StemDirection::None {
+                b
+            } else {
+                a
+            }
+        }))
+    })
+}
+
 fn group_stem_up(events: &[&Ev<'_>], group: &[usize], multi: bool, voice: usize) -> bool {
     if multi {
         return voice.is_multiple_of(2);
     }
-    if let Some(dir) = group
-        .iter()
-        .filter_map(|&i| events[i].src.and_then(|s| s.stem))
-        .find(|dir| *dir != StemDirection::None)
-    {
-        return dir == StemDirection::Up;
+    let told = |stem: &dyn Fn(&Ev<'_>) -> Option<StemDirection>| {
+        group
+            .iter()
+            .filter_map(|&i| stem(events[i]))
+            .filter(|dir| *dir != StemDirection::None)
+            .collect::<Vec<_>>()
+    };
+    if let Some(dir) = told(&|ev| ev.src?.stem).first() {
+        return *dir == StemDirection::Up;
+    }
+    // Drums under one beam: up when a hand plays any of them.
+    let drums = told(&stem_of);
+    if !drums.is_empty() {
+        return drums.contains(&StemDirection::Up);
     }
     let mut far: i32 = 0;
     for &i in group {
@@ -539,20 +664,82 @@ fn group_stem_up(events: &[&Ev<'_>], group: &[usize], multi: bool, voice: usize)
     far < 0
 }
 
+/// Draws a rest, or the rest of a whole bar.
+pub(crate) fn draw_rest(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) -> EvGeom {
+    let (value, dots) = note_value(ev.written);
+    // Two voices keep theirs apart, around the middle of the staff.
+    let apart = match (among.multi, among.voice.is_multiple_of(2)) {
+        (false, _) => 0.0,
+        (true, true) => -2.0,
+        (true, false) => 2.0,
+    };
+    let shift = shape.middle() - 2.0 + apart;
+    let hang = shape.whole_rest() + apart;
+    if ev.whole_bar {
+        out.glyph(m::REST_WHOLE, x, hang);
+        return EvGeom {
+            line: among.line,
+            x,
+            head_w: m::REST_WHOLE.advance,
+            top: hang,
+            bottom: hang + 0.5,
+            stem_up: among.up,
+            stem_end: None,
+            stem_from: hang,
+            left: x,
+            right: x + m::REST_WHOLE.advance,
+            centered: false,
+            is_rest: true,
+        };
+    }
+    let (g, y) = match value {
+        v if v >= Fraction::new(2, 1) => (m::REST_BREVE, 2.0),
+        v if v >= Fraction::new(1, 1) => (m::REST_WHOLE, hang - shift),
+        v if v >= Fraction::new(1, 2) => (m::REST_HALF, 2.0),
+        v if v >= Fraction::new(1, 4) => (m::REST_QUARTER, 2.0),
+        v if v >= Fraction::new(1, 8) => (m::REST_8TH, 2.0),
+        v if v >= Fraction::new(1, 16) => (m::REST_16TH, 2.0),
+        v if v >= Fraction::new(1, 32) => (m::REST_32ND, 2.0),
+        v if v >= Fraction::new(1, 64) => (m::REST_64TH, 2.0),
+        _ => (m::REST_128TH, 2.0),
+    };
+    out.glyph(g, x, y + shift);
+    for d in 0..dots {
+        out.glyph(
+            m::AUGMENTATION_DOT,
+            x + g.advance + 0.4 + d as f32 * 0.5,
+            1.5 + shift,
+        );
+    }
+    EvGeom {
+        line: among.line,
+        x,
+        head_w: g.advance,
+        top: 1.0 + shift,
+        bottom: 3.0 + shift,
+        stem_up: among.up,
+        stem_end: None,
+        stem_from: 1.0 + shift,
+        left: x,
+        right: x
+            + g.advance
+            + if dots > 0 {
+                0.4 + dots as f32 * 0.5
+            } else {
+                0.0
+            },
+        centered: false,
+        is_rest: true,
+    }
+}
+
 /// Draws one event: noteheads (or a rest), accidentals, ledger lines, dots,
 /// and the stem with its flag when it is not beamed.
-#[allow(clippy::too_many_arguments)]
 #[expect(clippy::too_many_lines, reason = "from before the limit")]
-fn draw_event(
-    out: &mut Out,
-    ev: &Ev<'_>,
-    x: f32,
-    up: bool,
-    beamed: bool,
-    multi: bool,
-    voice: usize,
-    line: usize,
-) -> EvGeom {
+fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) -> EvGeom {
+    let Among {
+        up, beamed, line, ..
+    } = among;
     // Grace notes first, to the left.
     let mut gx = x - 1.3 * ev.graces.len() as f32;
     for grace in &ev.graces {
@@ -562,65 +749,7 @@ fn draw_event(
 
     let (value, dots) = note_value(ev.written);
     if ev.is_rest() {
-        let shift = if multi {
-            if voice.is_multiple_of(2) { -2.0 } else { 2.0 }
-        } else {
-            0.0
-        };
-        if ev.whole_bar {
-            out.glyph(m::REST_WHOLE, x, 1.0 + shift);
-            return EvGeom {
-                line,
-                x,
-                head_w: m::REST_WHOLE.advance,
-                top: 1.0 + shift,
-                bottom: 1.5 + shift,
-                stem_up: up,
-                stem_end: None,
-                stem_from: 1.0 + shift,
-                left: x,
-                right: x + m::REST_WHOLE.advance,
-                is_rest: true,
-            };
-        }
-        let (g, y) = match value {
-            v if v >= Fraction::new(2, 1) => (m::REST_BREVE, 2.0),
-            v if v >= Fraction::new(1, 1) => (m::REST_WHOLE, 1.0),
-            v if v >= Fraction::new(1, 2) => (m::REST_HALF, 2.0),
-            v if v >= Fraction::new(1, 4) => (m::REST_QUARTER, 2.0),
-            v if v >= Fraction::new(1, 8) => (m::REST_8TH, 2.0),
-            v if v >= Fraction::new(1, 16) => (m::REST_16TH, 2.0),
-            v if v >= Fraction::new(1, 32) => (m::REST_32ND, 2.0),
-            v if v >= Fraction::new(1, 64) => (m::REST_64TH, 2.0),
-            _ => (m::REST_128TH, 2.0),
-        };
-        out.glyph(g, x, y + shift);
-        for d in 0..dots {
-            out.glyph(
-                m::AUGMENTATION_DOT,
-                x + g.advance + 0.4 + d as f32 * 0.5,
-                1.5 + shift,
-            );
-        }
-        return EvGeom {
-            line,
-            x,
-            head_w: g.advance,
-            top: 1.0 + shift,
-            bottom: 3.0 + shift,
-            stem_up: up,
-            stem_end: None,
-            stem_from: 1.0 + shift,
-            left: x,
-            right: x
-                + g.advance
-                + if dots > 0 {
-                    0.4 + dots as f32 * 0.5
-                } else {
-                    0.0
-                },
-            is_rest: true,
-        };
+        return draw_rest(out, ev, x, shape, among);
     }
 
     let slash = ev.slash;
@@ -657,12 +786,12 @@ fn draw_event(
     for &i in &order {
         let pos = positions[i];
         let second = prev.is_some_and(|p| (p - pos).abs() == 1) && !flipped_prev;
-        let shape = if slash {
+        let head_shape = if slash {
             Notehead::Slash
         } else {
             ev.notes[i].head
         };
-        let head = head_glyph(shape, value);
+        let head = head_glyph(head_shape, value);
         // Heads of several widths line up at the stem.
         let own_w = head.map_or(head_w, |g| g.advance);
         let x = if up && own_w != head_w {
@@ -685,10 +814,11 @@ fn draw_event(
             out.glyph(head, hx, y_of(pos));
         }
         // Ledger lines.
-        for p in (pos..=-2).filter(|p| p % 2 == 0) {
+        let (first, last) = (shape.bottom_pos(), shape.top_pos());
+        for p in (pos..=first - 2).filter(|p| (p - first) % 2 == 0) {
             out.line(hx - 0.4, y_of(p), hx + own_w + 0.4, y_of(p), LEDGER);
         }
-        for p in (10..=pos).step_by(2) {
+        for p in (last + 2..=pos).step_by(2) {
             out.line(hx - 0.4, y_of(p), hx + own_w + 0.4, y_of(p), LEDGER);
         }
         if slash {
@@ -738,7 +868,8 @@ fn draw_event(
     // Dots, in the space above a note on a line.
     for d in 0..dots {
         for &pos in &positions {
-            let dp = if pos % 2 == 0 { pos + 1 } else { pos };
+            let on_line = (pos - shape.bottom_pos()) % 2 == 0;
+            let dp = if on_line { pos + 1 } else { pos };
             out.glyph(
                 m::AUGMENTATION_DOT,
                 x + head_w + ghost + 0.4 + d as f32 * 0.5,
@@ -751,7 +882,7 @@ fn draw_event(
     let bottom = y_of(lowest);
     let has_stem = value < Fraction::new(1, 1)
         && !(slash && value >= Fraction::new(1, 4))
-        && ev.src.and_then(|s| s.stem) != Some(StemDirection::None);
+        && stem_of(ev) != Some(StemDirection::None);
     let stem_from = {
         let at = if up { lowest } else { highest };
         let note = ev.notes.iter().find(|n| n.pos == at);
@@ -778,21 +909,7 @@ fn draw_event(
             to = 2.0;
         }
         out.line(sx, stem_from, sx, to, STEM);
-        if flags > 0 {
-            let g = match (flags, up) {
-                (1, true) => m::FLAG_8TH_UP,
-                (1, false) => m::FLAG_8TH_DOWN,
-                (2, true) => m::FLAG_16TH_UP,
-                (2, false) => m::FLAG_16TH_DOWN,
-                (3, true) => m::FLAG_32ND_UP,
-                (3, false) => m::FLAG_32ND_DOWN,
-                (4, true) => m::FLAG_64TH_UP,
-                (4, false) => m::FLAG_64TH_DOWN,
-                (_, true) => m::FLAG_128TH_UP,
-                (_, false) => m::FLAG_128TH_DOWN,
-            };
-            out.glyph(g, sx - STEM / 2.0, to);
-        }
+        draw_flags(out, flags, up, sx, to);
         stem_end = Some(to);
     }
     if has_stem && beamed {
@@ -817,8 +934,29 @@ fn draw_event(
             } else {
                 0.0
             },
+        centered: false,
         is_rest: false,
     }
+}
+
+/// Draws the flags at the end of a stem at `sx`.
+pub(crate) fn draw_flags(out: &mut Out, flags: u32, up: bool, sx: f32, to: f32) {
+    if flags == 0 {
+        return;
+    }
+    let g = match (flags, up) {
+        (1, true) => m::FLAG_8TH_UP,
+        (1, false) => m::FLAG_8TH_DOWN,
+        (2, true) => m::FLAG_16TH_UP,
+        (2, false) => m::FLAG_16TH_DOWN,
+        (3, true) => m::FLAG_32ND_UP,
+        (3, false) => m::FLAG_32ND_DOWN,
+        (4, true) => m::FLAG_64TH_UP,
+        (4, false) => m::FLAG_64TH_DOWN,
+        (_, true) => m::FLAG_128TH_UP,
+        (_, false) => m::FLAG_128TH_DOWN,
+    };
+    out.glyph(g, sx - STEM / 2.0, to);
 }
 
 /// The notehead of a shape for a note value. `None` draws no notehead.
@@ -1312,6 +1450,8 @@ mod tests {
                 index: 0,
                 head: Notehead::Normal,
                 ghost: false,
+                stem: None,
+                fret: None,
             }],
             graces: Vec::new(),
             tremolo_to_next: None,

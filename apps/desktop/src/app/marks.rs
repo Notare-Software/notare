@@ -3,7 +3,7 @@
 use iced::Point;
 use notare_engine::edit::{EntryMode, Loc};
 use notare_engine::input::Caret;
-use notare_model::Fraction;
+use notare_model::{Clef, Fraction};
 
 use super::Editor;
 use crate::board;
@@ -61,16 +61,16 @@ impl Editor {
                 .or_else(|| self.board.block_of_section(&r.section))
             && let Some(strip) = &self.board.blocks[bi].strip
         {
-            let tops: Vec<f32> = strip
+            let staves: Vec<(f32, f32)> = strip
                 .map
                 .staves
                 .iter()
                 .filter(|s| r.staves.contains(&s.staff))
-                .map(|s| s.top)
+                .map(|s| (s.top, s.top + s.height))
                 .collect();
             if let (Some(top), Some(bottom), Some(left), Some(right)) = (
-                tops.iter().copied().reduce(f32::min),
-                tops.iter().copied().reduce(f32::max),
+                staves.iter().map(|s| s.0).reduce(f32::min),
+                staves.iter().map(|s| s.1).reduce(f32::max),
                 board::x_of(&strip.map, r.from),
                 board::x_of(&strip.map, r.to),
             ) {
@@ -79,7 +79,7 @@ impl Editor {
                     left - 0.5,
                     top - 1.0,
                     right.max(left + 1.0) - 0.3,
-                    bottom + 5.0,
+                    bottom + 1.0,
                 ));
             }
         }
@@ -113,18 +113,20 @@ impl Editor {
                 && let Some(bi) = self.board.block_of_section(&caret.loc.section)
                 && let Some(strip) = &self.board.blocks[bi].strip
             {
-                let top = strip
+                let staff = strip
                     .map
                     .staves
                     .iter()
                     .find(|s| s.staff == caret.loc.staff)
-                    .map(|s| s.top);
-                if let (Some(x), Some(top)) = (board::x_of(&strip.map, caret.at), top) {
-                    marks.caret = Some((bi, x, top));
+                    .map(|s| (s.top, s.height));
+                if let (Some(x), Some((top, height))) = (board::x_of(&strip.map, caret.at), staff) {
+                    marks.caret = Some((bi, x, top, height));
                 }
             }
             if let Some(p) = self.hover
-                && let Some((bi, x, y, _, _, _)) = self.mouse_target(p)
+                && let Some((bi, x, y, _, _, clef)) = self.mouse_target(p)
+                // A click there can't put a pitch.
+                && !matches!(clef, Clef::Tab | Clef::Percussion)
             {
                 marks.shadow = Some((bi, x, y));
             }

@@ -122,6 +122,7 @@ impl StaffRows<'_> {
     fn draw(&self, out: &mut Out) {
         let texts = self.texts();
         let (ottava_above, ottava_below) = self.ottavas();
+        self.capo(out);
 
         // ---- Above the staff ----
         // 3. Fingerings, then Technique and plain text.
@@ -145,6 +146,29 @@ impl StaffRows<'_> {
         self.dynamics_below(out, &texts.below);
         // 6. Pedal lines, below everything else.
         self.pedals(out);
+    }
+
+    /// Where the capo goes, at the start above the instrument's first staff.
+    fn capo(&self, out: &mut Out) {
+        if self.line.from != 0 || !self.staff.first_of_inst {
+            return;
+        }
+        let tunings = self
+            .staff
+            .inst
+            .staves
+            .iter()
+            .filter_map(|s| s.tuning.as_ref());
+        let capo = tunings.map(|t| t.capo).max().unwrap_or(0);
+        if capo > 0 {
+            let x = self.line.left + self.line.header;
+            let mut row = Row::default();
+            row.add(MarkKind::Technique, |o| {
+                let text = format!("Capo {capo}");
+                o.text(&text, x, 0.0, 1.4, Align::Start, TextStyle::Technique);
+            });
+            row.above(out, pad::NOTE);
+        }
     }
 
     /// Text on this staff: Technique and plain text above, Expression
@@ -395,7 +419,7 @@ impl StaffRows<'_> {
 
     /// Chord Symbols, on the staves that show them.
     fn chord_symbols(&self, out: &mut Out) {
-        if !self.staff.inst.show_chord_symbols {
+        if !self.staff.inst.show_chord_symbols || self.staff.frets_only() {
             return;
         }
         let mut chords = Row::default();

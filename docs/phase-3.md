@@ -7,7 +7,7 @@ holds the notation these steps add.
 
 | Step | Focus | Work | Gate |
 | --- | --- | --- | --- |
-| 3.1 | Tab and percussion | Tab staves drawn from the notation staff's notes, with string and fret entry; Chord Diagrams; percussion staves whose noteheads and positions come from the drum map, with entry | A guitar part with tab and Chord Diagrams and a drum part are entered in Notare alone, and look the same in the editor and both viewers |
+| [3.1](phase-3.1.md) | Tab and percussion | Tab staves drawn from the notation staff's notes, with string and fret entry; Chord Diagrams; percussion staves whose noteheads and positions come from the drum map, with entry | A guitar part with tab and Chord Diagrams and a drum part are entered in Notare alone, and look the same in the editor and both viewers |
 | 3.2 | Parts | Cue notes; a player changing instruments; multi-bar rests in instrument parts | A part with a cue, an instrument change and long rests reads correctly in the editor's Preview and both viewers |
 | 3.3 | MusicXML import | Partwise and timewise files, plain or compressed; sections from Rehearsal Marks and double barlines; repeats, endings and jumps unrolled; a report of anything not mapped. Paste as a linked repeat, since import creates them too | Real Sibelius, Finale and Dorico exports import with no lost notes |
 | 3.4 | MusicXML export | One linear score in arrangement order; copying music to other apps | An exported score opens in Sibelius and Dorico and imports into Notare again with no lost notes |

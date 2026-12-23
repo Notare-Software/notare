@@ -164,3 +164,142 @@ fn notes_at_the_same_place_always_lay_out_the_same() {
         assert_eq!(again.1, events, "the editor's map");
     }
 }
+
+/// Every number on the tab staves of a layout with its height, in drawing
+/// order.
+fn frets(list: &DisplayList) -> Vec<(String, f32)> {
+    let texts = list.items.iter().filter_map(|i| match i {
+        Item::Text { text, y, style, .. } if *style == TextStyle::Plain => Some((text.clone(), *y)),
+        _ => None,
+    });
+    texts.collect()
+}
+
+fn porch_jam() -> notare_model::Score {
+    let text = include_str!("../../../fixtures/porch-jam.notare.json");
+    notare_model::load_str(text).unwrap().score
+}
+
+#[test]
+fn a_tab_staff_shows_only_frets_under_its_notation() {
+    let options = Options {
+        target: Some("i-uke".into()),
+        ..Options::default()
+    };
+    let score = porch_jam();
+    let (layout, map) = layout_for_editor(&score, &options);
+    let shown = frets(&layout.display_list);
+    let labels: Vec<_> = shown.iter().map(|f| f.0.as_str()).collect();
+    // C, C, C and Am as the shapes everyone knows, one string each.
+    let mut first: Vec<_> = labels[..4].to_vec();
+    first.sort_unstable();
+    assert_eq!(first, ["0", "0", "0", "3"]);
+    // B3 is below every string.
+    assert!(labels.contains(&"?"));
+    // The meter is on the notation staff alone.
+    let fours = layout.display_list.items.iter().filter(
+        |i| matches!(i, Item::Glyph { codepoint, .. } if *codepoint == metrics::TIME_SIG_4.codepoint),
+    );
+    assert_eq!(fours.count(), 2);
+    // The editor finds the same note on both staves.
+    let of = |staff: &str| map.events.iter().filter(|e| e.staff == staff).count();
+    assert_eq!(of("s-uke"), of("s-uke-tab"));
+    assert_eq!(map.staves[1].height, 4.5);
+}
+
+#[test]
+fn frets_move_with_the_viewers_transpose() {
+    let score = porch_jam();
+    let shown = |transpose| {
+        let options = Options {
+            target: Some("i-gtr".into()),
+            transpose,
+            ..Options::default()
+        };
+        frets(&layout_panorama(&score, &options))
+    };
+    let sum = |f: &[(String, f32)]| {
+        f[..3]
+            .iter()
+            .map(|f| f.0.parse::<i32>().unwrap())
+            .sum::<i32>()
+    };
+    // The open E5 chord a whole step up: every note two frets higher.
+    assert_eq!(sum(&shown(0)), 4);
+    assert_eq!(sum(&shown(2)), 10);
+}
+
+#[test]
+fn a_drum_staff_has_no_key_and_keeps_its_place_when_transposed() {
+    let mut score = porch_jam();
+    for section in score.sections.values_mut() {
+        section.key.fifths = 3;
+    }
+    let shown = |transpose| {
+        let options = Options {
+            target: Some("i-drums".into()),
+            transpose,
+            ..Options::default()
+        };
+        layout_panorama(&score, &options)
+    };
+    assert_eq!(shown(0), shown(5));
+    let sharp = metrics::SHARP.codepoint;
+    let glyph = |wanted: u32| {
+        shown(0)
+            .items
+            .iter()
+            .any(|i| matches!(i, Item::Glyph { codepoint, .. } if *codepoint == wanted))
+    };
+    assert!(!glyph(sharp));
+    // The drum map's own noteheads.
+    assert!(glyph(metrics::CROSS_BLACK.codepoint));
+    assert!(glyph(metrics::DIAMOND_BLACK.codepoint));
+}
+
+#[test]
+fn a_single_line_is_in_the_middle_of_its_staff() {
+    let options = Options {
+        target: Some("i-tamb".into()),
+        ..Options::default()
+    };
+    let list = layout_panorama(&porch_jam(), &options);
+    let heights: Vec<f32> = list
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Line { x1, y1, x2, y2, .. } if y1 == y2 && x2 - x1 > 20.0 => Some(*y1),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(heights.len(), 1, "{heights:?}");
+    let heads = list.items.iter().filter_map(|i| match i {
+        Item::Glyph { codepoint, y, .. } if *codepoint == metrics::NOTEHEAD_BLACK.codepoint => {
+            Some(*y)
+        }
+        _ => None,
+    });
+    assert!(heads.into_iter().all(|y| y == heights[0]));
+}
+
+#[test]
+fn time_signatures_line_up_whatever_the_key() {
+    let mut score = porch_jam();
+    for section in score.sections.values_mut() {
+        section.key.fifths = 4;
+    }
+    let list = layout_panorama(&score, &Options::default());
+    let xs: Vec<f32> = list
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Glyph { codepoint, x, .. } if *codepoint == metrics::TIME_SIG_4.codepoint => {
+                Some(*x)
+            }
+            _ => None,
+        })
+        .collect();
+    // Two numbers on each staff but the tab staff that follows the ukulele.
+    assert_eq!(xs.len(), 8);
+    assert!(xs.iter().all(|x| (x - xs[0]).abs() < 0.01), "{xs:?}");
+}

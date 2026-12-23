@@ -65,6 +65,18 @@ pub const PERCUSSION_CLEF: GlyphMetrics = GlyphMetrics {
     sw: (0.0, -1.0),
     ne: (1.528, 1.0),
 };
+pub const TAB_CLEF_6: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE06D,
+    advance: 1.636,
+    sw: (-0.012, -2.992),
+    ne: (1.632, 3.056),
+};
+pub const TAB_CLEF_4: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE06E,
+    advance: 1.084,
+    sw: (-0.012, -2.032),
+    ne: (1.088, 2.016),
+};
 pub const TIME_SIG_0: GlyphMetrics = GlyphMetrics {
     codepoint: 0xE080,
     advance: 1.88,

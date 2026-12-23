@@ -72,8 +72,11 @@ pub struct StaffBox {
     pub instrument: String,
     /// Staff id.
     pub staff: String,
-    /// y of the top staff line.
+    /// y of the top staff line, or of where it would be on a staff with fewer
+    /// than five lines, which are in the middle of that space.
     pub top: f32,
+    /// From there to the bottom staff line: 4, or more on a tab staff.
+    pub height: f32,
     /// The clef at the start of the line.
     pub clef: notare_model::Clef,
 }
@@ -173,6 +176,7 @@ impl Engraver<'_, '_> {
                     instrument: st.inst.id.clone(),
                     staff: st.staff.id.clone(),
                     top,
+                    height: st.shape().height(),
                     clef: st.clef_at(first.section, first.start()),
                 });
                 for ((entry, id), g) in &geoms[s] {
