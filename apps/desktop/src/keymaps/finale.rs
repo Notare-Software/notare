@@ -104,6 +104,8 @@ fn shortcut(cmd: Cmd, laptop: bool) -> Option<String> {
         Grace => ctrl("G"),
         Appoggiatura => of(KeyCode::Letter('g'), false, true, true),
         Tie => "T".into(),
+        FlipTie => ctrl("F"),
+        AutomaticTie => ctrl_shift("F"),
         Lyrics => ctrl("L"),
         ChordSymbol => ctrl("K"),
         Expression | Dynamic => ctrl("E"),

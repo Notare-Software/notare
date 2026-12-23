@@ -567,14 +567,12 @@ fn hairpins_and_ornaments_cover_the_selection() {
     assert!(s.lines.iter().all(|l| l.from == v[0].id && l.to == v[3].id));
     assert_eq!(v[0].articulations, [Articulation::Fermata]);
     for (popover, text) in [
-        (Popover::Ornaments, "arp"),
         (Popover::Ornaments, "tr m3"),
-        (Popover::Time, "2+3/8"),
-        (Popover::Bars, "2q"),
-        (Popover::Key, "open"),
+        (Popover::Ornaments, "mor"),
+        (Popover::Time, "open"),
     ] {
         let error = input.enter(&mut doc, popover, text, false).unwrap_err();
-        assert!(error.contains("not supported yet"), "{text}: {error}");
+        assert!(error.contains("not supported"), "{text}: {error}");
     }
     valid(&doc);
 }
@@ -671,7 +669,7 @@ fn markings_open_again_and_change_in_place() {
         (Marking::Line(line.clone()), Popover::Dynamics, "<"),
         (Marking::Text(text.clone()), Popover::Techniques, "pizz."),
         (Marking::Tempo(zero), Popover::Tempo, "Allegro q.=80"),
-        (Marking::Key(zero), Popover::Key, "A"),
+        (Marking::Key(zero), Popover::Key, "f#"),
         (Marking::Time(zero), Popover::Time, "4/4"),
         (Marking::RehearsalMark(zero), Popover::RehearsalMark, "A"),
         (Marking::Chord(zero), Popover::Chords, "Am7"),

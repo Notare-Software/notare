@@ -38,6 +38,22 @@ G = {
  'MET_NOTE_WHOLE':('metNoteWhole',0xE1D2),'MET_NOTE_HALF_UP':('metNoteHalfUp',0xE1D3),'MET_NOTE_QUARTER_UP':('metNoteQuarterUp',0xE1D5),
  'ORNAMENT_TRILL':('ornamentTrill',0xE566),'WIGGLE_TRILL':('wiggleTrill',0xE59D),'PEDAL_PED':('keyboardPedalPed',0xE650),
  'MET_NOTE_8TH_UP':('metNote8thUp',0xE1D7),'MET_AUGMENTATION_DOT':('metAugmentationDot',0xECB7),
+ 'STRESS_ABOVE':('articStressAbove',0xE4B6),'STRESS_BELOW':('articStressBelow',0xE4B7),
+ 'UNSTRESS_ABOVE':('articUnstressAbove',0xE4B8),'UNSTRESS_BELOW':('articUnstressBelow',0xE4B9),
+ 'SCOOP':('brassScoop',0xE5D0),'PLOP':('brassPlop',0xE5E0),'FALL':('brassFallLipShort',0xE5D7),'DOIT':('brassDoitShort',0xE5D4),
+ 'MUTE_CLOSED':('brassMuteClosed',0xE5E5),'MUTE_OPEN':('brassMuteOpen',0xE5E7),
+ 'DOWN_BOW':('stringsDownBow',0xE610),'UP_BOW':('stringsUpBow',0xE612),'HARMONIC':('stringsHarmonic',0xE614),
+ 'SNAP_PIZZICATO':('pluckedSnapPizzicatoAbove',0xE631),
+ 'TIME_SIG_COMMON':('timeSigCommon',0xE08A),'TIME_SIG_CUT':('timeSigCutCommon',0xE08B),'TIME_SIG_PLUS':('timeSigPlusSmall',0xE08D),
+ 'CROSS_BREVE':('noteheadXDoubleWhole',0xE0A6),'CROSS_WHOLE':('noteheadXWhole',0xE0A7),'CROSS_HALF':('noteheadXHalf',0xE0A8),'CROSS_BLACK':('noteheadXBlack',0xE0A9),
+ 'CIRCLE_CROSS_BREVE':('noteheadCircleXDoubleWhole',0xE0B0),'CIRCLE_CROSS_WHOLE':('noteheadCircleXWhole',0xE0B1),'CIRCLE_CROSS_HALF':('noteheadCircleXHalf',0xE0B2),'CIRCLE_CROSS_BLACK':('noteheadCircleX',0xE0B3),
+ 'DIAMOND_BREVE':('noteheadDiamondDoubleWhole',0xE0D7),'DIAMOND_WHOLE':('noteheadDiamondWhole',0xE0D8),'DIAMOND_HALF':('noteheadDiamondHalf',0xE0D9),'DIAMOND_BLACK':('noteheadDiamondBlack',0xE0DB),
+ 'TRIANGLE_UP_BREVE':('noteheadTriangleUpDoubleWhole',0xE0BA),'TRIANGLE_UP_WHOLE':('noteheadTriangleUpWhole',0xE0BB),'TRIANGLE_UP_HALF':('noteheadTriangleUpHalf',0xE0BC),'TRIANGLE_UP_BLACK':('noteheadTriangleUpBlack',0xE0BE),
+ 'TRIANGLE_DOWN_BREVE':('noteheadTriangleDownDoubleWhole',0xE0C3),'TRIANGLE_DOWN_WHOLE':('noteheadTriangleDownWhole',0xE0C4),'TRIANGLE_DOWN_HALF':('noteheadTriangleDownHalf',0xE0C5),'TRIANGLE_DOWN_BLACK':('noteheadTriangleDownBlack',0xE0C7),
+ 'SQUARE_WHITE':('noteheadSquareWhite',0xE0B8),'SQUARE_BLACK':('noteheadSquareBlack',0xE0B9),
+ 'HEAD_PAREN_LEFT':('noteheadParenthesisLeft',0xE0F5),'HEAD_PAREN_RIGHT':('noteheadParenthesisRight',0xE0F6),
+ **{f'TREMOLO_{i}':(f'tremolo{i}',0xE21F+i) for i in range(1,6)},'BUZZ_ROLL':('buzzRoll',0xE22A),
+ **{f'FINGERING_{i}':(f'fingering{i}',0xED10+i) for i in range(6)},
 }
 m = json.load(open(f'{root}/fonts/bravura/bravura_metadata.json'))
 adv = m['glyphAdvanceWidths']; bb = m['glyphBBoxes']

@@ -11,12 +11,11 @@ use notare_engine::transpose::{
     transposed_key, written_interval,
 };
 use notare_model::{
-    AccidentalDisplay, BarlineType, Clef, Event, Fraction, Instrument, Key, LineKind, Pitch, Score,
-    Section, Staff, TimeSignature, Transposition, key_alter,
+    AccidentalDisplay, Articulation, BarlineType, Clef, Event, Fraction, Instrument, Key, LineKind,
+    Notehead, Pitch, Score, Section, Staff, TimeSignature, Transposition, TremoloKind, key_alter,
 };
 
 use crate::Options;
-use crate::metrics as m;
 use crate::text::text_width;
 
 /// A staff being shown.
@@ -48,6 +47,12 @@ pub(crate) struct DNote {
     pub accidental: Option<(i8, bool)>,
     /// Tied to the next note of the same pitch.
     pub tie: bool,
+    /// Its place in the stored event's notes.
+    pub index: usize,
+    /// The shape of the notehead.
+    pub head: Notehead,
+    /// In brackets.
+    pub ghost: bool,
 }
 
 /// One event as drawn: a note, chord, rest or slash.
@@ -66,11 +71,52 @@ pub(crate) struct Ev<'a> {
     pub notes: Vec<DNote>,
     /// Grace notes before the event.
     pub graces: Vec<Ev<'a>>,
+    /// The strokes of a tremolo between this event and the next one.
+    pub tremolo_to_next: Option<u8>,
 }
 
 impl Ev<'_> {
     pub fn is_rest(&self) -> bool {
         self.notes.is_empty() && !self.slash
+    }
+
+    /// The strokes across its own stem, and whether they are a buzz roll.
+    pub fn own_tremolo(&self) -> Option<(u8, bool)> {
+        let tremolo = self.src?.tremolo.as_ref()?;
+        match tremolo.kind {
+            TremoloKind::Single => Some((strokes(tremolo), false)),
+            TremoloKind::Buzz => Some((1, true)),
+            _ => None,
+        }
+    }
+
+    /// The marks drawn beside the notehead: before it, and after it.
+    pub fn side_marks(&self) -> (Vec<Articulation>, Vec<Articulation>) {
+        let marks = |wanted: [Articulation; 2]| {
+            let all = self.src.map_or(&[][..], |s| s.articulations.as_slice());
+            all.iter()
+                .copied()
+                .filter(|a| wanted.contains(a))
+                .collect::<Vec<_>>()
+        };
+        (
+            marks([Articulation::Scoop, Articulation::Plop]),
+            marks([Articulation::Fall, Articulation::Doit]),
+        )
+    }
+
+    /// Room for a dot, the brackets of the noteheads and the marks after it.
+    fn width(&self) -> f32 {
+        let (_, dots) = note_value(self.written);
+        let brackets = self.notes.iter().any(|n| n.ghost);
+        head_width(self)
+            + if dots > 0 {
+                0.4 + 0.5 * dots as f32
+            } else {
+                0.0
+            }
+            + if brackets { GHOST_ROOM } else { 0.0 }
+            + SIDE_MARK_ROOM * self.side_marks().1.len() as f32
     }
 }
 
@@ -97,12 +143,34 @@ pub(crate) struct BarPlan<'a> {
     /// Column positions: (section time, x from the content start). The last
     /// column is the bar end.
     pub cols: Vec<(Fraction, f32)>,
-    /// Width of the header drawn at the start of the bar (key, time).
+    /// The new clef of each staff whose section starts with another clef than
+    /// the music before it.
+    pub new_clefs: Vec<Option<Clef>>,
+    /// Width of those clefs at the start of the bar.
+    pub clef_lead: f32,
+    /// Width of the header drawn at the start of the bar (clef, key, time).
     pub lead: f32,
     /// Natural width of the content.
     pub content: f32,
     /// Displayed key per staff at the bar start (for the header).
     pub staff_keys: Vec<i8>,
+}
+
+/// Room for one bracket of a notehead.
+pub(crate) const GHOST_ROOM: f32 = 0.45;
+/// Room for a scoop, plop, fall or doit.
+pub(crate) const SIDE_MARK_ROOM: f32 = 1.4;
+/// Room for an arpeggio sign.
+pub(crate) const ARPEGGIO_ROOM: f32 = 1.1;
+
+/// The strokes of a tremolo: three unless it says so.
+fn strokes(tremolo: &notare_model::Tremolo) -> u8 {
+    tremolo.strokes.unwrap_or(3).clamp(1, 5)
+}
+
+/// The width of a clef drawn where it changes, with the space after it.
+fn clef_change_width(clef: Clef) -> f32 {
+    crate::engrave::clef_glyph(clef).0.advance * crate::engrave::CLEF_CHANGE + 0.6
 }
 
 impl BarPlan<'_> {
@@ -298,6 +366,23 @@ pub(crate) fn plan<'a>(
             })
             .collect::<Vec<_>>();
 
+        let before = (section_start && i > 0).then(|| &perf[i - 1]);
+        let new_clefs = staves
+            .iter()
+            .map(|st| {
+                let before = before?;
+                // Just before the barline: a change at the very end is never drawn.
+                let last = before.bar.end() - Fraction::new(1, 1024);
+                let clef = st.clef_at(section, pb.bar.start);
+                (st.clef_at(order[before.entry].section, last) != clef).then_some(clef)
+            })
+            .collect::<Vec<_>>();
+        let clef_lead = new_clefs
+            .iter()
+            .flatten()
+            .map(|c| clef_change_width(*c))
+            .fold(0.0, f32::max);
+
         let mut bar = BarPlan {
             perf: *pb,
             entry_index: pb.entry,
@@ -311,6 +396,8 @@ pub(crate) fn plan<'a>(
             join_next,
             cells,
             cols: Vec::new(),
+            new_clefs,
+            clef_lead,
             lead: 0.0,
             content: 0.0,
             staff_keys,
@@ -348,7 +435,17 @@ impl Builder<'_> {
                 }
             }
         }
-        let tuplet_scale = content.map(tuplet_scales).unwrap_or_default();
+        let mut scale = content.map(tuplet_scales).unwrap_or_default();
+        let tremolos = content.map(tremolo_pairs).unwrap_or_default();
+        // Each note of a tremolo between two is written as if it lasted all
+        // of it.
+        for &(a, b, _) in &tremolos {
+            for id in [a, b] {
+                let s = scale.entry(id).or_insert(Fraction::new(1, 1));
+                *s = *s * 2;
+            }
+        }
+        let tuplet_scale = scale;
 
         // Accidentals in force this bar: (step, octave) -> alter.
         let mut state: HashMap<(i32, i8), i8> = HashMap::new();
@@ -392,6 +489,11 @@ impl Builder<'_> {
                         )
                     })
                     .collect();
+                ev.tremolo_to_next = tremolos
+                    .iter()
+                    .find(|t| t.0 == event.id)
+                    .map(|t| t.2)
+                    .filter(|_| event.at + event.dur < end);
                 out.push(ev);
             }
         }
@@ -433,6 +535,7 @@ impl Builder<'_> {
             slash: false,
             notes: Vec::new(),
             graces: Vec::new(),
+            tremolo_to_next: None,
         }
     }
 
@@ -467,7 +570,8 @@ impl Builder<'_> {
         let mut notes = Vec::new();
         let mut tied_out = Vec::new();
         if !event.slash {
-            for note in &event.notes {
+            for (index, note) in event.notes.iter().enumerate() {
+                let head = note.head.unwrap_or(Notehead::Normal);
                 let Some(pitch) = note.pitch() else {
                     // A drum stands where its staff's drum map puts it.
                     let drum = note.drum.as_ref().and_then(|d| staff.drums.get(d));
@@ -478,6 +582,9 @@ impl Builder<'_> {
                         pitch: Pitch::from_diatonic_index(line + pos),
                         accidental: None,
                         tie: note.tie,
+                        index,
+                        head,
+                        ghost: note.ghost,
                     });
                     continue;
                 };
@@ -512,6 +619,9 @@ impl Builder<'_> {
                     pitch,
                     accidental,
                     tie: note.tie,
+                    index,
+                    head,
+                    ghost: note.ghost,
                 });
             }
         }
@@ -529,6 +639,7 @@ impl Builder<'_> {
             slash: event.slash,
             notes,
             graces: Vec::new(),
+            tremolo_to_next: None,
         }
     }
 }
@@ -560,6 +671,28 @@ fn tuplet_scales(content: &notare_model::StaffContent) -> HashMap<&str, Fraction
     out
 }
 
+/// The tremolos between two events: their ids and the number of strokes.
+fn tremolo_pairs(content: &notare_model::StaffContent) -> Vec<(&str, &str, u8)> {
+    let mut out: Vec<(&str, &str, u8)> = Vec::new();
+    for voice in &content.voices {
+        let events: Vec<&Event> = voice.iter().filter(|e| e.grace.is_none()).collect();
+        for pair in events.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if let Some(tremolo) = &a.tremolo
+                && tremolo.kind == TremoloKind::WithNext
+                && !a.is_rest()
+                && !b.is_rest()
+                && a.at + a.dur == b.at
+                && a.dur == b.dur
+                && out.last().is_none_or(|last| last.1 != a.id)
+            {
+                out.push((&a.id, &b.id, strokes(tremolo)));
+            }
+        }
+    }
+    out
+}
+
 /// Width of a key signature of `fifths` accidentals.
 pub(crate) fn key_width(fifths: i8) -> f32 {
     f32::from(fifths.unsigned_abs()) * 1.0
@@ -567,12 +700,12 @@ pub(crate) fn key_width(fifths: i8) -> f32 {
 
 /// Width of a time signature.
 pub(crate) fn time_width(time: TimeSignature) -> f32 {
-    let digits = time
-        .beats
-        .to_string()
-        .len()
-        .max(time.beat_type.to_string().len());
-    digits as f32 * m::TIME_SIG_0.advance
+    if let Some(symbol) = crate::engrave::time_symbol(time) {
+        return symbol.advance;
+    }
+    let width = crate::engrave::time_number_width;
+    let beats = crate::engrave::time_beats(time);
+    width(&beats).max(width(&crate::engrave::time_digits(time.beat_type)))
 }
 
 /// Sets the bar's columns, lead and content width.
@@ -587,7 +720,7 @@ fn space_bar(
     let end = bar.end();
 
     // Header at the start of the bar.
-    let mut lead = 0.0;
+    let mut lead = bar.clef_lead;
     if bar.show_key {
         let w = bar
             .staff_keys
@@ -606,6 +739,10 @@ fn space_bar(
     // Onsets across all staves.
     let mut onsets: Vec<Fraction> = vec![start, end];
     let mut extra: BTreeMap<Fraction, f32> = BTreeMap::new();
+    // Marks between the accidentals and the notes before them.
+    let mut before: BTreeMap<Fraction, f32> = BTreeMap::new();
+    // Events that need room after them: (from, to, minimum distance).
+    let mut after: Vec<(Fraction, Fraction, f32)> = Vec::new();
     for cell in &bar.cells {
         for ev in cell {
             if !ev.whole_bar {
@@ -624,9 +761,30 @@ fn space_bar(
                 }
             }
             pad += ev.graces.len() as f32 * 1.3;
+            if ev.notes.iter().any(|n| n.ghost) {
+                pad += GHOST_ROOM;
+            }
+            let (marks_before, marks_after) = ev.side_marks();
+            let mut room = SIDE_MARK_ROOM * marks_before.len() as f32;
+            if ev.src.is_some_and(|s| s.arpeggio.is_some()) {
+                room += ARPEGGIO_ROOM;
+            }
+            if room > 0.0 {
+                let e = before.entry(ev.at).or_default();
+                *e = e.max(room);
+            }
+            if !marks_after.is_empty() {
+                after.push((ev.at, ev.at + ev.dur, ev.width() + 0.4));
+            }
+            if ev.tremolo_to_next.is_some() {
+                after.push((ev.at, ev.at + ev.dur, ev.width() + 2.0));
+            }
             let e = extra.entry(ev.at).or_default();
             *e = e.max(pad);
         }
+    }
+    for (at, room) in before {
+        *extra.entry(at).or_default() += room;
     }
     let section = bar.section;
     for chord in &section.chord_symbols {
@@ -687,7 +845,7 @@ fn space_bar(
     let lyrics = performed.entry.lyrics.as_ref().unwrap_or(&section.lyrics);
     let mut rows: Vec<Vec<Extent>> = Vec::new();
     // Hairpins inside the bar: (from, to, minimum distance between them).
-    let mut pins: Vec<(Fraction, Fraction, f32)> = Vec::new();
+    let mut pins = after;
     for (s, staff) in staves.iter().enumerate() {
         let find = |id: &str| {
             bar.cells[s]
@@ -857,6 +1015,10 @@ const NOTEHEAD: f32 = crate::metrics::NOTEHEAD_BLACK.advance;
 
 /// Width of an event's notehead, as engraving draws it.
 fn head_width(ev: &Ev<'_>) -> f32 {
+    if ev.notes.iter().any(|n| n.head != Notehead::Normal) {
+        let (value, _) = note_value(ev.written);
+        return crate::engrave::heads_width(&ev.notes, value);
+    }
     if ev.written >= Fraction::new(2, 1) {
         crate::metrics::NOTEHEAD_BREVE.advance
     } else if ev.written >= Fraction::new(1, 1) {

@@ -2,9 +2,9 @@
 //! endings.
 
 use iced::Task;
-use notare_engine::edit::{Command, Loc};
+use notare_engine::edit::{Command, Loc, section_label};
 use notare_engine::input::Caret;
-use notare_model::{Fraction, Tempo, TimeSignature};
+use notare_model::{Fraction, Key, KeyMode, Tempo, TimeSignature};
 
 use super::{Editor, EntryAction, Message, SectionMessage};
 use crate::shell::{FindBar, ListKind, ListOverlay};
@@ -26,11 +26,8 @@ impl Editor {
             SectionMessage::Entry(action) => self.entry_action(action),
             SectionMessage::NewName(s) => self.forms.new_section = s,
             SectionMessage::Add => {
-                let name = if self.forms.new_section.trim().is_empty() {
-                    format!("Section {}", self.doc.score().sections.len() + 1)
-                } else {
-                    self.forms.new_section.trim().to_owned()
-                };
+                // Blank for a section without a name.
+                let name = self.forms.new_section.trim().to_owned();
                 let after = self.block().and_then(|b| b.entry);
                 let after = after.or_else(|| self.doc.score().arrangement.len().checked_sub(1));
                 if let Some(out) = self.apply(Command::AddSection { name, after }) {
@@ -52,7 +49,14 @@ impl Editor {
             }
             SectionMessage::Key(fifths) => {
                 if let Some(section) = self.selected_section().map(str::to_owned) {
-                    self.apply(Command::SetKey { section, fifths });
+                    self.apply(Command::SetKey {
+                        section,
+                        key: Key {
+                            fifths,
+                            mode: Some(KeyMode::Major),
+                            ..Key::default()
+                        },
+                    });
                 }
             }
             SectionMessage::Time(beats, beat_type) => {
@@ -283,13 +287,16 @@ impl Editor {
         }
         let other = score
             .sections
-            .values()
-            .find(|s| {
+            .iter()
+            .find(|(_, s)| {
                 s.ending_of.as_deref() == Some(base)
                     && s.ending_number != score.sections[ending].ending_number
             })
-            .map_or_else(|| "the other ending".to_owned(), |s| s.name.clone());
-        let base_name = score.sections[base].name.clone();
+            .map_or_else(
+                || "the other ending".to_owned(),
+                |(id, _)| section_label(score, id),
+            );
+        let base_name = section_label(score, base);
         self.shell.list = Some(ListOverlay {
             kind: ListKind::LastEnding(ending.to_owned()),
             items: vec![

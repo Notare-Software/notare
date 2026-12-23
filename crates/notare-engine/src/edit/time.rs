@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use notare_model::{Event, Fraction, Section, StaffContent, TimeSignature, Tuplet};
+use notare_model::{BeatGroups, Event, Fraction, Section, StaffContent, TimeSignature, Tuplet};
 
 use super::lookup::find_event;
 use super::place::{
@@ -404,6 +404,8 @@ struct Span {
     unit: Fraction,
     /// Inside a dotted beat, where off-beat notes are always split.
     compound: bool,
+    /// The groups of a bar in a meter such as 2+3/8.
+    groups: BeatGroups,
 }
 
 impl Span {
@@ -412,8 +414,24 @@ impl Span {
     }
 
     /// The next smaller stretches: half bars, then beats, then halves of
-    /// beats. A bar of 5 or 7 goes straight to its beats.
+    /// beats. A bar of 5 or 7 goes straight to its beats, and one written in
+    /// groups to those.
     fn parts(self) -> Vec<Span> {
+        if !self.groups.is_empty() {
+            let mut start = self.start;
+            let groups = self.groups.as_slice().iter().map(|&n| {
+                let part = Span {
+                    start,
+                    units: i64::from(n),
+                    unit: self.unit,
+                    compound: n == 3,
+                    groups: BeatGroups::NONE,
+                };
+                start = part.end();
+                part
+            });
+            return groups.collect();
+        }
         let (count, units, unit) = match self.units {
             1 => (2, 1, half(self.unit)),
             n if n > 3 && n % 3 == 0 => {
@@ -433,6 +451,7 @@ impl Span {
                 units,
                 unit,
                 compound: self.compound || (self.units > 3 && self.units % 3 == 0),
+                groups: BeatGroups::NONE,
             })
             .collect()
     }
@@ -458,7 +477,7 @@ impl Span {
             return;
         }
         let on = |x: Fraction| x == self.end() || parts.iter().any(|p| p.start == x);
-        let dotted_beats = self.units > 3 && self.units % 3 == 0;
+        let dotted_beats = !self.groups.is_empty() || (self.units > 3 && self.units % 3 == 0);
         // An off-beat note as long as a beat, from the middle of one to the
         // middle of the next (eighth, quarter, eighth).
         let syncopated = !rest
@@ -493,6 +512,11 @@ fn written(time: TimeSignature, a: Fraction, b: Fraction, rest: bool) -> Vec<(Fr
         units: i64::from(time.beats),
         unit: Fraction::new(1, i64::from(time.beat_type)),
         compound: false,
+        groups: if time.has_whole_groups() {
+            time.groups
+        } else {
+            BeatGroups::NONE
+        },
     }
     .write(a, b, rest, &mut out);
     out
@@ -632,6 +656,20 @@ mod tests {
             .into_iter()
             .map(|p| p.1)
             .collect()
+    }
+
+    #[test]
+    fn notes_show_the_groups_of_the_meter() {
+        let mut time = TimeSignature::new(5, 8);
+        time.groups = notare_model::BeatGroups::new(&[2, 3]).unwrap();
+        assert_eq!(
+            written(time, f(0, 1), f(1, 2), false),
+            vec![(f(0, 1), f(1, 4)), (f(1, 4), f(1, 4))]
+        );
+        assert_eq!(
+            written(time, f(1, 4), f(5, 8), false),
+            vec![(f(1, 4), f(3, 8))]
+        );
     }
 
     #[test]

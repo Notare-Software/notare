@@ -79,13 +79,7 @@ fn beam_before(section: &Section, event: &str) -> Option<(String, bool)> {
 /// beaming (a dotted beat in compound time).
 fn same_beat(section: &Section, bar: Fraction, a: Fraction, b: Fraction) -> bool {
     let time = bars::time_at(section, bar);
-    let compound = time.beat_type >= 8 && time.beats > 3 && time.beats.is_multiple_of(3);
-    let beat = Fraction::new(if compound { 3 } else { 1 }, i64::from(time.beat_type));
-    let index = |at: Fraction| {
-        let x = at - bar;
-        (x.num() * beat.den()) / (x.den() * beat.num())
-    };
-    index(a) == index(b)
+    bars::beat_index(time, a - bar) == bars::beat_index(time, b - bar)
 }
 
 impl NoteInput {
@@ -166,6 +160,8 @@ impl NoteInput {
             Letter('e') if alt => self.edit_selected_pitches(doc, |p, _| respell(p)),
             Letter('l') if plain => self.flip(doc),
             Letter('l') if shift => self.default_stem(doc),
+            Letter('f') if command => self.turn_ties(doc, false),
+            Letter('f') if m.command && m.shift && !m.alt => self.turn_ties(doc, true),
             // Shift with / types ? on most keyboards.
             Symbol('/' | '?') if shift => self.default_beam(doc),
             Symbol('/') if plain => self.break_beam(doc),

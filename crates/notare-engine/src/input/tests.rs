@@ -3,6 +3,7 @@
 use super::*;
 use crate::templates::{self, Template};
 use KeyCode::*;
+use notare_model::{Key, TimeSignature};
 
 fn press(input: &mut NoteInput, doc: &mut Document, keys: &[KeyPress]) {
     for &k in keys {
@@ -95,7 +96,14 @@ fn sibelius_letters_take_the_nearest_octave_and_the_key() {
     doc.force_duration = true;
     doc.short_last_bars = true;
     let section = doc.score().arrangement[0].section_id.clone();
-    doc.apply(Command::SetKey { section, fifths: 1 }).unwrap();
+    doc.apply(Command::SetKey {
+        section,
+        key: Key {
+            fifths: 1,
+            ..Default::default()
+        },
+    })
+    .unwrap();
     let mut input = NoteInput::default();
     start(&doc, &mut input, "s-voice");
     // Quarter notes G A B C D, F (sharp from the key), then an
@@ -343,7 +351,7 @@ fn finale_changes_the_note_just_typed() {
     ));
     assert_eq!(section_of(&doc).staves["s-voice"].tuplets[1].ratio, [5, 4]);
     // Keys that wait for a feature do nothing.
-    for key in [k(Letter('h')), cmd(Letter('f')), alt(Symbol('/'))] {
+    for key in [k(Letter('h')), alt(Symbol('/'))] {
         assert_eq!(input.key(&mut doc, key), Effect::Unhandled, "{key:?}");
     }
     assert!(notare_model::validate(doc.score()).is_empty());
@@ -532,7 +540,7 @@ fn caret_stops() {
     );
     assert_eq!(
         beats(&bar(f(0, 1), f(3, 4), time(6, 8), false)),
-        [f(0, 1), f(0, 1), f(3, 8)]
+        [f(0, 1), f(3, 8)]
     );
     let mut doc = Document::new(bare(Template::LeadSheet));
     let mut input = NoteInput::default();
@@ -784,8 +792,8 @@ fn keypad_layouts() {
     let got = pitches(&doc, "s-voice", 0);
     assert_eq!(got[0].1, f(1, 64));
     assert_eq!(got[1].1, f(7, 16));
-    // Keypad + cycles to F10: 5 is marcato.
-    press(&mut input, &mut doc, &[k(Pad(PadKey::Plus))]);
+    // Keypad + cycles past F9 to F10: 5 is marcato.
+    press(&mut input, &mut doc, &[k(Pad(PadKey::Plus)); 2]);
     assert_eq!(input.layout, PadLayout::Articulations);
     press(&mut input, &mut doc, &[pad(5)]);
     let s = section_of(&doc);

@@ -7,31 +7,25 @@ use notare_model::{
 };
 
 use super::command::LyricTarget;
-use super::lookup::{check_fifths, check_staff, check_time, find_event, section_mut, unique_in};
+use super::lookup::{check_key, check_staff, check_time, find_event, section_mut, unique_in};
 use super::{EditError, Outcome};
 
 pub(super) fn set_key_change(
     score: &mut Score,
     section: String,
     at: Fraction,
-    fifths: Option<i8>,
+    key: Option<Key>,
 ) -> Result<Outcome, EditError> {
     let s = section_mut(score, &section)?;
     s.key_changes.retain(|c| c.at != at);
-    if let Some(fifths) = fifths {
-        check_fifths(fifths)?;
+    if let Some(key) = key {
+        check_key(&key)?;
         if at <= Fraction::ZERO {
-            s.key = Key {
-                fifths,
-                ..Default::default()
-            };
+            s.key = key;
         } else {
             s.key_changes.push(KeyChange {
                 at,
-                key: Key {
-                    fifths,
-                    ..Default::default()
-                },
+                key,
                 extra: Default::default(),
             });
             s.key_changes.sort_by_key(|c| c.at);

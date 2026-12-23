@@ -153,7 +153,7 @@ pub enum Cmd {
     MoveStaffUp,
     /// Move the selection to the staff below.
     MoveStaffDown,
-    /// A Keypad layout: 7, 8 or 10 (its function key).
+    /// A Keypad layout: 7 to 11 (its function key).
     PadLayout(u8),
     /// The next Keypad layout (keypad +).
     NextPadLayout,
@@ -163,6 +163,20 @@ pub enum Cmd {
     ShortLastBars,
     /// Tie.
     Tie,
+    /// Put a tie on the other side of its notes.
+    FlipTie,
+    /// Let a tie curve the usual way again.
+    AutomaticTie,
+    /// A tie that leads to no note.
+    LetRing,
+    /// Notehead shapes, brackets and stems.
+    Noteheads,
+    /// The notehead in brackets.
+    GhostNote,
+    /// No stem.
+    NoStem,
+    /// Beam: 0 begins one, 1 joins the note before, 2 no beam.
+    Beam(u8),
     /// Choose a key map.
     KeyMap(Profile),
     /// Finale: duration keys enter notes at the caret's height.
@@ -193,6 +207,34 @@ pub enum Cmd {
     BreathMark,
     /// Caesura.
     Caesura,
+    /// Stressed syllable or beat.
+    Stress,
+    /// Unstressed syllable or beat.
+    Unstress,
+    /// Slide up into the note.
+    Scoop,
+    /// Drop into the note.
+    Plop,
+    /// Drop off the note.
+    Fall,
+    /// Slide up off the note.
+    Doit,
+    /// Bows, mutes, harmonics and the other articulations.
+    MoreArticulations,
+    /// This many tremolo strokes, 1 to 5.
+    Tremolo(u8),
+    /// A tremolo between two notes.
+    TremoloWithNext,
+    /// A buzz roll.
+    BuzzRoll,
+    /// Tremolos, typed.
+    Tremolos,
+    /// Arpeggio sign: 0 plain, 1 up, 2 down, 3 a bracket.
+    Arpeggio(u8),
+    /// Fingering, typed.
+    Fingering,
+    /// A bar of any length, typed.
+    IrregularBar,
     /// Slur from the selection.
     Slur,
     /// Trills and glissandos, typed.
@@ -470,6 +512,7 @@ pub fn app_wide() -> Vec<(KeyPress, Cmd)> {
 
 impl Cmd {
     /// Every command, in menu order: what the Command palette searches.
+    #[expect(clippy::too_many_lines, reason = "one list")]
     pub fn all() -> Vec<Cmd> {
         use Cmd::*;
         let mut all = vec![Start];
@@ -518,6 +561,15 @@ impl Cmd {
             Grace,
             Appoggiatura,
             Tie,
+            FlipTie,
+            AutomaticTie,
+            LetRing,
+            Noteheads,
+            GhostNote,
+            NoStem,
+            Beam(0),
+            Beam(1),
+            Beam(2),
             Repeat,
             Respell,
             NoteTools,
@@ -531,7 +583,9 @@ impl Cmd {
             MoveStaffDown,
             PadLayout(7),
             PadLayout(8),
+            PadLayout(9),
             PadLayout(10),
+            PadLayout(11),
             NextPadLayout,
             LaptopKeys,
             ShortLastBars,
@@ -545,6 +599,7 @@ impl Cmd {
             Barline,
             AddBar,
             InsertBar,
+            IrregularBar,
             DeleteBars,
             Accent,
             Staccato,
@@ -554,6 +609,26 @@ impl Cmd {
             Fermata,
             BreathMark,
             Caesura,
+            Stress,
+            Unstress,
+            Scoop,
+            Plop,
+            Fall,
+            Doit,
+            MoreArticulations,
+            Tremolo(1),
+            Tremolo(2),
+            Tremolo(3),
+            Tremolo(4),
+            Tremolo(5),
+            TremoloWithNext,
+            BuzzRoll,
+            Tremolos,
+            Arpeggio(0),
+            Arpeggio(1),
+            Arpeggio(2),
+            Arpeggio(3),
+            Fingering,
             Slur,
             Hairpin,
             Diminuendo,

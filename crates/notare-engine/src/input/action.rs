@@ -35,6 +35,12 @@ pub enum Action {
     StickyTuplets,
     /// Add or remove an articulation.
     Articulation(Articulation),
+    /// Turn a tremolo, arpeggio sign, notehead or other mark on or off.
+    Mark(NoteMark),
+    /// Put the ties of the selected notes on the other side.
+    FlipTies,
+    /// Let ties curve the usual way again.
+    AutomaticTies,
     /// Open a popover.
     Popover(Popover),
     /// Force Duration on or off.
@@ -111,6 +117,9 @@ impl NoteInput {
                 Ok(Effect::Status("Select a note first".into()))
             }
             Action::Articulation(a) => self.articulation(doc, a),
+            Action::Mark(mark) => self.note_mark(doc, mark),
+            Action::FlipTies => self.turn_ties(doc, false),
+            Action::AutomaticTies => self.turn_ties(doc, true),
             Action::Popover(kind) => Ok(Effect::Popover(kind)),
             Action::ForceDuration => Ok(self.toggle_force_duration(doc)),
             Action::ReinputPitches => self.toggle_reinput(doc),

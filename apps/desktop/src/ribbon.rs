@@ -7,8 +7,9 @@ use std::fmt;
 use iced::alignment::Horizontal;
 use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
 use iced::{Alignment, Element, Length};
-use notare_engine::input::Profile;
+use notare_engine::input::{Profile, key_label, time_text};
 use notare_engine::templates;
+use notare_model::{KeyMode, Section, TimeSignature};
 
 use crate::app::{
     Editor, InputMessage, Message, PreviewMessage, ScoreMessage, SectionMessage, WindowMessage,
@@ -149,6 +150,12 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                     S(vec![MoveStaffUp, MoveStaffDown, NoteTools]),
                 ],
             ),
+            group("Noteheads", vec![L(Noteheads), S(vec![GhostNote, NoStem])]),
+            group("Tie shape", vec![S(vec![FlipTie, AutomaticTie, LetRing])]),
+            group(
+                "Beams",
+                vec![Q(vec![vec![Beam(0), Beam(1)], vec![Beam(2)]])],
+            ),
             group("Keyboard", vec![P(Picker::Profile)]),
         ],
         Tab::Notations => vec![
@@ -160,19 +167,42 @@ pub fn groups(tab: Tab) -> Vec<Group> {
             ),
             group(
                 "Bars",
-                vec![S(vec![AddBar, InsertBar, DeleteBars]), L(Barline)],
+                vec![
+                    S(vec![AddBar, InsertBar, DeleteBars]),
+                    S(vec![IrregularBar]),
+                    L(Barline),
+                ],
             ),
             group(
                 "Articulations",
                 vec![Q(vec![
-                    vec![Accent, Staccato, Tenuto, Marcato],
-                    vec![Staccatissimo, Fermata, BreathMark, Caesura],
+                    vec![Accent, Staccato, Tenuto, Marcato, Stress, MoreArticulations],
+                    vec![Staccatissimo, Fermata, BreathMark, Caesura, Unstress],
                 ])],
             ),
             group("Holds", vec![L(Holds)]),
             group("Lines", vec![L(Slur), S(vec![Hairpin, Diminuendo, Lines])]),
             group("Ornaments", vec![L(Ornaments)]),
             group("Dynamics", vec![L(Dynamic)]),
+            group("Jazz", vec![Q(vec![vec![Scoop, Fall], vec![Plop, Doit]])]),
+            group(
+                "Tremolos",
+                vec![
+                    L(Tremolos),
+                    Q(vec![
+                        vec![Tremolo(1), Tremolo(2), Tremolo(3), BuzzRoll],
+                        vec![Tremolo(4), Tremolo(5), TremoloWithNext],
+                    ]),
+                ],
+            ),
+            group(
+                "Arpeggios",
+                vec![Q(vec![
+                    vec![Arpeggio(0), Arpeggio(1)],
+                    vec![Arpeggio(2), Arpeggio(3)],
+                ])],
+            ),
+            group("Fingering", vec![L(Fingering)]),
         ],
         Tab::Text => vec![
             group("Lyrics", vec![L(Lyrics)]),
@@ -333,6 +363,18 @@ pub fn targets(editor: &Editor) -> Vec<Choice<Option<String>>> {
     targets
 }
 
+/// A section's key when it is one of [`KEYS`], the major keys.
+pub fn plain_key(section: &Section) -> Option<i8> {
+    let key = &section.key;
+    (!key.open && key.mode != Some(KeyMode::Minor)).then_some(key.fifths)
+}
+
+/// A section's meter when it is written as [`TIMES`] are, in plain numbers.
+pub fn plain_time(section: &Section) -> Option<(u32, u32)> {
+    let time = *section.time;
+    (time == TimeSignature::new(time.beats, time.beat_type)).then_some((time.beats, time.beat_type))
+}
+
 fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
     let look = editor.look();
     let section = editor
@@ -352,11 +394,14 @@ fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
         .into(),
         Picker::Key => {
             let keys: Vec<Choice<i8>> = KEYS.iter().map(|(f, l)| choice(*f, *l)).collect();
-            let now = section.and_then(|s| keys.iter().find(|k| k.value == s.key.fifths).cloned());
-            if section.is_some() && edit {
+            let now = section
+                .and_then(plain_key)
+                .and_then(|now| keys.iter().find(|k| k.value == now).cloned());
+            if let Some(section) = section.filter(|_| edit) {
                 widgets::dropdown(look, keys, now, |c| {
                     Message::Section(SectionMessage::Key(c.value))
                 })
+                .placeholder(key_label(&section.key))
                 .width(width)
                 .into()
             } else {
@@ -368,16 +413,14 @@ fn picker<'a>(editor: &'a Editor, which: Picker) -> Element<'a, Message> {
                 .iter()
                 .map(|(b, t)| choice((*b, *t), format!("{b}/{t}")))
                 .collect();
-            let now = section.and_then(|s| {
-                times
-                    .iter()
-                    .find(|t| t.value == (s.time.beats, s.time.beat_type))
-                    .cloned()
-            });
-            if section.is_some() && edit {
+            let now = section
+                .and_then(plain_time)
+                .and_then(|now| times.iter().find(|t| t.value == now).cloned());
+            if let Some(section) = section.filter(|_| edit) {
                 widgets::dropdown(look, times, now, |c| {
                     Message::Section(SectionMessage::Time(c.value.0, c.value.1))
                 })
+                .placeholder(time_text(*section.time))
                 .width(110)
                 .into()
             } else {

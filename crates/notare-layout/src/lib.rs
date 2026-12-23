@@ -15,6 +15,7 @@ mod editor_map;
 mod engrave;
 mod info;
 mod line_breaks;
+mod marks;
 pub mod metrics;
 mod out;
 mod placement;
@@ -28,6 +29,7 @@ mod system;
 mod tests;
 pub mod text;
 mod timeline;
+mod tremolo;
 
 use notare_engine::tempo::TempoMap;
 use notare_model::Score;
@@ -36,7 +38,7 @@ use serde::{Deserialize, Serialize};
 use draw::Engraver;
 
 pub use display::{Align, DISPLAY_LIST_VERSION, DisplayList, Item, PathOp, TextStyle};
-pub use editor_map::{BarBox, EditorMap, EventBox, MarkBox, MarkRef, StaffBox};
+pub use editor_map::{BarBox, EditorMap, EventBox, MarkBox, MarkRef, NoteBox, StaffBox};
 pub use info::{NamedItem, ScoreInfo, key_name, score_info, score_info_json};
 pub use timeline::{BarMark, EntryMark, LineBox, RehearsalMarkPoint, TimePoint, Timeline};
 

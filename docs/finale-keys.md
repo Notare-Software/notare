@@ -64,6 +64,8 @@ This page is generated; see `apps/desktop/src/cheat_sheet.rs`.
 | --- | --- | --- |
 | Tie to the next note | `T`, `Keypad /` | `T` |
 | Tie to the note before | `Shift+T`, `Ctrl+Keypad /` | `Shift+T` |
+| Flip the tie | `Ctrl+F` | `Ctrl+F` |
+| Automatic tie direction | `Ctrl+Shift+F` | `Ctrl+Shift+F` |
 | Flip the stem | `L` | `L` |
 | Force Duration on or off (Notare's own key) | `Shift+O` | `Shift+O` |
 | Automatic stem | `Shift+L` | `Shift+L` |
@@ -141,7 +143,7 @@ This page is generated; see `apps/desktop/src/cheat_sheet.rs`.
 - **F6** adds a sixth in the Laptop Set, as in Finale.
 
 These Finale keys do nothing yet. They are in the [backlog](backlog.md),
-marked Finale: **Ctrl+F** and **Ctrl+Shift+F** (flip a tie, and back), **6 to
-9** outside note input (programmable transpositions), **Ctrl+Alt+V** (paste
-several times) and **Ctrl+Shift+V** (paste through a filter). **H** (hide or
+marked Finale: **6 to 9** outside note input (programmable
+transpositions), **Ctrl+Alt+V** (paste several times) and **Ctrl+Shift+V**
+(paste through a filter). **H** (hide or
 show) and **Alt+/** (flatten a beam) do nothing: Notare has neither.

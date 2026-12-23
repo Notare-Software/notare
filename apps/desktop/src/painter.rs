@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use iced::Vector;
-use notare_layout::{Align, DisplayList, EventBox, Item};
+use notare_layout::{Align, DisplayList, EventBox, Item, NoteBox};
 use notare_vello::{Frame, Layer};
 use vello::peniko::Color;
 
@@ -213,6 +213,8 @@ pub struct Marks {
     pub block: Option<usize>,
     /// Selected event boxes: (block, box, voice).
     pub events: Vec<(usize, EventBox, usize)>,
+    /// The chosen note of a selected chord: (block, box, voice).
+    pub note: Option<(usize, NoteBox, usize)>,
     /// The block under the pointer.
     pub hover: Option<usize>,
     /// Note input is on in this block's section: its header is tinted.
@@ -395,6 +397,26 @@ impl Painter for BoardPainter {
                 radius: 2.0 * f64::from(scale),
                 color,
                 width: f64::from(scale),
+            });
+        }
+        // One note of the chord: a stronger box around its notehead.
+        if let Some((bi, note, voice)) = &self.marks.note
+            && let Some(block) = self.board.blocks.get(*bi)
+        {
+            let (sx, sy) = block.strip_origin();
+            let (l, t) = px(sx + note.left - 0.15, sy + note.top - 0.05);
+            let (r, b) = px(sx + note.right + 0.15, sy + note.bottom + 0.05);
+            let color = colors.voices[(*voice).min(3)];
+            frame.push(Layer::RoundRect {
+                rect: (l, t, r, b),
+                radius: 2.0 * f64::from(scale),
+                color: color.with_alpha(0.35),
+            });
+            frame.push(Layer::RoundOutline {
+                rect: (l, t, r, b),
+                radius: 2.0 * f64::from(scale),
+                color,
+                width: 1.5 * f64::from(scale),
             });
         }
         // A selected passage: an accent box over its staves.

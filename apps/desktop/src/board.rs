@@ -14,8 +14,11 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use notare_engine::edit::section_label;
+use notare_engine::input::{key_label, time_text};
 use notare_layout::{
-    BarBox, DisplayList, EditorMap, EventBox, Item, LayoutMode, MarkBox, Options, TextStyle,
+    BarBox, DisplayList, EditorMap, EventBox, Item, LayoutMode, MarkBox, NoteBox, Options,
+    TextStyle,
 };
 use notare_model::{Clef, Fraction, Pitch, Score};
 
@@ -127,16 +130,8 @@ pub struct BoardOptions {
     pub expanded: HashSet<String>,
 }
 
-/// The key name for a key signature, such as "F major".
-fn key_name(fifths: i8) -> String {
-    format!("{} major", notare_layout::key_name(fifths))
-}
-
 fn details(section: &notare_model::Section) -> String {
-    let mut parts = vec![
-        key_name(section.key.fifths),
-        format!("{}/{}", section.time.beats, section.time.beat_type),
-    ];
+    let mut parts = vec![key_label(&section.key), time_text(*section.time)];
     if let Some(t) = &section.tempo {
         let mut s = t.text.clone().unwrap_or_default();
         if t.metronome != Some(false) {
@@ -271,7 +266,7 @@ impl Board {
                         source_entry: source,
                         expanded,
                     },
-                    title: format!("{} ({verse}), linked to {}", section.name, section.name),
+                    title: format!("{0} ({verse}), linked to {0}", section_label(score, id)),
                     details: if entry.lyrics.is_some() {
                         "own lyrics".into()
                     } else {
@@ -295,7 +290,7 @@ impl Board {
                 } else {
                     BlockKind::Source
                 },
-                title: section.name.clone(),
+                title: section_label(score, id),
                 details: details(section),
                 x: MARGIN,
                 y: 0.0,
@@ -363,7 +358,7 @@ impl Board {
                     entry: None,
                     section: id.clone(),
                     kind: BlockKind::Shelf,
-                    title: section.name.clone(),
+                    title: section_label(score, &id),
                     details: details(section),
                     x: MARGIN,
                     y,
@@ -404,6 +399,7 @@ impl Board {
                 staff: None,
                 bar: None,
                 event: None,
+                note: None,
                 column: None,
                 mark: None,
                 local: (x - block.x, y - block.y),
@@ -449,6 +445,9 @@ impl Board {
                 .find(|e| ly >= e.top - 0.7 && ly <= e.bottom + 0.7)
                 .map(|e| e.id.clone())
         });
+        let note = event
+            .as_ref()
+            .and_then(|e| note_at(&strip.map, staff.unwrap_or_default(), e, lx, ly));
         let column = staff.and_then(|s| on_staff(s).find(in_column).map(|e| e.id.clone()));
         Some(Hit {
             block: index,
@@ -456,11 +455,26 @@ impl Board {
             staff,
             bar,
             event,
+            note,
             column,
             mark: mark_at(&strip.map, lx, ly),
             local: (lx, ly),
         })
     }
+}
+
+/// Which note of an event has its notehead at a strip position. Noteheads a
+/// step apart overlap a little: the nearest centre wins.
+fn note_at(map: &EditorMap, staff: usize, event: &str, x: f32, y: f32) -> Option<usize> {
+    let staff = &map.staves[staff].staff;
+    let off = |n: &NoteBox| ((n.top + n.bottom) / 2.0 - y).abs();
+    map.notes
+        .iter()
+        .filter(|n| n.event == event && n.staff == *staff)
+        .filter(|n| x >= n.left - 0.15 && x <= n.right + 0.15)
+        .filter(|n| y >= n.top - 0.15 && y <= n.bottom + 0.15)
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+        .map(|n| n.note)
 }
 
 /// The smallest mark at a strip position, unless a notehead is there.
@@ -494,6 +508,8 @@ pub struct Hit {
     pub bar: Option<usize>,
     /// The event under the pointer.
     pub event: Option<String>,
+    /// The event's note whose notehead is under the pointer.
+    pub note: Option<usize>,
     /// The event in the pointer's column on that staff, at any height.
     pub column: Option<String>,
     /// The text, line, clef or signature under the pointer: an index into

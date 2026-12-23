@@ -14,6 +14,8 @@ use crate::out::{MarkKind, Out, Rect};
 pub(crate) mod pad {
     /// Articulations, tuplets, fermatas, ornaments and technique text.
     pub const NOTE: f32 = 0.5;
+    /// Fingerings.
+    pub const FINGERING: f32 = 0.35;
     /// Ottava, trill, rit. and accel. lines.
     pub const SPAN: f32 = 0.6;
     /// Lyrics.

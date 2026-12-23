@@ -3,7 +3,7 @@
 use notare_model::{ArrangementEntry, Fraction, Key, Score, Section, Tempo, TimeSignature};
 
 use super::endings::{add_ending, endings_of};
-use super::lookup::{check_fifths, check_time, section_mut, unique_in, unique_section_id};
+use super::lookup::{check_key, check_time, section_mut, unique_in, unique_section_id};
 use super::place::pad_bars;
 use super::{EditError, Outcome};
 use crate::transpose;
@@ -46,10 +46,7 @@ pub(super) fn rename_section(
     section: String,
     name: String,
 ) -> Result<Outcome, EditError> {
-    if name.trim().is_empty() {
-        return Err(EditError::Invalid("a section needs a name"));
-    }
-    section_mut(score, &section)?.name = name;
+    section_mut(score, &section)?.name = name.trim().to_owned();
     Ok(Outcome::default())
 }
 
@@ -77,16 +74,9 @@ pub(super) fn set_pickup(
     Ok(Outcome::default())
 }
 
-pub(super) fn set_key(
-    score: &mut Score,
-    section: String,
-    fifths: i8,
-) -> Result<Outcome, EditError> {
-    check_fifths(fifths)?;
-    section_mut(score, &section)?.key = Key {
-        fifths,
-        ..Default::default()
-    };
+pub(super) fn set_key(score: &mut Score, section: String, key: Key) -> Result<Outcome, EditError> {
+    check_key(&key)?;
+    section_mut(score, &section)?.key = key;
     Ok(Outcome::default())
 }
 
@@ -308,7 +298,11 @@ pub(super) fn new_entry(score: &Score, section: &str) -> ArrangementEntry {
 }
 
 /// "Chorus" becomes "Chorus 2", "Chorus 2" becomes "Chorus 3", skipping names in use.
+/// The copy of a section without a name has none either.
 fn copy_name(score: &Score, name: &str) -> String {
+    if name.is_empty() {
+        return String::new();
+    }
     let stem = match name.rsplit_once(' ') {
         Some((stem, n)) if n.parse::<u32>().is_ok() => stem,
         _ => name,

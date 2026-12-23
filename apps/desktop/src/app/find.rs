@@ -1,6 +1,7 @@
 //! Find and Go to bar.
 
 use iced::Task;
+use notare_engine::edit::section_label;
 use notare_model::{Fraction, Score};
 
 use super::{Editor, Message};
@@ -132,6 +133,9 @@ fn find_matches(score: &Score, query: &str) -> Vec<(String, Option<String>, Stri
         let mut found: Vec<(Fraction, Option<String>, String)> = Vec::new();
         if hit(&s.name) {
             found.push((Fraction::ZERO, None, format!("Section {}", s.name)));
+        } else if s.name.trim().is_empty() && hit(&section_label(score, &id)) {
+            // Its stand-in name already says "Section".
+            found.push((Fraction::ZERO, None, section_label(score, &id)));
         }
         for m in &s.rehearsal_marks {
             if hit(&m.text) {

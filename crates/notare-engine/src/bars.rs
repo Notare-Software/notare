@@ -228,6 +228,46 @@ pub fn is_gap_rest_id(id: &str) -> bool {
     id.starts_with(GAP)
 }
 
+/// The length of a beat: a dotted value in compound meters such as 6/8. A
+/// meter written in groups has beats of several lengths: see [`beat_starts`].
+pub fn beat_length(time: TimeSignature) -> Fraction {
+    let compound = time.beat_type >= 8 && time.beats > 3 && time.beats.is_multiple_of(3);
+    Fraction::new(if compound { 3 } else { 1 }, i64::from(time.beat_type))
+}
+
+/// Where the beats of a full bar fall, from its start. In a meter of short
+/// notes written in groups, such as 2+3/8, each group is a beat.
+pub fn beat_starts(time: TimeSignature) -> Vec<Fraction> {
+    let groups = time.groups.as_slice();
+    let mut at = Fraction::ZERO;
+    let mut out = Vec::new();
+    if !groups.is_empty() && time.beat_type >= 8 && time.has_whole_groups() {
+        for &n in groups {
+            out.push(at);
+            at = at + Fraction::new(i64::from(n), i64::from(time.beat_type));
+        }
+    } else {
+        while at < time.bar_length() {
+            out.push(at);
+            at = at + beat_length(time);
+        }
+    }
+    out
+}
+
+/// Which beat a place falls in, counting from 0 at the start of the bar and
+/// on into further bars of the meter.
+pub fn beat_index(time: TimeSignature, from_start: Fraction) -> usize {
+    let starts = beat_starts(time);
+    let bar = time.bar_length();
+    let (mut at, mut before) = (from_start, 0);
+    while at >= bar {
+        at = at - bar;
+        before += starts.len();
+    }
+    before + starts.iter().rposition(|s| *s <= at).unwrap_or(0)
+}
+
 /// Splits a gap into rests of plain values that start on their own beat.
 fn rest_values(from: Fraction, len: Fraction) -> Vec<(Fraction, Fraction)> {
     let mut out = Vec::new();

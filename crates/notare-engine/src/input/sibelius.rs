@@ -1,7 +1,7 @@
 //! The Sibelius key map: which key does what. The actions themselves are
 //! shared by every key map (see [`super`]).
 
-use notare_model::{Articulation, Fraction, Grace};
+use notare_model::{ArpeggioKind, Articulation, BeamMode, Fraction, Grace, Notehead};
 
 use super::*;
 
@@ -18,8 +18,11 @@ fn duration(digit: u8) -> Option<Fraction> {
     }
 }
 
-/// The Sibelius Keypad layouts this phase has. F9, F11 and F12 are in the
-/// backlog until the model holds what they enter.
+/// The plain arpeggio sign.
+const ARPEGGIO: NoteMark = NoteMark::Arpeggio(ArpeggioKind::Plain);
+
+/// The Sibelius Keypad layouts Notare has. F12 (quarter tones) is in the
+/// backlog until the model holds what it enters.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum PadLayout {
     /// F7: durations, rest, dot, tie, accidentals, common articulations.
@@ -27,20 +30,32 @@ pub enum PadLayout {
     Notes,
     /// F8: grace notes, double dot, 64th, breve and bar rest.
     More,
+    /// F9: beams and tremolos.
+    Beams,
     /// F10: the other articulations.
     Articulations,
+    /// F11: jazz articulations and arpeggio signs.
+    Jazz,
 }
 
 impl PadLayout {
     /// Every layout, in keypad `+` order.
-    pub const ALL: [PadLayout; 3] = [PadLayout::Notes, PadLayout::More, PadLayout::Articulations];
+    pub const ALL: [PadLayout; 5] = [
+        PadLayout::Notes,
+        PadLayout::More,
+        PadLayout::Beams,
+        PadLayout::Articulations,
+        PadLayout::Jazz,
+    ];
 
     /// The function key that picks the layout.
     pub fn key(self) -> u8 {
         match self {
             PadLayout::Notes => 7,
             PadLayout::More => 8,
+            PadLayout::Beams => 9,
             PadLayout::Articulations => 10,
+            PadLayout::Jazz => 11,
         }
     }
 
@@ -49,7 +64,9 @@ impl PadLayout {
         match self {
             PadLayout::Notes => "Common notes",
             PadLayout::More => "More notes",
+            PadLayout::Beams => "Beams and tremolos",
             PadLayout::Articulations => "Articulations",
+            PadLayout::Jazz => "Jazz articulations and arpeggios",
         }
     }
 
@@ -89,7 +106,7 @@ impl NoteInput {
                 Ok(Effect::State)
             }
             // ---- The Keypad
-            F(n @ (7 | 8 | 10)) if plain => {
+            F(n @ 7..=11) if plain => {
                 self.layout = PadLayout::ALL
                     .into_iter()
                     .find(|l| l.key() == n)
@@ -124,7 +141,13 @@ impl NoteInput {
             Backspace | Delete => self.delete(doc),
             // Sibelius has no Force Duration; O is free in it.
             Letter('o') if plain => Ok(self.toggle_force_duration(doc)),
+            // ---- Noteheads
+            Digit(n) if n <= 2 && m.alt && m.shift && !m.command => {
+                let head = [Notehead::Normal, Notehead::Cross, Notehead::Diamond][usize::from(n)];
+                self.note_mark(doc, NoteMark::Head(head))
+            }
             // ---- Lines, popovers and lists
+            Letter('b') if m.alt && !m.command && !m.shift => Ok(Effect::Popover(Popover::Bars)),
             Letter('s') if !m.command && !m.alt => {
                 if m.shift {
                     self.stop_lines(doc, true)
@@ -209,7 +232,7 @@ impl NoteInput {
             self.layout = self.layout.next();
             return Ok(Effect::State);
         }
-        if pad == Enter {
+        if pad == Enter && self.layout != PadLayout::Beams {
             return self.tie(doc);
         }
         match self.layout {
@@ -241,6 +264,39 @@ impl NoteInput {
                 Dot => self.double_dot(doc),
                 _ => Ok(Effect::Unhandled),
             },
+            PadLayout::Beams => {
+                let mark = match pad {
+                    Digit(0) => return self.clear_tremolo(doc),
+                    Digit(n @ 1..=5) => NoteMark::Strokes(n),
+                    Digit(6) => NoteMark::Buzz,
+                    Enter => NoteMark::TremoloWithNext,
+                    Digit(7) => NoteMark::Beam(BeamMode::Start),
+                    Digit(8) => NoteMark::Beam(BeamMode::Middle),
+                    Digit(9) => NoteMark::Beam(BeamMode::None),
+                    _ => return Ok(Effect::Unhandled),
+                };
+                self.note_mark(doc, mark)
+            }
+            PadLayout::Jazz => {
+                let a = match pad {
+                    Digit(7) => return self.note_mark(doc, ARPEGGIO),
+                    Digit(8) => {
+                        return self.note_mark(doc, NoteMark::Arpeggio(ArpeggioKind::Up));
+                    }
+                    Digit(9) => {
+                        return self.note_mark(doc, NoteMark::Arpeggio(ArpeggioKind::Down));
+                    }
+                    Digit(4) => Articulation::Scoop,
+                    Digit(5) => Articulation::Fall,
+                    Digit(6) => Articulation::Doit,
+                    Digit(1) => Articulation::Plop,
+                    Digit(3) => {
+                        return self.note_mark(doc, NoteMark::Arpeggio(ArpeggioKind::Bracket));
+                    }
+                    _ => return Ok(Effect::Unhandled),
+                };
+                self.articulation(doc, a)
+            }
             PadLayout::Articulations => {
                 let a = match pad {
                     Digit(7) => Articulation::Staccato,

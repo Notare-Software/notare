@@ -369,7 +369,7 @@ impl Editor {
             ChordMode => input.dorico.chord_mode,
             PitchFirst => input.dorico.pitch_first,
             Rest => input.dorico.rest_mode,
-            Accent | Staccato | Tenuto | Marcato | Staccatissimo => {
+            Accent | Staccato | Tenuto | Marcato | Staccatissimo | Stress | Unstress => {
                 input.active
                     && cmd.action().is_some_and(|a| {
                         matches!(a, notare_engine::input::Action::Articulation(a)
@@ -672,7 +672,10 @@ impl Editor {
             | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | AddBar | InsertBar | DeleteBars
             | PadLayout(_) | NextPadLayout | ReinputPitches | ForceDuration | ChordMode
             | PitchFirst | KeySignature | TimeSignature | Tempo | Barline | Ornaments | Holds
-            | StaffText | SystemText | NoteTools | TupletRatio => {
+            | StaffText | SystemText | NoteTools | TupletRatio | FlipTie | AutomaticTie
+            | LetRing | Noteheads | GhostNote | NoStem | Beam(_) | Stress | Unstress | Scoop
+            | Plop | Fall | Doit | MoreArticulations | Tremolo(_) | TremoloWithNext | BuzzRoll
+            | Tremolos | Arpeggio(_) | Fingering | IrregularBar => {
                 debug_assert!(false, "{cmd:?} has no action in the command table");
                 return Task::none();
             }
@@ -728,6 +731,8 @@ impl Editor {
                 Some(Tie),
                 Some(Accent),
                 Some(Staccato),
+                Some(MoreArticulations),
+                Some(Noteheads),
                 None,
                 Some(Lyrics),
                 Some(ChordSymbol),

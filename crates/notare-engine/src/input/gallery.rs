@@ -2,6 +2,8 @@
 //! choosing from one does. Clefs, keys and meters are lists in their
 //! popovers.
 
+use notare_model::Notehead;
+
 use super::*;
 use crate::templates;
 
@@ -10,6 +12,10 @@ use crate::templates;
 pub enum Gallery {
     /// Slurs, hairpins and ottavas.
     Lines,
+    /// Notehead shapes, brackets and stems.
+    Noteheads,
+    /// The articulations without a button: bows, mutes, harmonics.
+    Articulations,
     /// Instruments.
     Instruments,
 }
@@ -19,6 +25,8 @@ impl Gallery {
     pub fn title(self) -> &'static str {
         match self {
             Gallery::Lines => "Lines",
+            Gallery::Noteheads => "Noteheads",
+            Gallery::Articulations => "More articulations",
             Gallery::Instruments => "Add instrument",
         }
     }
@@ -35,10 +43,44 @@ const LINES: [(&str, LineKind); 7] = [
     ("15mb", LineKind::Ottava15mb),
 ];
 
+/// The noteheads gallery: (name, mark).
+const NOTEHEADS: [(&str, NoteMark); 12] = [
+    ("Normal", NoteMark::Head(Notehead::Normal)),
+    ("Cross", NoteMark::Head(Notehead::Cross)),
+    ("Diamond", NoteMark::Head(Notehead::Diamond)),
+    ("Cross in a circle", NoteMark::Head(Notehead::CircleCross)),
+    ("Triangle up", NoteMark::Head(Notehead::TriangleUp)),
+    ("Triangle down", NoteMark::Head(Notehead::TriangleDown)),
+    ("Square", NoteMark::Head(Notehead::Square)),
+    ("Slash", NoteMark::Head(Notehead::Slash)),
+    ("No notehead", NoteMark::Head(Notehead::None)),
+    ("In brackets (ghost note)", NoteMark::Ghost),
+    ("No stem", NoteMark::NoStem),
+    ("Let ring", NoteMark::LetRing),
+];
+
+/// The articulations gallery: (name, articulation).
+const ARTICULATIONS: [(&str, Articulation); 12] = [
+    ("Stress", Articulation::Stress),
+    ("Unstress", Articulation::Unstress),
+    ("Scoop", Articulation::Scoop),
+    ("Plop", Articulation::Plop),
+    ("Fall", Articulation::Fall),
+    ("Doit", Articulation::Doit),
+    ("Up-bow", Articulation::UpBow),
+    ("Down-bow", Articulation::DownBow),
+    ("Open", Articulation::Open),
+    ("Stopped (+)", Articulation::Stopped),
+    ("Harmonic", Articulation::Harmonic),
+    ("Snap pizzicato", Articulation::SnapPizzicato),
+];
+
 /// The choices a gallery offers, in order; [`NoteInput::pick`] takes the index.
 pub fn gallery_items(gallery: Gallery) -> Vec<String> {
     match gallery {
         Gallery::Lines => LINES.iter().map(|(n, _)| (*n).to_owned()).collect(),
+        Gallery::Noteheads => NOTEHEADS.iter().map(|(n, _)| (*n).to_owned()).collect(),
+        Gallery::Articulations => ARTICULATIONS.iter().map(|(n, _)| (*n).to_owned()).collect(),
         Gallery::Instruments => templates::INSTRUMENTS
             .iter()
             .map(|n| (*n).to_owned())
@@ -66,6 +108,14 @@ impl NoteInput {
                 };
                 self.start_line(doc, *kind)
             }
+            Gallery::Noteheads => match NOTEHEADS.get(index) {
+                Some((_, mark)) => self.note_mark(doc, *mark),
+                None => Ok(Effect::State),
+            },
+            Gallery::Articulations => match ARTICULATIONS.get(index) {
+                Some((_, a)) => self.articulations(doc, &[*a]),
+                None => Ok(Effect::State),
+            },
             Gallery::Instruments => {
                 let Some(instrument) = templates::INSTRUMENTS
                     .get(index)

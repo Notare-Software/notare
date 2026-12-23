@@ -24,20 +24,25 @@ impl Engraver<'_, '_> {
     ) {
         for voice in seqs {
             for (i, a) in voice.iter().enumerate() {
-                if a.tied.is_empty() {
-                    continue;
-                }
                 let next = voice.get(i + 1);
-                for pitch in &a.tied {
+                let rings = a.ringing.iter().map(|r| (r, true));
+                for ((pitch, side), rings) in a.tied.iter().map(|t| (t, false)).chain(rings) {
                     let Some(&(_, y)) = a.pitches.iter().find(|p| p.0 == *pitch) else {
                         continue;
                     };
-                    let below = a.geom.stem_up && a.geom.stem_end.is_some()
-                        || a.geom.stem_end.is_none() && y > 2.0;
+                    let below = match side {
+                        Some(notare_model::Placement::Above) => false,
+                        Some(notare_model::Placement::Below) => true,
+                        None => {
+                            a.geom.stem_up && a.geom.stem_end.is_some()
+                                || a.geom.stem_end.is_none() && y > 2.0
+                        }
+                    };
                     let dy = if below { 0.6 } else { -0.6 };
                     let h = if below { 0.9 } else { -0.9 };
                     let x1 = a.geom.x + a.geom.head_w + 0.15;
-                    match next.filter(|b| b.pitches.iter().any(|p| p.0 == *pitch)) {
+                    let joins = |b: &&Seq| !rings && b.pitches.iter().any(|p| p.0 == *pitch);
+                    match next.filter(joins) {
                         Some(b) if b.geom.line == a.geom.line => {
                             let x2 = b.geom.x - 0.15;
                             outs[a.geom.line][s].arc(x1, y + dy, x2.max(x1 + 0.8), y + dy, h, 0.18);
@@ -92,12 +97,30 @@ impl Engraver<'_, '_> {
                 if line.kind() != Some(LineKind::Slur) {
                     continue;
                 }
-                let (Some(a), Some(b)) = (
+                let (Some(&a), Some(&b)) = (
                     geoms.get(&(entry, line.from.clone())),
                     geoms.get(&(entry, line.to.clone())),
                 ) else {
                     continue;
                 };
+                // One that comes from the section before, or goes on into the
+                // next, runs from or to the barline there.
+                let at_barline = |g: EvGeom, (line, x): (usize, f32)| EvGeom {
+                    line,
+                    x,
+                    head_w: 0.0,
+                    stem_end: None,
+                    ..g
+                };
+                let a = match self.entry_start(lines, entry) {
+                    Some(start) if line.from_previous => at_barline(b, start),
+                    _ => a,
+                };
+                let b = match self.entry_end(lines, entry) {
+                    Some(end) if line.into_next => at_barline(a, end),
+                    _ => b,
+                };
+                let (a, b) = (&a, &b);
                 // Below when every stemmed note at the ends has its stem up,
                 // otherwise above: mixed stems take the slur above.
                 let stemmed: Vec<&EvGeom> = [a, b]

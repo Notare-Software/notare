@@ -41,6 +41,17 @@ impl Editor {
                     .and_then(|s| notare_engine::edit::find_event(s, event))
                     .map_or(0, |(_, v, _)| v);
                 marks.events.push((bi, ev.clone(), voice));
+                marks.note = self
+                    .input
+                    .cursor
+                    .chord_note
+                    .as_ref()
+                    .filter(|(id, _)| id == event)
+                    .and_then(|(id, note)| {
+                        let notes = &strip.map.notes;
+                        notes.iter().find(|n| n.event == *id && n.note == *note)
+                    })
+                    .map(|note| (bi, note.clone(), voice));
             }
         }
         if let Some(r) = &self.input.cursor.range

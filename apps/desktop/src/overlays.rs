@@ -453,6 +453,14 @@ fn layouts_in_use(editor: &Editor) -> Vec<Layout> {
     {
         out.push(Layout::Articulations);
     }
+    if e.tremolo.is_some() || e.beam.is_some() {
+        out.push(Layout::Beams);
+    }
+    if e.arpeggio.is_some()
+        || (e.articulations.iter()).any(|a| matches!(a, Scoop | Plop | Fall | Doit))
+    {
+        out.push(Layout::Jazz);
+    }
     out
 }
 
@@ -469,7 +477,9 @@ fn layout_tabs(editor: &Editor) -> Element<'_, Message> {
         let g = match layout {
             Layout::Notes => crate::icons::Glyph::QUARTER,
             Layout::More => crate::icons::Glyph::GRACE,
+            Layout::Beams => crate::icons::Glyph::TREMOLO_3,
             Layout::Articulations => crate::icons::Glyph::FERMATA,
+            Layout::Jazz => crate::icons::Glyph::ARPEGGIO,
         };
         let tint = if lit {
             look.chrome.accent

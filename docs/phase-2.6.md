@@ -39,7 +39,7 @@ hides them all.
 | Key | Notare today | Sibelius | Change |
 | --- | --- | --- | --- |
 | Space | Hold to pan with the mouse | Play or stop | Space no longer pans and has no binding in this phase; Phase 3 makes it play and stop. Panning is with the mouse only (middle-drag) |
-| F9, F10 | Arrangement and Inspector panels | Keypad layouts 3 and 4 | Panels move to Ctrl+Alt+letter, as Sibelius does; F10 opens the articulations layout, and F9 is left free until its layout is built (see the [backlog](backlog.md)) |
+| F9, F10 | Arrangement and Inspector panels | Keypad layouts 3 and 4 | Panels move to Ctrl+Alt+letter, as Sibelius does; F10 opens the articulations layout, and F9 the beams and tremolos layout, added after this phase |
 | Ctrl+G, Ctrl+Alt+G | Acciaccatura, appoggiatura | Find next, go to bar | Grace notes come from the F8 Keypad layout and `;` (semicolon) |
 | Ctrl+Shift+K | Command palette | Equivalent chord text | The palette opens on `,` (comma), like Sibelius's Command Search, and Ctrl+Shift+K gives equivalent chord text once chord symbols support it |
 | Shift+Up, Shift+Down | Pitch move with Shift | Extend the selection by a staff | Use the Sibelius meaning |
@@ -64,7 +64,8 @@ hides them all.
    rest on 0; F10 holds fermata, marcato and the other articulations. Each
    layout's tab lights when the selection uses it. The F9 (beams and
    tremolos), F11 (jazz articulations) and F12 (unusual accidentals) layouts
-   are not part of this phase; they are in the [backlog](backlog.md).
+   are not part of this phase. F9 and F11 were added before Phase 3; F12 is in
+   the [backlog](backlog.md).
 6. **Q, K, T, I** add a clef, key signature, time signature or instrument,
    and work during note input, returning to the caret.
 7. **Bars:** Ctrl+B adds a bar at the end, Ctrl+Shift+B inserts one,
@@ -152,8 +153,8 @@ key map:
   Buttons now draw the glyph's outline centred by its own ink bounds
   (`notare_vello::glyph`), and fixed-size buttons centre their content. The
   ribbon's durations fit in two rows.
-- **Irregular bars** (Sibelius's Alt+B) wait for file format v2 and are in
-  the [backlog](backlog.md): v1 can hold a short bar only as the pick-up, as
+- **Irregular bars** (Sibelius's Alt+B) were added before Phase 3. In this
+  phase the file format could hold a short bar only as the pick-up, as
   a short last bar, or next to a visible time signature change.
 
 ## How the gate was met
@@ -171,7 +172,7 @@ handler.
   gallery; and adds a fermata from the F10 layout before going back with F7.
   The score is saved, opened again, validated and painted.
 - **Window keys.** `sibelius_window_keys` checks that comma opens the Command
-  palette, F9 is free, Ctrl+Alt+N toggles the Arrangement panel, Ctrl+Shift+P
+  palette, F9 leaves the panels alone, Ctrl+Alt+N toggles the Arrangement panel, Ctrl+Shift+P
   does nothing, and Ctrl+Shift+Z opens the undo history and undoes back to the
   chosen edit.
 
@@ -185,12 +186,11 @@ move to staff, re-input pitches and the undo history.
 
 ## Known limits
 
-- Ctrl+Shift+H (hide or show) and Alt+B (irregular bars) are in the
-  [backlog](backlog.md) until file format v2.
+- Ctrl+Shift+H (hide or show) does nothing: Notare hides no notes.
 - The clipboard is Notare's own; copying to other apps arrives with MusicXML
   in Phase 3. Paste as a linked repeat also waits for Phase 3.
-- The F9, F11 and F12 Keypad layouts are in the backlog; keypad `+` cycles
-  through F7, F8 and F10.
+- The F12 Keypad layout is in the backlog; keypad `+` cycles through F7 to
+  F11.
 - The line gallery offers only slurs, hairpins and ottavas, the lines the
   model holds.
 - Ctrl+Shift+Up and Down don't move notes that are part of a tuplet.

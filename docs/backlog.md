@@ -7,35 +7,21 @@ means everyone.
 
 | For | Item | From | Why it waits | What it needs |
 | --- | --- | --- | --- | --- |
-| Sibelius | Keypad layout F9: beam groups, single-note and two-note tremolos, buzz rolls | [Phase 2.6](phase-2.6.md) | The file format holds it; it is not drawn or typed yet | Tremolos and buzz rolls in the layout; keys for them and for the beam overrides that already exist |
-| Sibelius | Keypad layout F11: jazz articulations (plop, scoop, fall, doit), arpeggio lines | [Phase 2.6](phase-2.6.md) | The file format holds it; it is not drawn or typed yet | Jazz articulations and arpeggio lines in the layout; the Keypad layout |
 | Sibelius | Keypad layout F12: quarter tones and other unusual accidentals | [Phase 2.6](phase-2.6.md) | Quarter tones and other microtonal accidentals aren't in the model yet | Microtonal accidentals in the model, layout, playback and MusicXML |
-| Sibelius | Irregular bar (Alt+B): a short bar in the middle or at the end of a section, with no time signature shown | Phase 2.6 testing | The file format holds it, and such a bar is laid out; there is no way to make one yet | Alt+B asks for the bar's length and inserts it after the selected bar |
-| Finale | Flip a tie (Ctrl+F) and return it to automatic (Ctrl+Shift+F) | [Phase 2.7](phase-2.7.md) | The file format holds it; it is not drawn or typed yet | Layout that follows the direction; the Finale keys |
 | Finale | Programmable transpositions (6 to 9 on a selection) | [Phase 2.7](phase-2.7.md) | Not needed to enter music; the arrows and the Inspector already transpose | Four stored transpositions in Preferences, Finale's defaults for them, and the Finale keys |
 | Finale | Paste several times (Ctrl+Alt+V) | [Phase 2.7](phase-2.7.md) | Not needed to enter music; Ctrl+V can be repeated | A prompt for the number of copies; the Finale key |
 | Finale | Paste through a filter (Ctrl+Shift+V) | [Phase 2.7](phase-2.7.md) | The clipboard pastes everything it holds | A dialog that picks what to paste (notes, articulations, lyrics, lines, text); the Finale key |
 | Dorico | Caret across several staves (Shift+Up and Shift+Down during note input): notes typed once go onto every staff it covers. This is a known gap for Dorico users | [Phase 2.8](phase-2.8.md) plan | Mostly duplicates entry: the line can be typed once and pasted onto the other staves, and a popover can write a marking to every selected staff | Note input that writes to several staves as one undo step, with ties, tuplets and transposing instruments kept in step; the Dorico keys |
-| Dorico | Fingerings and their popover (Shift+F) | [Phase 2.8](phase-2.8.md) | The file format holds it; it is not drawn or typed yet | Fingerings in the layout; the popover's parser (`3`, `1,3,5`) and key |
-| Dorico | Tremolos and their popover (Shift+R) | [Phase 2.8](phase-2.8.md) | The file format holds it; it is not drawn or typed yet | The same layout work as the Sibelius Keypad item above; the popover's parser (`//`, `///2`) and key |
-| Dorico | Arpeggios in the ornaments popover (`arp`) | [Phase 2.8](phase-2.8.md) | The file format holds it; it is not drawn or typed yet | Arpeggios in the layout (with the Sibelius Keypad item above); the popover entries |
-| Dorico | Stressed and unstressed marks (`{` and `@`, or `"` on macOS) | [Phase 2.8](phase-2.8.md) | The file format holds it; it is not drawn or typed yet | Both in the layout; the Dorico keys |
-| Dorico | Meters written in groups (`2+3/8`) and an open key signature (`open`) | [Phase 2.8](phase-2.8.md) | The file format holds both, and an open key is laid out; neither can be typed yet | Layout and beaming that follow the groups; the popover entries |
-| Dorico | Bars of a typed length in the bars popover (`2q`) | [Phase 2.8](phase-2.8.md) | It waits for the irregular bars of the Sibelius item above | The popover entry |
-| All | Mark one note of a chord: click a single notehead, see it highlighted, and give it its own markings | Phase 2.8 testing | Decided: accidentals, ties, fingerings, notehead shapes and string numbers belong to one note, and everything else to the chord. The file format holds them | Notehead hit testing and a highlight for the chosen note. The keyboard part exists but shows nothing on the score: Alt+Up and Alt+Down (Up and Down in Dorico) choose one note of a chord, and pitch changes and accidentals then change only that note |
-| All | Sections without a name | Phase 2.8 testing | Decided: the editor shows a stand-in such as “Section 2” and the score shows nothing | Rename and Add section allow no name; the stand-in wherever a name is needed to find the section |
+| All | Draw and select lines that carry on into the next section, or that start or end between notes | File format changes before Phase 3 | The file format holds them and they are drawn; a slur or hairpin is entered from one note to another in its section | A way to choose such a start or end in the editor |
 | All | First time startup wizard: when the app first opens, it asks for the user's preferences, such as the key map, Force Duration and the theme | [Phase 2.8](phase-2.8.md) | Every setting is in Preferences already, with defaults that work | A short set of pages before the Start page, which can be skipped and opened again from Preferences; what it asks and in which order |
 | All (low priority) | CPU rendering: shadows of the Keypad, menus and dialogs build up into dark smudges as the window redraws | Phase 2.7 testing | Cosmetic, and only on machines that draw without a GPU or with Force CPU rendering; the music and every control still work | The bug is in the UI toolkit: iced_tiny_skia 0.14.1 (`Engine::draw_quad`) draws a whole shadow without clipping it to the part being redrawn. Either a fix in iced, or a thin border instead of a shadow when Notare draws with the CPU |
 
-Until the Keypad layouts exist, F9, F11 and F12 are unbound in the Sibelius
-profile and keypad `+` cycles only through F7, F8 and F10.
-Alt+B is unbound in the Sibelius profile until irregular bars exist.
+Until its Keypad layout exists, F12 is unbound in the Sibelius profile and
+keypad `+` cycles through F7 to F11 without it.
 The keys of the Finale items are unbound in both Finale key sets until those
 features exist.
 In the Dorico profile, Shift+Up and Shift+Down do nothing during note input
-until the caret can cover several staves, Shift+F and Shift+R say that
-fingerings and tremolos are not supported yet, and `{`, `@` and `"` do
-nothing until stressed and unstressed marks exist.
+until the caret can cover several staves.
 
 ## Decided against
 

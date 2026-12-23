@@ -38,7 +38,7 @@ above the top staff in `system.rs` (`Engraver::system_rows`). The test
 | --- | --- | --- |
 | 1 | Articulations, when the stem points down | drawn with the note |
 | 2 | Tuplet brackets and numbers, stems up | drawn with the notes |
-| 3 | Technique and plain text (pizz., straight mute), each on its own | 0.5 |
+| 3 | Fingerings, one over the other with the highest note's on top; then Technique and plain text (pizz., straight mute), each on its own | 0.35 / 0.5 |
 | 4 | Ottava lines (8va, 15ma) | 0.6 |
 | 5 | Trills, rit. and accel. | 0.6 |
 | 6 | Chord Symbols | 1.0 |
@@ -50,7 +50,7 @@ above the top staff in `system.rs` (`Engraver::system_rows`). The test
 | Order | Mark | Padding (sp) |
 | --- | --- | --- |
 | 1 | Articulations, when the stem points up | drawn with the note |
-| 2 | Tuplet brackets and numbers, stems down | drawn with the notes |
+| 2 | Tuplet brackets and numbers, stems down; then the fingerings of a second voice and of an instrument's lower staves | drawn with the notes / 0.35 |
 | 3 | Ottava lines (8vb, 15mb) | 0.6 |
 | 4 | Lyrics, always nearest the notes | 1.0 |
 | 5 | Dynamics, hairpins and expression text, below the lyrics, with any Technique or plain text set Below | 0.8 |
@@ -76,6 +76,11 @@ squeezed.
 - **H2. Notehead extras.** Accidentals add 1.1 sp, plus 0.3 sp for each extra
   one in a chord (up to three) and 0.8 sp if bracketed. Each grace note adds
   1.3 sp. A clef change adds 3.0 sp; a key change adds its width plus 1.0 sp.
+  A bracket around a notehead adds 0.45 sp on its side, an arpeggio sign
+  1.1 sp before the note, and each scoop, plop, fall or doit 1.4 sp on its side.
+  When a section starts partway along a line with another clef than the music
+  before it, the new clef is drawn before its first bar line and adds its width
+  plus 0.6 sp.
 - **H3. Lyrics** are centered on the notehead. Neighbours need 0.8 sp between
   them, or 1.6 sp when a hyphen joins them.
 - **H4. Bar lines.** Lyrics, dynamics, expression text and Chord Symbols stay
@@ -91,6 +96,19 @@ squeezed.
   need 1.0 sp.
 - **H7. System row.** Tempo marks, Rehearsal Marks and system text start at
   least 1.0 sp after the one before.
+
+## Marks on one note
+
+- **Bows, mutes, harmonics and snap pizzicato** go above the staff whatever the
+  stem does, 0.4 sp clear of what is there. The other articulations go on the
+  notehead's side.
+- **An arpeggio sign** runs 0.6 sp past the top and bottom notes. One that goes
+  on to another staff of the instrument is a single sign through both.
+- **Tremolo strokes** cross the stem outside its beams and flags. A tremolo
+  between two notes is drawn as strokes between their stems, and both notes
+  show the whole value.
+- **A tie** goes on the side away from the stem, unless its side is set. Let
+  ring draws a short tie that leads to no note.
 
 ## Slurs
 

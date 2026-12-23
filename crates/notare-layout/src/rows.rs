@@ -1,6 +1,6 @@
 //! The rows of marks above and below one staff.
 
-use notare_model::{LineKind, Syllabic, TextType};
+use notare_model::{Fraction, LineKind, Syllabic, TextType};
 use std::collections::HashMap;
 
 use crate::display::{Align, TextStyle};
@@ -64,11 +64,14 @@ struct Texts {
 /// one kind of mark; [`StaffRows::draw`] has their order.
 struct StaffRows<'e> {
     engraver: &'e Engraver<'e, 'e>,
+    lines: &'e [LinePlan],
     line: &'e LinePlan,
     li: usize,
     staff: &'e StaffRef<'e>,
     geoms: &'e GeomMap,
     voice0: &'e [Seq],
+    /// The middle of each notehead: ((entry, event, note), y).
+    heads: Vec<((usize, String, usize), f32)>,
     /// The arrangement entries on this line.
     entries: Vec<usize>,
 }
@@ -93,11 +96,20 @@ impl Engraver<'_, '_> {
         entries.dedup();
         let rows = StaffRows {
             engraver: self,
+            lines,
             line,
             li,
             staff: &self.staves[s],
             geoms,
             voice0,
+            heads: out
+                .heads
+                .iter()
+                .map(|h| {
+                    let middle = (h.rect.y0 + h.rect.y1) / 2.0;
+                    ((h.entry, h.event.clone(), h.note), middle)
+                })
+                .collect(),
             entries,
         };
         rows.draw(out);
@@ -112,7 +124,8 @@ impl StaffRows<'_> {
         let (ottava_above, ottava_below) = self.ottavas();
 
         // ---- Above the staff ----
-        // 3. Technique and plain text.
+        // 3. Fingerings, then Technique and plain text.
+        self.fingerings(out);
         self.texts_above(out, &texts.above);
         // 4. Ottava lines (8va and 15ma above, 8vb and 15mb below).
         ottava_above.above(out, pad::SPAN);
@@ -197,6 +210,46 @@ impl StaffRows<'_> {
         texts
     }
 
+    /// Fingerings, stacked over each chord with the highest note's on top.
+    /// Those of a second voice and of the lower staves of an instrument go
+    /// below.
+    fn fingerings(&self, out: &mut Out) {
+        for &entry in &self.entries {
+            let section = self.engraver.order[entry].section;
+            let Some(content) = section.staves.get(&self.staff.staff.id) else {
+                continue;
+            };
+            for (v, voice) in content.voices.iter().enumerate() {
+                let below = v % 2 == 1 || !self.staff.first_of_inst;
+                for event in voice {
+                    let fingers: Vec<&str> = event
+                        .notes
+                        .iter()
+                        .filter_map(|n| n.fingering.as_deref())
+                        .collect();
+                    let Some(g) = self
+                        .geoms
+                        .get(&(entry, event.id.clone()))
+                        .filter(|g| g.line == self.li && !fingers.is_empty())
+                    else {
+                        continue;
+                    };
+                    let mut row = Row::default();
+                    row.add(MarkKind::Fingering, |o| {
+                        for (k, finger) in fingers.iter().rev().enumerate() {
+                            draw_fingering(o, finger, g.x + g.head_w / 2.0, k as f32 * 1.25);
+                        }
+                    });
+                    if below {
+                        row.below(out, pad::FINGERING);
+                    } else {
+                        row.above(out, pad::FINGERING);
+                    }
+                }
+            }
+        }
+    }
+
     /// Technique and plain text, each on its own.
     fn texts_above(&self, out: &mut Out, texts: &[Placed]) {
         for item in texts {
@@ -220,11 +273,11 @@ impl StaffRows<'_> {
                     Some(LineKind::Ottava15mb) => metrics::QUINDICESIMA_BASSA,
                     _ => continue,
                 };
-                let Some((a, b, x1, x2)) = self.span(entry, l) else {
+                let Some(span) = self.span(entry, l) else {
                     continue;
                 };
+                let (x1, x2, starts, ends) = (span.x1, span.x2, span.starts, span.ends);
                 let below = matches!(l.kind(), Some(LineKind::Ottava8vb | LineKind::Ottava15mb));
-                let (starts, ends) = (a.line == self.li, b.line == self.li);
                 let row = if below {
                     &mut ottava_below
                 } else {
@@ -262,11 +315,17 @@ impl StaffRows<'_> {
                 else {
                     continue;
                 };
-                let Some((a, b, x1, x2)) = self.span(entry, l) else {
+                let Some(Span {
+                    a,
+                    b,
+                    x1,
+                    x2,
+                    starts,
+                    ends,
+                }) = self.span(entry, l)
+                else {
                     continue;
                 };
-                let starts = a.line == self.li;
-                let ends = b.line == self.li;
                 match kind {
                     LineKind::Trill => {
                         spans.add(MarkKind::Trill, |o| {
@@ -305,14 +364,14 @@ impl StaffRows<'_> {
                         });
                     }
                     _ => {
-                        let ya = (a.top + a.bottom) / 2.0;
-                        let yb = (b.top + b.bottom) / 2.0;
+                        let ya = self.note_y(entry, &l.from, l.from_note.as_ref(), &a);
+                        let yb = self.note_y(entry, &l.to, l.to_note.as_ref(), &b);
                         let (sx, sy) = if starts {
-                            (a.x + a.head_w + 0.3, ya)
+                            (a.right + 0.3, ya)
                         } else {
                             (self.line.left + self.line.header, yb)
                         };
-                        let (ex, ey) = if ends { (b.x - 0.3, yb) } else { (x2, ya) };
+                        let (ex, ey) = if ends { (b.left - 0.3, yb) } else { (x2, ya) };
                         if ex > sx {
                             out.selectable(entry, MarkRef::Line(l.id.clone()), |o| {
                                 o.line(sx, sy, ex, ey, 0.16);
@@ -462,35 +521,34 @@ impl StaffRows<'_> {
                     Some(LineKind::Diminuendo) => false,
                     _ => continue,
                 };
-                let Some((a, b, _, _)) = self.span(entry, l) else {
+                let Some(span) = self.span(entry, l) else {
                     continue;
                 };
                 // Clear of a dynamic at either end (rule H5).
-                let mut x1 = if a.line == self.li {
-                    dyn_at
-                        .get(&(entry, l.from.clone()))
-                        .map_or(a.x, |r| r.x1 + 0.4)
-                } else {
-                    self.line.left + self.line.header
+                let dynamic = |id: &String| dyn_at.get(&(entry, id.clone()));
+                let mut x1 = match dynamic(&l.from) {
+                    Some(r) if span.starts && l.from_after.is_none() => r.x1 + 0.4,
+                    _ => span.x1,
                 };
-                let x2 = if b.line == self.li {
-                    dyn_at
-                        .get(&(entry, l.to.clone()))
-                        .map_or(b.x + b.head_w, |r| r.x0 - 0.4)
-                } else {
-                    self.line.right - 0.5
+                let x2 = match dynamic(&l.to) {
+                    Some(r) if span.ends && l.to_after.is_none() => r.x0 - 0.4,
+                    _ => span.x2,
                 };
                 if x2 - x1 < 2.0 {
                     x1 = x2 - 2.0;
                 }
-                let niente = l.niente;
+                // One that goes on into the next section is half open there.
+                let tip = if cresc { l.from_previous } else { l.into_next };
+                let mouth = if cresc { l.into_next } else { l.from_previous };
+                let niente = l.niente && !tip;
                 dyn_row.add(MarkKind::Hairpin, |o| {
                     o.selectable(entry, MarkRef::Line(l.id.clone()), |o| {
                         let y = -0.5;
-                        let open = 0.6;
+                        let open = if mouth { 0.3 } else { 0.6 };
+                        let shut = if tip { 0.3 } else { 0.0 };
                         let (wide, narrow) = if cresc { (x2, x1) } else { (x1, x2) };
-                        o.line(narrow, y, wide, y - open, 0.16);
-                        o.line(narrow, y, wide, y + open, 0.16);
+                        o.line(narrow, y - shut, wide, y - open, 0.16);
+                        o.line(narrow, y + shut, wide, y + open, 0.16);
                         if niente {
                             o.circle(narrow + if cresc { -0.25 } else { 0.25 }, y, 0.25, 0.16);
                         }
@@ -511,10 +569,10 @@ impl StaffRows<'_> {
                 .iter()
                 .filter(|l| l.kind() == Some(LineKind::Pedal))
             {
-                let Some((a, b, x1, x2)) = self.span(entry, l) else {
+                let Some(span) = self.span(entry, l) else {
                     continue;
                 };
-                let (starts, ends) = (a.line == self.li, b.line == self.li);
+                let (x1, x2, starts, ends) = (span.x1, span.x2, span.starts, span.ends);
                 pedal.add(MarkKind::Pedal, |o| {
                     let mut x = x1;
                     if starts {
@@ -534,12 +592,40 @@ impl StaffRows<'_> {
         pedal.below(out, pad::PEDAL);
     }
 
-    /// Where a line runs on this line: its first and last events, and the x
-    /// range it covers there. `None` when it is not on this line or its
-    /// events are not on this staff.
-    fn span(&self, entry: usize, l: &notare_model::Line) -> Option<(EvGeom, EvGeom, f32, f32)> {
-        let a = *self.geoms.get(&(entry, l.from.clone()))?;
-        let b = *self.geoms.get(&(entry, l.to.clone()))?;
+    /// Where a line runs on this line of music. `None` when it is not on it
+    /// or its events are not on this staff.
+    fn span(&self, entry: usize, l: &notare_model::Line) -> Option<Span> {
+        let mut a = *self.geoms.get(&(entry, l.from.clone()))?;
+        let mut b = *self.geoms.get(&(entry, l.to.clone()))?;
+        // Ends that are not at a note: partway through one, or at the edge of
+        // the section.
+        let partway = |id: &str, after: Option<Fraction>| {
+            let at = self.event(entry, id)?.at + after?;
+            self.engraver.point(self.lines, entry, at)
+        };
+        let from = if l.from_previous {
+            self.engraver.entry_start(self.lines, entry)
+        } else {
+            partway(&l.from, l.from_after)
+        };
+        let to = if l.into_next {
+            let end = self.engraver.entry_end(self.lines, entry);
+            end.map(|(line, x)| (line, x - 0.3))
+        } else {
+            partway(&l.to, l.to_after)
+        };
+        for (g, place) in [(&mut a, from), (&mut b, to)] {
+            if let Some((line, x)) = place {
+                *g = EvGeom {
+                    line,
+                    x,
+                    head_w: 0.0,
+                    left: x,
+                    right: x,
+                    ..*g
+                };
+            }
+        }
         if a.line > self.li || b.line < self.li {
             return None;
         }
@@ -553,7 +639,76 @@ impl StaffRows<'_> {
         } else {
             self.line.right - 0.5
         };
-        Some((a, b, x1, x2))
+        Some(Span {
+            a,
+            b,
+            x1,
+            x2,
+            starts: a.line == self.li && !l.from_previous,
+            ends: b.line == self.li && !l.into_next,
+        })
+    }
+
+    /// A stored event of this staff.
+    fn event(&self, entry: usize, id: &str) -> Option<&notare_model::Event> {
+        let section = self.engraver.order[entry].section;
+        let voices = &section.staves.get(&self.staff.staff.id)?.voices;
+        voices.iter().flatten().find(|e| e.id == id)
+    }
+
+    /// The height a line meets an event at: that of the note it names, or the
+    /// middle of the chord.
+    fn note_y(&self, entry: usize, event: &str, note: Option<&String>, g: &EvGeom) -> f32 {
+        let named = note.and_then(|id| {
+            let e = self.event(entry, event)?;
+            let i = e.notes.iter().position(|n| n.id.as_ref() == Some(id))?;
+            self.heads
+                .iter()
+                .find(|h| h.0 == (entry, event.to_owned(), i))
+                .map(|h| h.1)
+        });
+        named.unwrap_or((g.top + g.bottom) / 2.0)
+    }
+}
+
+/// Where a line runs on one line of music.
+struct Span {
+    /// The events at its ends, or the places standing for them.
+    a: EvGeom,
+    b: EvGeom,
+    /// The x range it covers here.
+    x1: f32,
+    x2: f32,
+    /// It starts here, and it ends here.
+    starts: bool,
+    ends: bool,
+}
+
+/// A fingering centered on `x`: digits in the music font, anything else as
+/// text.
+fn draw_fingering(out: &mut Out, finger: &str, x: f32, y: f32) {
+    let glyphs: Option<Vec<_>> = finger
+        .chars()
+        .map(|c| {
+            Some(match c {
+                '0' => metrics::FINGERING_0,
+                '1' => metrics::FINGERING_1,
+                '2' => metrics::FINGERING_2,
+                '3' => metrics::FINGERING_3,
+                '4' => metrics::FINGERING_4,
+                '5' => metrics::FINGERING_5,
+                _ => return None,
+            })
+        })
+        .collect();
+    let Some(glyphs) = glyphs else {
+        out.text(finger, x, y, 1.2, Align::Center, TextStyle::Plain);
+        return;
+    };
+    let mut gx = x - glyphs.iter().map(|g| g.advance).sum::<f32>() / 2.0;
+    for g in glyphs {
+        out.glyph(g, gx, y);
+        gx += g.advance;
     }
 }
 

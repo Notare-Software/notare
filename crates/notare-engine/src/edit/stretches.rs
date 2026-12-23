@@ -1,7 +1,7 @@
 //! Commands on bars and passages. They check what is asked for; [`super::passage`]
 //! does the work.
 
-use notare_model::{Fraction, Score, Section};
+use notare_model::{Fraction, IrregularBar, Score, Section};
 
 use super::command::{Loc, Passage};
 use super::lookup::{check_own_music, check_staff, follows, section_mut};
@@ -40,6 +40,44 @@ pub(super) fn insert_bar(
     // Notes never cross a bar start, so nothing needs cutting.
     let len = bars::time_at(s, at).bar_length();
     shift_after(s, at, len);
+    out.next_at = Some(at);
+    Ok(out)
+}
+
+pub(super) fn insert_irregular_bar(
+    score: &mut Score,
+    section: String,
+    staff: String,
+    at: Fraction,
+    length: Fraction,
+) -> Result<Outcome, EditError> {
+    let mut out = Outcome::default();
+    check_own_music(score, &staff)?;
+    if length <= Fraction::ZERO || length > Fraction::new(16, 1) {
+        return Err(EditError::Invalid("a bar cannot have this length"));
+    }
+    let s = section_mut(score, &section)?;
+    let at = at.max(s.pickup.unwrap_or(Fraction::ZERO));
+    let last = at >= bars::section_length(s);
+    let at = if last { passage::next_bar_start(s) } else { at };
+    if !last {
+        // Notes never cross a bar start, so nothing needs cutting.
+        shift_after(s, at, length);
+    }
+    s.irregular_bars.push(IrregularBar {
+        at,
+        length,
+        extra: Default::default(),
+    });
+    if last {
+        let loc = Loc {
+            section: section.clone(),
+            staff,
+            voice: 0,
+        };
+        let (id, _) = place(s, &loc, at, length, Vec::new());
+        out.event = Some((section, id));
+    }
     out.next_at = Some(at);
     Ok(out)
 }

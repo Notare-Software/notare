@@ -132,6 +132,7 @@ SetTempo (Tempo)
 SetKeyChange (Key signature)
   + /sections/sec-chorus/keyChanges[0]/at [1,1]
   + /sections/sec-chorus/keyChanges[0]/key/fifths 3
+  + /sections/sec-chorus/keyChanges[0]/key/mode "major"
 
 SetTimeChange (Time signature)
   + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [2,1]
@@ -989,6 +990,52 @@ ToggleTie (Tie)
 
 ToggleArticulation (Articulation)
   + /sections/sec-chorus/staves/s-voice/voices[0][e1]/articulations ["accent"]
+
+SetNote (Notehead)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/head "cross"
+
+SetNote (Notehead)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/ghost true
+
+SetNote (Fingering)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/fingering "1-3"
+
+SetNote (Tie)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/tie true
+
+SetNote (Let ring)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/letRing true
+
+SetNote (Tie)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/notes[0]/tieSide "below"
+
+SetTremolo (Tremolo)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/tremolo/kind "single"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/tremolo/strokes 2
+
+SetArpeggio (Arpeggio)
+  + /sections/sec-chorus/staves/s-voice/voices[0][e1]/arpeggio/kind "up"
+
+InsertIrregularBar (Add bar)
+  next: 1/1
+  ~ /sections/sec-chorus/chordSymbols[1]/at [1,1] => [3,2]
+  ~ /sections/sec-chorus/chordSymbols[2]/at [3,2] => [2,1]
+  ~ /sections/sec-chorus/staves/s-tpt/voices[0][e102]/at [1,1] => [3,2]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e3]/at [1,1] => [3,2]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e4]/at [5,4] => [7,4]
+  ~ /sections/sec-chorus/staves/s-voice/voices[0][e5]/at [3,2] => [2,1]
+  + /sections/sec-chorus/irregularBars[0]/at [1,1]
+  + /sections/sec-chorus/irregularBars[0]/length [1,2]
+
+InsertIrregularBar (Add bar)
+  event: sec-chorus e103
+  next: 2/1
+  + /sections/sec-chorus/irregularBars[0]/at [2,1]
+  + /sections/sec-chorus/irregularBars[0]/length [3,8]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/at [2,1]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/dur [3,8]
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/id "e103"
+  + /sections/sec-chorus/staves/s-voice/voices[0][e103]/index 5
 
 AddGrace (Grace note)
   event: sec-chorus e103

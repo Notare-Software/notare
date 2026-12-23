@@ -96,8 +96,8 @@ The ribbon has seven tabs in Sibelius order, each split into labelled groups of 
 | Tab | Groups | Phase |
 | --- | --- | --- |
 | Home | Clipboard (cut, copy, paste, paste as linked repeat) · Instruments (add, remove, reorder) · Select (all, bar, section, more) · Undo history | 2.5 |
-| Note Input | Input (on/off, Insert, Keypad toggle) · Durations · Accidentals · Voice 1 to 4 · Tuplets · Grace notes · Ties · Keyboard profile | 2.5 |
-| Notations | Clefs · Key signature · Time signature · Barlines · Articulations · Slurs and hairpins · Dynamics | 2.5 |
+| Note Input | Input (on/off, Insert, Keypad toggle) · Durations · Accidentals · Voice 1 to 4 · Tuplets · Grace notes · Ties · Edit · Noteheads · Tie shape · Beams · Keyboard profile | 2.5 |
+| Notations | Clefs · Key signature · Time signature · Barlines · Articulations · Holds · Slurs, hairpins and lines · Ornaments · Dynamics · Jazz · Tremolos · Arpeggios · Fingering | 2.5 |
 | Text | Lyrics · Chord Symbols · Expression · Technique · Rehearsal Mark · Tempo · Text styles | 2.5 |
 | Sections | New section · Linked repeat · Duplicate · Make independent · Alternate ending · Transpose section · Shelf | 2.5 |
 | Play | Transport · Tempo · Mixer · MIDI input device | 3 |

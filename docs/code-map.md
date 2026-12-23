@@ -24,7 +24,7 @@ comment that says what is in it.
 | --- | --- |
 | `notare-model` | The score as it is stored (`score.rs`), loading and saving, versions (`migrate.rs`), what the notation means (`theory.rs`) and the kinds of line (`line_kind.rs`) |
 | `notare-engine` | Commands (`edit/`), note input and popovers (`input/`), bars, tempo, transposition |
-| `notare-layout` | `prepare.rs` works out what each bar holds and its width, `line_breaks.rs` the lines, `engrave.rs` the notes, `curves.rs` ties and slurs, `rows.rs` and `system.rs` the marks around the staves, `draw.rs` puts them together |
+| `notare-layout` | `prepare.rs` works out what each bar holds and its width, `line_breaks.rs` the lines, `engrave.rs` the notes, `tremolo.rs` and `marks.rs` what stands on and beside them, `curves.rs` ties and slurs, `rows.rs` and `system.rs` the marks around the staves, `draw.rs` puts them together |
 | `notare-vello`, `notare-theme` | Painting on the desktop, and the design tokens |
 | `notare-wasm`, `notare-ffi` | What the web and Flutter viewers call |
 

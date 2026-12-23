@@ -38,9 +38,12 @@ mod tidy;
 mod time;
 
 pub use chords::{chord_text, parse_chord};
-pub use command::{Command, EntryMode, InfoField, InsertScope, Loc, LyricTarget, Passage};
+pub use command::{
+    Command, EntryMode, InfoField, InsertScope, Loc, LyricTarget, NoteChange, Passage,
+};
 pub use document::{Document, UNDO_LIMIT};
-pub use lookup::{find_event, slug};
+pub use lookup::{find_event, section_label, slug};
+pub use passage::tie_below;
 pub use place::{bar_at, bar_starts, fill_last_bar, is_plain, tied_chain};
 pub use sections::empty_section;
 
@@ -105,14 +108,10 @@ fn run(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
         AddSection { name, after } => sections::add_section(score, name, after),
         RenameSection { section, name } => sections::rename_section(score, section, name),
         SetPickup { section, pickup } => sections::set_pickup(score, section, pickup),
-        SetKey { section, fifths } => sections::set_key(score, section, fifths),
+        SetKey { section, key } => sections::set_key(score, section, key),
         SetTime { section, time } => sections::set_time(score, section, time),
         SetTempo { section, tempo } => sections::set_tempo(score, section, tempo),
-        SetKeyChange {
-            section,
-            at,
-            fifths,
-        } => markings::set_key_change(score, section, at, fifths),
+        SetKeyChange { section, at, key } => markings::set_key_change(score, section, at, key),
         SetTimeChange { section, at, time } => markings::set_time_change(score, section, at, time),
         TransposeSection {
             section,
@@ -204,6 +203,23 @@ fn run(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
             event,
             articulation,
         } => notes::toggle_articulation(score, section, event, articulation),
+        SetNote {
+            section,
+            event,
+            note,
+            change,
+        } => notes::set_note(score, section, event, note, change),
+        SetTremolo {
+            section,
+            events,
+            tremolo,
+        } => notes::set_tremolo(score, section, events, tremolo),
+        SetArpeggio {
+            section,
+            events,
+            kind,
+            to_staff,
+        } => notes::set_arpeggio(score, section, events, kind, to_staff),
         AddGrace {
             section,
             event,
@@ -247,6 +263,12 @@ fn run(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
         } => markings::set_clef_change(score, section, staff, at, clef),
         AddBar { section, staff } => stretches::add_bar(score, section, staff),
         InsertBar { section, at } => stretches::insert_bar(score, section, at),
+        InsertIrregularBar {
+            section,
+            staff,
+            at,
+            length,
+        } => stretches::insert_irregular_bar(score, section, staff, at, length),
         DeleteBars { section, from, to } => stretches::delete_bars(score, section, from, to),
         Flip {
             section,

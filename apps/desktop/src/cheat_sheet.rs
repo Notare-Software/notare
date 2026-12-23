@@ -251,6 +251,8 @@ fn note_keys(laptop: bool) -> Vec<(&'static str, Vec<Row>)> {
                         &[k(Shift, Letter('t'))],
                     ),
                 ),
+                ("Flip the tie", vec![k(Ctrl, Letter('f'))]),
+                ("Automatic tie direction", vec![k(CtrlShift, Letter('f'))]),
                 ("Flip the stem", vec![k(Nothing, Letter('l'))]),
                 (
                     "Force Duration on or off (Notare's own key)",
@@ -476,6 +478,19 @@ fn dorico_keys() -> Vec<(&'static str, Vec<Row>)> {
                     vec![k(Nothing, Symbol('}')), k(Shift, Symbol(']'))],
                 ),
                 (
+                    "Stressed",
+                    vec![k(Nothing, Symbol('{')), k(Shift, Symbol('['))],
+                ),
+                (
+                    "Unstressed (on macOS, `\"`)",
+                    vec![
+                        k(Nothing, Symbol('@')),
+                        k(Shift, Digit(2)),
+                        k(Nothing, Symbol('"')),
+                        k(Shift, Symbol('\'')),
+                    ],
+                ),
+                (
                     "Tenuto and staccato",
                     vec![
                         k(Nothing, Symbol('~')),
@@ -493,18 +508,24 @@ fn dorico_keys() -> Vec<(&'static str, Vec<Row>)> {
                     "Dynamics and hairpins: `p`, `mp<f`, `cresc`",
                     letter(Shift, 'd'),
                 ),
-                ("Key signature: `Eb`, `f#`", letter(Shift, 'k')),
                 (
-                    "Time signature and pick-up: `3/4`, `4/4,1`",
+                    "Key signature: `Eb`, `f#` for F♯ minor, `open`",
+                    letter(Shift, 'k'),
+                ),
+                (
+                    "Time signature and pick-up: `3/4`, `2+3/8`, `C`, `4/4,1`",
                     letter(Shift, 'm'),
                 ),
                 ("Tempo: `Allegro`, `q=120`, `rit.`", letter(Shift, 't')),
                 ("Clef or octave line: `bass`, `8va`", letter(Shift, 'c')),
                 (
-                    "Bars and barlines: `2` adds two bars, `-1` deletes one",
+                    "Bars and barlines: `2` adds two bars, `-1` deletes one, `2q` adds an irregular bar",
                     letter(Shift, 'b'),
                 ),
-                ("Ornaments: `tr`, `gliss`", letter(Shift, 'o')),
+                (
+                    "Ornaments: `tr`, `gliss`, `arp`, `fall`",
+                    letter(Shift, 'o'),
+                ),
                 ("Playing techniques: `pizz.`, `arco`", letter(Shift, 'p')),
                 (
                     "Holds and pauses: `fermata`, `breath`, `caesura`",
@@ -526,8 +547,12 @@ fn dorico_keys() -> Vec<(&'static str, Vec<Row>)> {
                     letter(Shift, 'i'),
                 ),
                 (
-                    "Fingering, and tremolos and bar repeats: not supported yet",
-                    vec![k(Shift, Letter('f')), k(Shift, Letter('r'))],
+                    "Fingering, one for each note of a chord: `1,3,5`",
+                    letter(Shift, 'f'),
+                ),
+                (
+                    "Tremolos: `///`, `///2` between two notes, `z` a buzz roll",
+                    letter(Shift, 'r'),
                 ),
             ],
         ),
@@ -646,9 +671,9 @@ fn sheet() -> String {
           spaces it.\n\
         - **F6** adds a sixth in the Laptop Set, as in Finale.\n\n\
         These Finale keys do nothing yet. They are in the [backlog](backlog.md),\n\
-        marked Finale: **Ctrl+F** and **Ctrl+Shift+F** (flip a tie, and back), **6 to\n\
-        9** outside note input (programmable transpositions), **Ctrl+Alt+V** (paste\n\
-        several times) and **Ctrl+Shift+V** (paste through a filter). **H** (hide or\n\
+        marked Finale: **6 to 9** outside note input (programmable\n\
+        transpositions), **Ctrl+Alt+V** (paste several times) and **Ctrl+Shift+V**\n\
+        (paste through a filter). **H** (hide or\n\
         show) and **Alt+/** (flatten a beam) do nothing: Notare has neither.\n";
     out
 }
@@ -820,8 +845,6 @@ fn keys_waiting_for_the_backlog_do_nothing() {
     for profile in [Profile::FinaleSimple, Profile::FinaleLaptop] {
         for key in [
             k(With::Nothing, Letter('h')),
-            k(With::Ctrl, Letter('f')),
-            k(With::CtrlShift, Letter('f')),
             k(With::Alt, Symbol('/')),
             k(With::CtrlAlt, Letter('v')),
             k(With::CtrlShift, Letter('v')),

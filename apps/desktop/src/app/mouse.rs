@@ -216,7 +216,7 @@ impl Editor {
         // Otherwise select the event, or place the caret for note input.
         // Shift-click extends the selection to a passage.
         let strip = block.strip.as_ref().expect("not a header");
-        self.input.cursor.chord_note = None;
+        let chosen = self.input.cursor.chord_note.take();
         if shift
             && let Some(event) = &hit.event
             && let Some(range) = self.passage_to(&block.section, event)
@@ -231,6 +231,14 @@ impl Editor {
         );
         if let Some(event) = hit.event {
             self.input.cursor.selected = Some((block.section.clone(), event.clone()));
+            // A notehead of a chord is that note alone; clicked again, it is
+            // the whole chord.
+            let chord = strip.map.notes.iter().filter(|n| n.event == event).count() > 1;
+            self.input.cursor.chord_note = hit
+                .note
+                .filter(|_| chord)
+                .map(|note| (event.clone(), note))
+                .filter(|note| chosen.as_ref() != Some(note));
             if let Ok((loc, at)) =
                 notare_engine::input::locate(self.doc.score(), &block.section, &event)
             {

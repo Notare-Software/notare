@@ -629,6 +629,324 @@ pub const MET_AUGMENTATION_DOT: GlyphMetrics = GlyphMetrics {
     sw: (0.0, -0.2),
     ne: (0.4, 0.2),
 };
+pub const STRESS_ABOVE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE4B6,
+    advance: 0.94,
+    sw: (0.0, 0.02),
+    ne: (0.932, 0.948),
+};
+pub const STRESS_BELOW: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE4B7,
+    advance: 0.952,
+    sw: (0.016, -0.936),
+    ne: (0.944, 0.0),
+};
+pub const UNSTRESS_ABOVE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE4B8,
+    advance: 1.528,
+    sw: (0.0, 0.0),
+    ne: (1.528, 0.828),
+};
+pub const UNSTRESS_BELOW: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE4B9,
+    advance: 1.532,
+    sw: (0.004, -0.828),
+    ne: (1.532, 0.0),
+};
+pub const SCOOP: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE5D0,
+    advance: 1.272,
+    sw: (0.004, -1.492),
+    ne: (1.28, 0.052),
+};
+pub const PLOP: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE5E0,
+    advance: 1.172,
+    sw: (0.004, -0.06),
+    ne: (1.172, 1.488),
+};
+pub const FALL: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE5D7,
+    advance: 1.172,
+    sw: (0.004, -1.38),
+    ne: (1.172, 0.168),
+};
+pub const DOIT: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE5D4,
+    advance: 1.272,
+    sw: (0.004, -0.132),
+    ne: (1.28, 1.412),
+};
+pub const MUTE_CLOSED: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE5E5,
+    advance: 1.088,
+    sw: (0.0, 0.0),
+    ne: (1.088, 1.088),
+};
+pub const MUTE_OPEN: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE5E7,
+    advance: 1.22,
+    sw: (0.0, 0.0),
+    ne: (1.216, 1.216),
+};
+pub const DOWN_BOW: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE610,
+    advance: 1.248,
+    sw: (0.0, 0.0),
+    ne: (1.248, 1.272),
+};
+pub const UP_BOW: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE612,
+    advance: 1.0,
+    sw: (0.004, 0.004),
+    ne: (0.996, 1.98),
+};
+pub const HARMONIC: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE614,
+    advance: 0.8,
+    sw: (0.0, 0.0),
+    ne: (0.8, 0.8),
+};
+pub const SNAP_PIZZICATO: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE631,
+    advance: 0.8,
+    sw: (0.0, 0.0),
+    ne: (0.8, 1.2),
+};
+pub const TIME_SIG_COMMON: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE08A,
+    advance: 1.696,
+    sw: (0.02, -0.996),
+    ne: (1.696, 1.004),
+};
+pub const TIME_SIG_CUT: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE08B,
+    advance: 1.668,
+    sw: (0.0, -1.436),
+    ne: (1.672, 1.444),
+};
+pub const TIME_SIG_PLUS: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE08D,
+    advance: 1.016,
+    sw: (-0.004, -0.528),
+    ne: (1.016, 0.492),
+};
+pub const CROSS_BREVE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0A6,
+    advance: 2.184,
+    sw: (0.0, -0.62),
+    ne: (2.184, 0.62),
+};
+pub const CROSS_WHOLE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0A7,
+    advance: 1.508,
+    sw: (0.0, -0.5),
+    ne: (1.508, 0.5),
+};
+pub const CROSS_HALF: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0A8,
+    advance: 1.336,
+    sw: (0.0, -0.5),
+    ne: (1.336, 0.5),
+};
+pub const CROSS_BLACK: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0A9,
+    advance: 1.16,
+    sw: (0.0, -0.5),
+    ne: (1.16, 0.5),
+};
+pub const CIRCLE_CROSS_BREVE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0B0,
+    advance: 1.688,
+    sw: (0.0, -0.62),
+    ne: (1.688, 0.62),
+};
+pub const CIRCLE_CROSS_WHOLE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0B1,
+    advance: 0.996,
+    sw: (0.0, -0.5),
+    ne: (0.996, 0.5),
+};
+pub const CIRCLE_CROSS_HALF: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0B2,
+    advance: 1.0,
+    sw: (0.0, -0.5),
+    ne: (1.0, 0.5),
+};
+pub const CIRCLE_CROSS_BLACK: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0B3,
+    advance: 0.996,
+    sw: (0.0, -0.5),
+    ne: (0.996, 0.5),
+};
+pub const DIAMOND_BREVE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0D7,
+    advance: 2.304,
+    sw: (0.0, -0.62),
+    ne: (2.304, 0.62),
+};
+pub const DIAMOND_WHOLE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0D8,
+    advance: 1.664,
+    sw: (0.001, -0.564),
+    ne: (1.666, 0.564),
+};
+pub const DIAMOND_HALF: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0D9,
+    advance: 0.98,
+    sw: (0.0, -0.564),
+    ne: (0.98, 0.564),
+};
+pub const DIAMOND_BLACK: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0DB,
+    advance: 0.98,
+    sw: (0.0, -0.564),
+    ne: (0.98, 0.564),
+};
+pub const TRIANGLE_UP_BREVE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0BA,
+    advance: 1.932,
+    sw: (0.0, -0.62),
+    ne: (1.932, 0.62),
+};
+pub const TRIANGLE_UP_WHOLE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0BB,
+    advance: 1.276,
+    sw: (0.0, -0.5),
+    ne: (1.276, 0.5),
+};
+pub const TRIANGLE_UP_HALF: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0BC,
+    advance: 1.14,
+    sw: (0.0, -0.5),
+    ne: (1.14, 0.5),
+};
+pub const TRIANGLE_UP_BLACK: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0BE,
+    advance: 1.172,
+    sw: (0.0, -0.5),
+    ne: (1.172, 0.5),
+};
+pub const TRIANGLE_DOWN_BREVE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0C3,
+    advance: 1.932,
+    sw: (0.0, -0.62),
+    ne: (1.932, 0.62),
+};
+pub const TRIANGLE_DOWN_WHOLE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0C4,
+    advance: 1.276,
+    sw: (0.0, -0.5),
+    ne: (1.276, 0.5),
+};
+pub const TRIANGLE_DOWN_HALF: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0C5,
+    advance: 1.14,
+    sw: (0.0, -0.5),
+    ne: (1.14, 0.5),
+};
+pub const TRIANGLE_DOWN_BLACK: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0C7,
+    advance: 1.168,
+    sw: (0.0, -0.5),
+    ne: (1.168, 0.5),
+};
+pub const SQUARE_WHITE: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0B8,
+    advance: 1.252,
+    sw: (0.0, -0.5),
+    ne: (1.252, 0.5),
+};
+pub const SQUARE_BLACK: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0B9,
+    advance: 1.252,
+    sw: (0.0, -0.5),
+    ne: (1.252, 0.5),
+};
+pub const HEAD_PAREN_LEFT: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0F5,
+    advance: 0.292,
+    sw: (0.0, -0.724),
+    ne: (0.436, 0.724),
+};
+pub const HEAD_PAREN_RIGHT: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE0F6,
+    advance: 0.292,
+    sw: (-0.144, -0.724),
+    ne: (0.292, 0.724),
+};
+pub const TREMOLO_1: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE220,
+    advance: 0.6,
+    sw: (-0.6, -0.372),
+    ne: (0.6, 0.376),
+};
+pub const TREMOLO_2: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE221,
+    advance: 0.596,
+    sw: (-0.604, -0.748),
+    ne: (0.596, 0.748),
+};
+pub const TREMOLO_3: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE222,
+    advance: 0.6,
+    sw: (-0.6, -1.12),
+    ne: (0.6, 1.112),
+};
+pub const TREMOLO_4: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE223,
+    advance: 0.596,
+    sw: (-0.6, -1.48),
+    ne: (0.6, 1.496),
+};
+pub const TREMOLO_5: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE224,
+    advance: 0.596,
+    sw: (-0.604, -1.84),
+    ne: (0.6, 1.88),
+};
+pub const BUZZ_ROLL: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE22A,
+    advance: 0.624,
+    sw: (-0.62, -0.464),
+    ne: (0.624, 0.464),
+};
+pub const FINGERING_0: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xED10,
+    advance: 1.02,
+    sw: (0.08, -0.004),
+    ne: (0.94, 1.004),
+};
+pub const FINGERING_1: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xED11,
+    advance: 0.628,
+    sw: (0.08, 0.0),
+    ne: (0.548, 1.016),
+};
+pub const FINGERING_2: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xED12,
+    advance: 0.968,
+    sw: (0.08, -0.012),
+    ne: (0.888, 1.012),
+};
+pub const FINGERING_3: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xED13,
+    advance: 0.9,
+    sw: (0.08, 0.0),
+    ne: (0.82, 1.008),
+};
+pub const FINGERING_4: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xED14,
+    advance: 0.944,
+    sw: (0.08, 0.004),
+    ne: (0.864, 1.012),
+};
+pub const FINGERING_5: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xED15,
+    advance: 0.9,
+    sw: (0.08, 0.0),
+    ne: (0.82, 1.032),
+};
 
 /// Inter regular advance widths in em, sorted by code point.
 pub static INTER_REGULAR: &[(u32, f32)] = &[
