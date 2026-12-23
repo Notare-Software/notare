@@ -181,6 +181,7 @@ impl Editor {
                 transpose: 0,
                 device: 0,
                 landscape: false,
+                multi_bar_rests: true,
                 scroll: Vector::ZERO,
             },
             preview_cache: None,

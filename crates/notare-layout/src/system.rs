@@ -100,7 +100,7 @@ impl Engraver<'_, '_> {
             let y2 = pair[1].1 + shape(pair[1]).barline_top();
             for bi in line.from..line.to {
                 let bar = &self.bars[bi];
-                if bar.join_next {
+                if bar.joined_to_next() {
                     continue;
                 }
                 let x = line.end_x(self.bars, bi);

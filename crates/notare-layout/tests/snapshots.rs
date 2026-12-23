@@ -12,6 +12,25 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 struct Presets {
     devices: Vec<Device>,
+    parts: Vec<Part>,
+}
+
+/// One instrument of a fixture, read on its own.
+#[derive(Deserialize)]
+struct Part {
+    fixture: String,
+    target: String,
+}
+
+impl Presets {
+    /// What to lay out of a fixture: the full score, then its parts, each
+    /// with what its files are called.
+    fn targets(&self, fixture: &str) -> Vec<(String, Option<String>)> {
+        let parts = self.parts.iter().filter(|p| p.fixture == fixture);
+        std::iter::once((fixture.to_owned(), None))
+            .chain(parts.map(|p| (format!("{fixture}-{}", p.target), Some(p.target.clone()))))
+            .collect()
+    }
 }
 
 #[derive(Deserialize)]
@@ -41,23 +60,26 @@ fn layouts_match_snapshots() {
         let score = notare_model::load_str(&fs::read_to_string(&path).unwrap())
             .unwrap()
             .score;
-        for device in &presets.devices {
-            let options = notare_layout::Options {
-                viewport: Some(device.viewport),
-                ..notare_layout::Options::default()
-            };
-            let layout = notare_layout::layout(&score, &options);
-            let mut actual = serde_json::to_string(&layout).unwrap();
-            actual.push('\n');
-            let snapshot = root
-                .join("display-lists")
-                .join(format!("{name}-{}.json", device.name));
-            if update {
-                fs::write(&snapshot, &actual).unwrap();
-            } else if fs::read_to_string(&snapshot).ok().as_deref() != Some(actual.as_str()) {
-                failed.push(snapshot.display().to_string());
+        for (name, target) in presets.targets(name) {
+            for device in &presets.devices {
+                let options = notare_layout::Options {
+                    viewport: Some(device.viewport),
+                    target: target.clone(),
+                    ..notare_layout::Options::default()
+                };
+                let layout = notare_layout::layout(&score, &options);
+                let mut actual = serde_json::to_string(&layout).unwrap();
+                actual.push('\n');
+                let snapshot = root
+                    .join("display-lists")
+                    .join(format!("{name}-{}.json", device.name));
+                if update {
+                    fs::write(&snapshot, &actual).unwrap();
+                } else if fs::read_to_string(&snapshot).ok().as_deref() != Some(actual.as_str()) {
+                    failed.push(snapshot.display().to_string());
+                }
+                checked += 1;
             }
-            checked += 1;
         }
     }
     assert!(checked > 0);

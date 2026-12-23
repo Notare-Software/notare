@@ -19,10 +19,11 @@ void main() {
 
   testWidgets('renders every fixture', (tester) async {
     final out = Directory('build/goldens/flutter')..createSync(recursive: true);
-    for (final score in fixtureScores()) {
+    for (final target in targets()) {
       for (final device in devices()) {
         final layout = NotareCore.layout(
-          score.readAsStringSync(),
+          target.score.readAsStringSync(),
+          target: target.target,
           viewport: device.viewport,
         );
         final painter = DisplayListPainter(
@@ -51,7 +52,7 @@ void main() {
         picture.dispose();
 
         File(
-          '${out.path}/${fixtureName(score)}-${device.name}.png',
+          '${out.path}/${target.name}-${device.name}.png',
         ).writeAsBytesSync(bytes!);
       }
     }

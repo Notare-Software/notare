@@ -18,6 +18,7 @@ const GLIDE_MS = 450;
  * Attributes, matching the renderer inputs of the product spec:
  * - `target`: a view or instrument id; omit for the full score.
  * - `concert-pitch`: present to show Concert Pitch.
+ * - `multi-bar-rests`: `off` shows every empty bar in the part of one instrument.
  * - `transpose`: half steps up (+) or down (-).
  * - `layout`: `auto` (default, follows the viewer's orientation), `panorama` or `wrapped`.
  * - `zoom`: staff size multiplier.
@@ -68,7 +69,7 @@ export class NotareViewerElement extends HTMLElement {
   }
 
   static get observedAttributes(): string[] {
-    return ['staff-space', 'target', 'concert-pitch', 'transpose', 'layout', 'zoom', 'theme'];
+    return ['staff-space', 'target', 'concert-pitch', 'multi-bar-rests', 'transpose', 'layout', 'zoom', 'theme'];
   }
 
   connectedCallback(): void {
@@ -177,6 +178,7 @@ export class NotareViewerElement extends HTMLElement {
   get #options(): LayoutOptions {
     const options: LayoutOptions = {
       instrumentPitch: !this.hasAttribute('concert-pitch'),
+      multiBarRests: this.getAttribute('multi-bar-rests') !== 'off',
       viewport: this.#viewport,
     };
     const target = this.getAttribute('target');

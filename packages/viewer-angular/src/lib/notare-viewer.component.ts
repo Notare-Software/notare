@@ -50,6 +50,8 @@ export class NotareViewerComponent {
   readonly target = input<string | null>(null);
   /** `true` shows each instrument at the pitch its player reads; `false` shows Concert Pitch. */
   readonly instrumentPitch = input(true);
+  /** `true` draws the empty bars of one instrument's part as multi-bar rests. */
+  readonly multiBarRests = input(true);
   /** Half steps up (+) or down (-) for the whole piece. */
   readonly transpose = input(0);
   /** `auto` follows the orientation; `panorama` or `wrapped` force one. */
@@ -91,6 +93,7 @@ export class NotareViewerComponent {
       const el = this.viewer().nativeElement;
       setAttribute(el, 'target', this.target());
       setAttribute(el, 'concert-pitch', this.instrumentPitch() ? null : '');
+      setAttribute(el, 'multi-bar-rests', this.multiBarRests() ? null : 'off');
       setAttribute(el, 'transpose', this.transpose() ? String(this.transpose()) : null);
       setAttribute(el, 'layout', this.layout() === 'auto' ? null : this.layout());
       setAttribute(el, 'zoom', this.zoom() === null ? null : String(this.zoom()));

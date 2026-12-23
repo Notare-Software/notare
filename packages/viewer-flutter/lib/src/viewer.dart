@@ -82,6 +82,7 @@ class NotareViewer extends StatefulWidget {
     this.mode = LayoutMode.auto,
     this.zoom,
     this.staffSpace,
+    this.multiBarRests = true,
     this.theme = NotareTheme.system,
     this.controller,
     this.onPosition,
@@ -101,6 +102,7 @@ class NotareViewer extends StatefulWidget {
     this.mode = LayoutMode.auto,
     this.zoom,
     this.staffSpace,
+    this.multiBarRests = true,
     this.theme = NotareTheme.system,
     this.controller,
     this.onPosition,
@@ -123,6 +125,7 @@ class NotareViewer extends StatefulWidget {
        transpose = 0,
        mode = LayoutMode.panorama,
        zoom = null,
+       multiBarRests = true,
        controller = null,
        onPosition = null,
        onSectionChange = null,
@@ -156,6 +159,10 @@ class NotareViewer extends StatefulWidget {
 
   /// Logical pixels per staff space, overriding the automatic size and zoom.
   final double? staffSpace;
+
+  /// `true` draws the empty bars of one instrument's part as multi-bar rests.
+  /// The full score and views always show every bar.
+  final bool multiBarRests;
 
   /// Colours.
   final NotareTheme theme;
@@ -215,7 +222,8 @@ class _NotareViewerState extends State<NotareViewer>
         oldWidget.transpose != widget.transpose ||
         oldWidget.mode != widget.mode ||
         oldWidget.zoom != widget.zoom ||
-        oldWidget.staffSpace != widget.staffSpace) {
+        oldWidget.staffSpace != widget.staffSpace ||
+        oldWidget.multiBarRests != widget.multiBarRests) {
       _layoutKey = null;
     }
     _wire();
@@ -252,6 +260,7 @@ class _NotareViewerState extends State<NotareViewer>
               viewport: viewport,
               zoom: w.zoom,
               staffSpace: w.staffSpace,
+              multiBarRests: w.multiBarRests,
             )
           : NotareCore.layout(
               w.score!,
@@ -262,6 +271,7 @@ class _NotareViewerState extends State<NotareViewer>
               viewport: viewport,
               zoom: w.zoom,
               staffSpace: w.staffSpace,
+              multiBarRests: w.multiBarRests,
             );
       _layout = layout;
       _error = null;

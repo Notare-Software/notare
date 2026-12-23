@@ -18,6 +18,7 @@ use notare_model::{
 };
 
 use crate::Options;
+use crate::bar_rests::{self, BarRest};
 use crate::tab::{self, Fret};
 use crate::text::text_width;
 
@@ -190,6 +191,8 @@ pub(crate) struct BarPlan<'a> {
     pub end_barline: BarlineType,
     /// The next bar completes this one (a merged pick-up): no barline, no line break.
     pub join_next: bool,
+    /// Its place in a multi-bar rest.
+    pub rest: Option<BarRest>,
     /// Events per shown staff.
     pub cells: Vec<Vec<Ev<'a>>>,
     /// Column positions: (section time, x from the content start). The last
@@ -246,6 +249,12 @@ impl BarPlan<'_> {
                 a.1 + (b.1 - a.1) * t
             }
         }
+    }
+
+    /// The next bar belongs to this one: they share a line, with no barline
+    /// between them.
+    pub fn joined_to_next(&self) -> bool {
+        self.join_next || self.rest.is_some_and(BarRest::goes_on)
     }
 
     /// True when every shown event on the staff is a rest.
@@ -450,6 +459,7 @@ pub(crate) fn plan<'a>(
             double_before,
             end_barline,
             join_next,
+            rest: None,
             cells,
             cols: Vec::new(),
             new_clefs,
@@ -460,6 +470,9 @@ pub(crate) fn plan<'a>(
         };
         space_bar(score, &mut bar, performed, staves, options);
         bars.push(bar);
+    }
+    if bar_rests::shown(score, options) {
+        bar_rests::join(&mut bars, staves);
     }
     bars
 }

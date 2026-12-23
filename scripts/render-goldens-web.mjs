@@ -15,10 +15,10 @@ const types = { '.js': 'text/javascript', '.wasm': 'application/wasm', '.woff2':
 const page = `<!doctype html><meta charset="utf-8"><body style="margin:0"><canvas id="c"></canvas>
 <script type="module">
   import { layoutScore, loadFonts, paintDisplayList } from '/packages/viewer-core/dist/index.js';
-  window.render = async (name, device) => {
+  window.render = async (name, target, device) => {
     await loadFonts();
     const score = await (await fetch('/fixtures/' + name + '.notare.json')).text();
-    const layout = await layoutScore(score, { viewport: device.viewport });
+    const layout = await layoutScore(score, { viewport: device.viewport, ...(target ? { target } : {}) });
     const list = layout.displayList;
     const s = layout.staffSpace * device.pixelRatio, c = document.getElementById('c');
     c.width = Math.round(list.width * s);
@@ -66,12 +66,17 @@ try {
     .filter((f) => f.endsWith('.notare.json'))
     .map((f) => f.replace('.notare.json', ''))
     .sort();
-  const { devices } = JSON.parse(readFileSync(join(root, 'fixtures/goldens/devices.json'), 'utf8'));
-  for (const name of names) {
+  const { devices, parts } = JSON.parse(readFileSync(join(root, 'fixtures/goldens/devices.json'), 'utf8'));
+  // Each score, then the parts of it that are read alone.
+  const targets = names.flatMap((name) => [
+    [name, null, name],
+    ...parts.filter((p) => p.fixture === name).map((p) => [name, p.target, `${name}-${p.target}`]),
+  ]);
+  for (const [name, target, file] of targets) {
     for (const device of devices) {
-      const dataUrl = await tab.evaluate(([n, d]) => window.render(n, d), [name, device]);
-      writeFileSync(join(out, `${name}-${device.name}.png`), Buffer.from(dataUrl.split(',')[1], 'base64'));
-      console.log(`rendered ${name}-${device.name}.png`);
+      const dataUrl = await tab.evaluate(([n, t, d]) => window.render(n, t, d), [name, target, device]);
+      writeFileSync(join(out, `${file}-${device.name}.png`), Buffer.from(dataUrl.split(',')[1], 'base64'));
+      console.log(`rendered ${file}-${device.name}.png`);
     }
   }
 } finally {

@@ -7,6 +7,7 @@
 //! The viewer joins every arrangement entry in performance order, so linked
 //! repeats and alternate endings are written out in place.
 
+mod bar_rests;
 mod check;
 mod curves;
 pub mod diagram;
@@ -100,6 +101,9 @@ pub struct Options {
     pub zoom: Option<f32>,
     /// Pixels per staff space, overriding the automatic size and zoom.
     pub staff_space: Option<f32>,
+    /// Draw the empty bars of a part as multi-bar rests. Only when `target` is
+    /// an instrument; the full score and views always show every bar.
+    pub multi_bar_rests: bool,
 }
 
 impl Default for Options {
@@ -113,6 +117,7 @@ impl Default for Options {
             device: None,
             zoom: None,
             staff_space: None,
+            multi_bar_rests: true,
         }
     }
 }

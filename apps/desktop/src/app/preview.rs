@@ -19,6 +19,8 @@ pub struct PreviewState {
     pub device: usize,
     /// Landscape (Panorama) rather than portrait (Wrapped).
     pub landscape: bool,
+    /// Multi-bar rests in the part of one instrument.
+    pub multi_bar_rests: bool,
     /// Scroll inside the device.
     pub scroll: Vector,
 }
@@ -33,6 +35,10 @@ impl Editor {
             }
             PreviewMessage::Device(d) => {
                 self.preview.device = d;
+                self.preview.scroll = Vector::ZERO;
+            }
+            PreviewMessage::MultiBarRests(on) => {
+                self.preview.multi_bar_rests = on;
                 self.preview.scroll = Vector::ZERO;
             }
             PreviewMessage::Landscape(l) => {
@@ -55,11 +61,12 @@ impl Editor {
             (w, h)
         };
         let key = self.doc.revision();
-        let fresh = matches!(&self.preview_cache, Some((k, p, _, _)) if *k == key && p.target == self.preview.target && p.transpose == self.preview.transpose && p.device == self.preview.device && p.landscape == self.preview.landscape);
+        let fresh = matches!(&self.preview_cache, Some((k, p, _, _)) if *k == key && p.target == self.preview.target && p.transpose == self.preview.transpose && p.device == self.preview.device && p.landscape == self.preview.landscape && p.multi_bar_rests == self.preview.multi_bar_rests);
         if !fresh {
             let options = notare_layout::Options {
                 target: self.preview.target.clone(),
                 transpose: self.preview.transpose,
+                multi_bar_rests: self.preview.multi_bar_rests,
                 instrument_pitch: self.input.prefs.instrument_pitch,
                 viewport: Some(notare_layout::Viewport {
                     width: device.0,
@@ -95,6 +102,7 @@ impl Editor {
             revision: key
                 ^ (self.preview.device as u64) << 50
                 ^ u64::from(self.preview.landscape) << 55
+                ^ u64::from(self.preview.multi_bar_rests) << 56
                 ^ ((self.preview.transpose + 20) as u64 * 7919)
                 ^ self
                     .preview

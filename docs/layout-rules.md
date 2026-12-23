@@ -112,6 +112,22 @@ squeezed.
 - **A tie** goes on the side away from the stem, unless its side is set. Let
   ring draws a short tie that leads to no note.
 
+## Multi-bar rests
+
+Only in the part of one instrument, unless the reader turns them off.
+
+- Two or more full bars with nothing in them but rests become one bar 11 sp
+  wide: a line 0.7 sp thick on the middle of the staff between two thin ones,
+  1.2 sp from the barlines, with the number of bars in time signature digits
+  above the staff.
+- A section name, a Rehearsal Mark, system text, a tempo mark, a barline other
+  than a single one and a new key, time signature or clef start a new rest.
+- A bar stays by itself when the part shows something in it: a Chord Symbol, a
+  text, a fermata or a line such as a hairpin. So do a pick-up and a bar of an
+  irregular length.
+- Every bar keeps an equal share of the width, and a line never breaks inside a
+  rest.
+
 ## Time signatures
 
 Every staff shows its time signature on one vertical line, past the widest key

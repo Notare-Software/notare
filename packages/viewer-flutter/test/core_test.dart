@@ -14,13 +14,14 @@ void main() {
     expect(NotareCore.schemaVersion, 1);
   });
 
-  for (final score in fixtureScores()) {
+  for (final target in targets()) {
     for (final device in devices()) {
-      final name = '${fixtureName(score)} on ${device.name}';
+      final name = '${target.name} on ${device.name}';
       test('lays out $name exactly like the native core', () {
         final json = api.layout(
-          scoreJson: score.readAsStringSync(),
+          scoreJson: target.score.readAsStringSync(),
           optionsJson: jsonEncode({
+            'target': ?target.target,
             'viewport': {
               'width': device.viewport.width,
               'height': device.viewport.height,
@@ -29,10 +30,11 @@ void main() {
         );
         expect(
           jsonDecode(json),
-          jsonDecode(snapshotFor(score, device).readAsStringSync()),
+          jsonDecode(snapshotFor(target, device).readAsStringSync()),
         );
         final layout = NotareCore.layout(
-          score.readAsStringSync(),
+          target.score.readAsStringSync(),
+          target: target.target,
           viewport: device.viewport,
         );
         expect(layout.displayList.items, isNotEmpty);

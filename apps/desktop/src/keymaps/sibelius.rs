@@ -41,6 +41,11 @@ fn window_keys() -> Vec<(KeyPress, Cmd)> {
         (press(KeyCode::Letter('y'), true, true, false), RedoHistory),
         (press(KeyCode::Digit(0), false, true, false), Fit),
         (press(KeyCode::Digit(1), false, true, false), Zoom100),
+        // Use Multirests in Sibelius.
+        (
+            press(KeyCode::Letter('m'), true, true, false),
+            MultiBarRests,
+        ),
         // Sibelius leaves Alt+E free.
         (press(KeyCode::Letter('e'), false, false, true), MakeEndings),
     ]

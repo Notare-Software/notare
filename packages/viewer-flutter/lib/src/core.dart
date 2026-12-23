@@ -34,6 +34,8 @@ abstract final class NotareCore {
   /// whole piece by half steps. [viewport] is the viewer's size in logical
   /// pixels: it picks Panorama (landscape) or Wrapped (portrait), the staff
   /// size and the line width, unless [mode] or [staffSpace] say otherwise.
+  /// [multiBarRests] draws the empty bars of one instrument's part as
+  /// multi-bar rests; the full score and views always show every bar.
   /// Throws a [FormatException] when the score cannot be read.
   static NotareLayout layout(
     String scoreJson, {
@@ -44,6 +46,7 @@ abstract final class NotareCore {
     ({double width, double height})? viewport,
     double? zoom,
     double? staffSpace,
+    bool multiBarRests = true,
   }) => _layout(
     (options) => api.layout(scoreJson: scoreJson, optionsJson: options),
     _options(
@@ -54,6 +57,7 @@ abstract final class NotareCore {
       viewport,
       zoom,
       staffSpace,
+      multiBarRests,
     ),
   );
 
@@ -68,6 +72,7 @@ abstract final class NotareCore {
     ({double width, double height})? viewport,
     double? zoom,
     double? staffSpace,
+    bool multiBarRests = true,
   }) => _layout(
     (options) => api.layoutBytes(bytes: bytes, optionsJson: options),
     _options(
@@ -78,6 +83,7 @@ abstract final class NotareCore {
       viewport,
       zoom,
       staffSpace,
+      multiBarRests,
     ),
   );
 
@@ -102,6 +108,7 @@ abstract final class NotareCore {
     ({double width, double height})? viewport,
     double? zoom,
     double? staffSpace,
+    bool multiBarRests,
   ) => jsonEncode({
     'target': ?target,
     'instrumentPitch': instrumentPitch,
@@ -111,6 +118,7 @@ abstract final class NotareCore {
       'viewport': {'width': viewport.width, 'height': viewport.height},
     'zoom': ?zoom,
     'staffSpace': ?staffSpace,
+    'multiBarRests': multiBarRests,
   });
 
   static NotareLayout _layout(

@@ -185,6 +185,8 @@ fn strip(score: &Score, section_id: &str, entry: Option<usize>, options: &BoardO
         layout: LayoutMode::Panorama,
         instrument_pitch: options.instrument_pitch,
         staff_space: Some(1.0),
+        // Every bar can be edited.
+        multi_bar_rests: false,
         ..Default::default()
     };
     let (layout, map) = notare_layout::layout_for_editor(&sub, &layout_options);

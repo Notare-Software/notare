@@ -145,6 +145,7 @@ pub enum Icon {
     TransposeSection,
     /// Notare `wrapped`.
     Wrapped,
+    MultiBarRest,
 }
 
 impl Icon {
@@ -219,6 +220,7 @@ impl Icon {
             Icon::Shelf => include_bytes!("../icons/notare/shelf.svg"),
             Icon::Slur => include_bytes!("../icons/notare/slur.svg"),
             Icon::TransposeSection => include_bytes!("../icons/notare/transpose-section.svg"),
+            Icon::MultiBarRest => include_bytes!("../icons/notare/multi-bar-rest.svg"),
             Icon::Wrapped => include_bytes!("../icons/notare/wrapped.svg"),
         }
     }

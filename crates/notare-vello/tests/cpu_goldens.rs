@@ -10,6 +10,25 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 struct Presets {
     devices: Vec<Device>,
+    parts: Vec<Part>,
+}
+
+/// One instrument of a fixture, read on its own.
+#[derive(Deserialize)]
+struct Part {
+    fixture: String,
+    target: String,
+}
+
+impl Presets {
+    /// What to lay out of a fixture: the full score, then its parts, each
+    /// with what its files are called.
+    fn targets(&self, fixture: &str) -> Vec<(String, Option<String>)> {
+        let parts = self.parts.iter().filter(|p| p.fixture == fixture);
+        std::iter::once((fixture.to_owned(), None))
+            .chain(parts.map(|p| (format!("{fixture}-{}", p.target), Some(p.target.clone()))))
+            .collect()
+    }
 }
 
 #[derive(Deserialize)]
@@ -49,29 +68,34 @@ fn cpu_backend_matches_the_golden_images() {
         let score = notare_model::load_str(&std::fs::read_to_string(&path).unwrap())
             .unwrap()
             .score;
-        for device in &presets.devices {
-            let file = format!("{name}-{}.png", device.name);
-            let Ok(reference) = std::fs::read(fixtures.join("goldens").join(&file)) else {
-                continue;
-            };
-            let options = notare_layout::Options {
-                viewport: Some(device.viewport),
-                ..Default::default()
-            };
-            let layout = notare_layout::layout(&score, &options);
-            let staff_space = f64::from(layout.staff_space * device.pixel_ratio);
-            let image = notare_vello::render_image_cpu(&layout.display_list, staff_space);
-            std::fs::write(out.join(&file), image.to_png()).unwrap();
-            let expected = notare_vello::compare::read_png(&reference).unwrap();
-            match notare_vello::compare::compare(&expected, &image) {
-                None => failures.push(format!(
-                    "{file}: size {}x{}, expected {}x{}",
-                    image.width, image.height, expected.width, expected.height
-                )),
-                Some(c) if !c.ok() => failures.push(format!("{file}: {c:?}")),
-                Some(c) => println!("ok {file}: {} of {} ink pixels differ", c.mismatched, c.ink),
+        for (name, target) in presets.targets(&name) {
+            for device in &presets.devices {
+                let file = format!("{name}-{}.png", device.name);
+                let Ok(reference) = std::fs::read(fixtures.join("goldens").join(&file)) else {
+                    continue;
+                };
+                let options = notare_layout::Options {
+                    viewport: Some(device.viewport),
+                    target: target.clone(),
+                    ..Default::default()
+                };
+                let layout = notare_layout::layout(&score, &options);
+                let staff_space = f64::from(layout.staff_space * device.pixel_ratio);
+                let image = notare_vello::render_image_cpu(&layout.display_list, staff_space);
+                std::fs::write(out.join(&file), image.to_png()).unwrap();
+                let expected = notare_vello::compare::read_png(&reference).unwrap();
+                match notare_vello::compare::compare(&expected, &image) {
+                    None => failures.push(format!(
+                        "{file}: size {}x{}, expected {}x{}",
+                        image.width, image.height, expected.width, expected.height
+                    )),
+                    Some(c) if !c.ok() => failures.push(format!("{file}: {c:?}")),
+                    Some(c) => {
+                        println!("ok {file}: {} of {} ink pixels differ", c.mismatched, c.ink)
+                    }
+                }
+                checked += 1;
             }
-            checked += 1;
         }
     }
     assert!(checked >= 12, "only {checked} images checked");

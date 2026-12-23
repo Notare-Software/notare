@@ -23,25 +23,31 @@ fn all_problems() -> Vec<String> {
         let score = notare_model::load_str(&std::fs::read_to_string(&path).unwrap())
             .unwrap()
             .score;
-        for (w, h) in [
-            (1280.0, 800.0),
-            (800.0, 1280.0),
-            (390.0, 844.0),
-            (844.0, 390.0),
-        ] {
-            for mode in [LayoutMode::Panorama, LayoutMode::Wrapped] {
-                let options = Options {
-                    viewport: Some(Viewport {
-                        width: w,
-                        height: h,
-                    }),
-                    layout: mode,
-                    ..Options::default()
-                };
-                let mut checks = Vec::new();
-                layout_with(&score, &options, Some(&mut checks));
-                for p in check::problems(&checks) {
-                    found.push(format!("{name} {mode:?} {w}x{h}: {p}"));
+        // The full score, then the part of every instrument.
+        let parts = score.instruments.iter().map(|i| Some(i.id.clone()));
+        let targets: Vec<_> = std::iter::once(None).chain(parts).collect();
+        for target in &targets {
+            for (w, h) in [
+                (1280.0, 800.0),
+                (800.0, 1280.0),
+                (390.0, 844.0),
+                (844.0, 390.0),
+            ] {
+                for mode in [LayoutMode::Panorama, LayoutMode::Wrapped] {
+                    let options = Options {
+                        viewport: Some(Viewport {
+                            width: w,
+                            height: h,
+                        }),
+                        layout: mode,
+                        target: target.clone(),
+                        ..Options::default()
+                    };
+                    let mut checks = Vec::new();
+                    layout_with(&score, &options, Some(&mut checks));
+                    for p in check::problems(&checks) {
+                        found.push(format!("{name} {target:?} {mode:?} {w}x{h}: {p}"));
+                    }
                 }
             }
         }

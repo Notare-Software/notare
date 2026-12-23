@@ -255,6 +255,7 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                 vec![S(vec![Device(0), Device(1), Device(2)])],
             ),
             group("Pitch", vec![L(ConcertPitch)]),
+            group("Parts", vec![L(MultiBarRests)]),
             group(
                 "Zoom",
                 vec![S(vec![ZoomIn, ZoomOut]), S(vec![Fit, Zoom100])],

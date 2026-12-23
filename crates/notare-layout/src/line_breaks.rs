@@ -83,10 +83,11 @@ impl Engraver<'_, '_> {
                 } else {
                     bar_width(&self.bars[to])
                 };
-                // Keep a merged pick-up with the bar it completes.
+                // Keep a merged pick-up with the bar it completes, and a
+                // multi-bar rest whole.
                 let mut group_end = to + 1;
                 let mut group_w = w;
-                while group_end < n && self.bars[group_end - 1].join_next {
+                while group_end < n && self.bars[group_end - 1].joined_to_next() {
                     group_w += bar_width(&self.bars[group_end]);
                     group_end += 1;
                 }

@@ -32,10 +32,16 @@ lays the song out again and keeps the current place.
 | View or instrument to show | `target` | `target` | `target` | Full score |
 | Concert Pitch | `concert-pitch` (present) | `instrumentPitch` (`false`) | `instrumentPitch: false` | Instrument Pitch |
 | Transpose, half steps | `transpose` | `transpose` | `transpose` | 0 |
+| Multi-bar rests in the part of one instrument | `multi-bar-rests`: `off` for none | `multiBarRests` | `multiBarRests` | On |
 | Layout | `layout`: `auto`, `panorama`, `wrapped` | `layout` | `mode: LayoutMode.…` | `auto` |
 | Staff size multiplier | `zoom` | `zoom` | `zoom` | Automatic |
 | Pixels per staff space | `staff-space` | `staffSpace` | `staffSpace` | Automatic |
 | Theme | `theme`: `system`, `light`, `dark`, `sepia` | `theme` | `theme: NotareTheme.…` | `system` |
+
+With an instrument as the `target`, its empty bars are joined into multi-bar
+rests. The full score and views always show every bar. Auto-scroll crosses a
+rest in its real time, `position` counts its bars, and `jumpTo` finds a bar
+inside it.
 
 `scoreInfo` (web) and `NotareCore.scoreInfo` (Flutter) return the title
 block, the key after transposing, and the views and instruments a reader can

@@ -190,6 +190,23 @@ try {
     await tab.evaluate(() => { window.events = []; document.getElementById('v').score = '{"format":"x"}'; });
     await tab.waitForFunction(() => window.events.some((e) => e[0] === 'error'));
   });
+
+  await check('one instrument alone joins its long rests, unless they are turned off', async () => {
+    await tab.evaluate(() => {
+      const v = document.getElementById('v');
+      v.setAttribute('layout', 'panorama');
+      v.setAttribute('target', 'i-fl');
+      return window.load('winter-roads');
+    });
+    await settle();
+    const joined = await state();
+    // A jump to a bar inside a rest.
+    assert.ok(await tab.evaluate(() => document.getElementById('v').jumpTo({ bar: 4 })));
+    assert.equal((await state()).position.bar, 4);
+    await tab.evaluate(() => document.getElementById('v').setAttribute('multi-bar-rests', 'off'));
+    await settle();
+    assert.ok((await state()).width > 1.5 * joined.width);
+  });
 } finally {
   await browser.close();
   server.close();
