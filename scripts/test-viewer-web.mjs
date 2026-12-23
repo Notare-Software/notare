@@ -186,6 +186,28 @@ try {
     await tab.evaluate(() => document.getElementById('v').style.removeProperty('--notare-page'));
   });
 
+  await check('another score starts at its beginning, paused, even while playing', async () => {
+    await tab.evaluate(() => {
+      const v = document.getElementById('v');
+      v.setAttribute('layout', 'panorama');
+      v.jumpTo({ section: 'a-verse2' });
+      v.play();
+    });
+    await tab.waitForTimeout(700);
+    const before = await state();
+    assert.ok(before.playing && before.scrollLeft > 0);
+    await tab.evaluate(async () => {
+      window.previous = document.getElementById('v').layout;
+      await window.load('winter-roads');
+    });
+    await tab.waitForFunction(() => document.getElementById('v').layout !== window.previous);
+    await settle();
+    const after = await state();
+    assert.equal(after.playing, false);
+    assert.equal(after.position.ms, 0);
+    assert.equal(after.scrollLeft, 0);
+  });
+
   await check('a bad score emits error', async () => {
     await tab.evaluate(() => { window.events = []; document.getElementById('v').score = '{"format":"x"}'; });
     await tab.waitForFunction(() => window.events.some((e) => e[0] === 'error'));

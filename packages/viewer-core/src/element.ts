@@ -48,6 +48,8 @@ export class NotareViewerElement extends HTMLElement {
   #frame = 0;
   #glide: { from: number; to: number; axis: 'left' | 'top'; start: number } | null = null;
   #lastLine = -1;
+  /** Another score is being laid out: show it from its beginning. */
+  #toStart = false;
   #viewportKey = '';
   #resize: ResizeObserver | null = null;
   readonly #canvas: HTMLCanvasElement;
@@ -98,7 +100,14 @@ export class NotareViewerElement extends HTMLElement {
     return this.#score;
   }
 
+  /** Another score starts at its beginning, paused. Setting the same one again keeps the place. */
   set score(score: ScoreSource | null) {
+    if (score !== this.#score) {
+      this.#playback?.pause();
+      this.#playback = null;
+      this.#glide = null;
+      this.#toStart = true;
+    }
     this.#score = score;
     void this.#relayout();
   }
@@ -229,6 +238,11 @@ export class NotareViewerElement extends HTMLElement {
       }
     }
     await this.#paint();
+    if (request !== this.#request) return;
+    if (this.#toStart) {
+      this.#toStart = false;
+      this.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+    }
     this.#lastLine = -1;
     this.#follow(false);
   }
