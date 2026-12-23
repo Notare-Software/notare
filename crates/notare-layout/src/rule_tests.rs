@@ -303,3 +303,22 @@ fn time_signatures_line_up_whatever_the_key() {
     assert_eq!(xs.len(), 8);
     assert!(xs.iter().all(|x| (x - xs[0]).abs() < 0.01), "{xs:?}");
 }
+
+/// A clef change on notation is not drawn on the tab staff that follows it.
+#[test]
+fn tab_shows_no_clef_changes() {
+    let mut score = porch_jam();
+    let section = score.sections.values_mut().next().unwrap();
+    let staff = section.staves.get_mut("s-uke").unwrap();
+    staff.clef_changes.push(notare_model::ClefChange {
+        at: notare_model::Fraction::new(1, 1),
+        clef: notare_model::Clef::Bass,
+        extra: Default::default(),
+    });
+    let list = layout_panorama(&score, &Options::default());
+    // The small bass clef.
+    let clefs = list.items.iter().filter(
+        |i| matches!(i, Item::Glyph { codepoint, .. } if [0xE062, 0xE07C].contains(codepoint)),
+    );
+    assert_eq!(clefs.count(), 1);
+}

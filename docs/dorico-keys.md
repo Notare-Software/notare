@@ -117,6 +117,20 @@ This page is generated; see `apps/desktop/src/cheat_sheet.rs`.
 | More of the same: the bar, the staff, every staff | `Ctrl+Shift+A` |
 | Clear the selection | `Ctrl+D` |
 
+## On a tab staff
+
+These keys are different there, during note input. The others work as
+above: Space moves on.
+
+| | Keys |
+| --- | --- |
+| Enter a fret on the string; two digits typed quickly are one fret | `0` to `9` |
+| The same, with a keypad | `Keypad 0` to `Keypad 9` |
+| Enter a note by name, at its lowest fret on the string | `A` to `G` |
+| Go to the string above or below, then to the next staff | `Up`, `Down` |
+| A longer duration | `=` |
+| A shorter duration | `-` |
+
 ## Window
 
 | | Keys |

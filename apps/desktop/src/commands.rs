@@ -88,6 +88,10 @@ pub enum Cmd {
     InstrumentUp,
     /// Move the selected staff's instrument down.
     InstrumentDown,
+    /// Add a tab staff to the selected guitar or bass, or remove it.
+    TabStaff,
+    /// Show the selected guitar or bass on a tab staff alone.
+    TabOnly,
 
     // ---- Note input
     /// Start or stop note input.
@@ -153,6 +157,10 @@ pub enum Cmd {
     MoveStaffUp,
     /// Move the selection to the staff below.
     MoveStaffDown,
+    /// Play the selected note on the next higher string.
+    StringUp,
+    /// Play the selected note on the next lower string.
+    StringDown,
     /// A Keypad layout: 7 to 11 (its function key).
     PadLayout(u8),
     /// The next Keypad layout (keypad +).
@@ -545,6 +553,8 @@ impl Cmd {
             RemoveInstrument,
             InstrumentUp,
             InstrumentDown,
+            TabStaff,
+            TabOnly,
             NoteInput,
             Insert,
             Keypad,
@@ -581,6 +591,8 @@ impl Cmd {
             SwapVoices,
             MoveStaffUp,
             MoveStaffDown,
+            StringUp,
+            StringDown,
             PadLayout(7),
             PadLayout(8),
             PadLayout(9),

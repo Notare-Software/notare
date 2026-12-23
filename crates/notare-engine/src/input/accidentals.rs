@@ -128,7 +128,12 @@ impl NoteInput {
     }
 
     /// The note, chord or stored rest that starts at a place.
-    fn event_at<'a>(&self, score: &'a Score, loc: &Loc, at: Fraction) -> Option<&'a Event> {
+    pub(super) fn event_at<'a>(
+        &self,
+        score: &'a Score,
+        loc: &Loc,
+        at: Fraction,
+    ) -> Option<&'a Event> {
         let content = score.sections.get(&loc.section)?.staves.get(&loc.staff)?;
         let voice = content.voices.get(loc.voice)?;
         voice

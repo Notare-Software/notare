@@ -72,6 +72,22 @@ pub(super) fn add_instrument(
     Ok(out)
 }
 
+/// Removes what the sections hold for a staff that is gone.
+pub(super) fn forget_staff(score: &mut Score, staff: &str) {
+    for section in score.sections.values_mut() {
+        if let Some(content) = section.staves.shift_remove(staff) {
+            let gone: Vec<String> = content
+                .voices
+                .iter()
+                .flatten()
+                .map(|e| e.id.clone())
+                .collect();
+            forget_events(section, &gone);
+        }
+        section.texts.retain(|t| t.staff.as_deref() != Some(staff));
+    }
+}
+
 pub(super) fn remove_instrument(score: &mut Score, id: String) -> Result<Outcome, EditError> {
     let index = score
         .instruments
@@ -80,20 +96,7 @@ pub(super) fn remove_instrument(score: &mut Score, id: String) -> Result<Outcome
         .ok_or_else(|| EditError::NotFound(id.clone()))?;
     let inst = score.instruments.remove(index);
     for staff in &inst.staves {
-        for section in score.sections.values_mut() {
-            if let Some(content) = section.staves.shift_remove(&staff.id) {
-                let gone: Vec<String> = content
-                    .voices
-                    .iter()
-                    .flatten()
-                    .map(|e| e.id.clone())
-                    .collect();
-                forget_events(section, &gone);
-            }
-            section
-                .texts
-                .retain(|t| t.staff.as_deref() != Some(&staff.id));
-        }
+        forget_staff(score, &staff.id);
     }
     for section in score.sections.values_mut() {
         section.hidden_instruments.retain(|i| *i != id);

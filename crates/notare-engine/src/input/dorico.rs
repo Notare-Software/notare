@@ -189,6 +189,31 @@ impl NoteInput {
         }
     }
 
+    /// The keys that work differently on a tab staff: numbers type frets, `=`
+    /// and `-` change the duration, and Up and Down go through the strings
+    /// before they leave the staff.
+    pub(super) fn dorico_tab(
+        &mut self,
+        doc: &mut Document,
+        key: KeyPress,
+        tab: &TabCaret,
+        last: Option<&tab::Digit>,
+    ) -> Option<Result<Effect, EditError>> {
+        use KeyCode::*;
+        if key.mods != Mods::default() {
+            return None;
+        }
+        match key.code {
+            Digit(d) | Pad(PadKey::Digit(d)) => Some(self.type_fret(doc, tab, d, last)),
+            Symbol(c @ ('=' | '-')) => Some(self.step_duration(doc, c == '=')),
+            Letter(c @ 'a'..='g') if self.active => Some(self.tab_letter(doc, tab, c)),
+            Up | Down if self.active => self
+                .step_string(doc.score(), tab, key.code == Up)
+                .then_some(Ok(Effect::State)),
+            _ => None,
+        }
+    }
+
     /// Shift+N and Return: note input on or off, starting at the selection.
     fn toggle_input(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
         if self.active {
@@ -551,11 +576,11 @@ impl NoteInput {
     /// Up and Down: the staff above or below; with Ctrl or Cmd, the top or
     /// bottom one.
     fn step_staff(&mut self, score: &Score, up: bool, outer: bool) -> Effect {
-        let staves = all_staves(score);
-        let Some(c) = &mut self.cursor.caret else {
+        let staves = tab::shown_staves(score);
+        if self.cursor.caret.is_none() {
             return Effect::Unhandled;
-        };
-        let i = staves.iter().position(|s| *s == c.loc.staff).unwrap_or(0);
+        }
+        let i = self.staff_index(score, &staves);
         let last = staves.len().saturating_sub(1);
         let to = match (up, outer) {
             (true, true) => 0,
@@ -564,9 +589,12 @@ impl NoteInput {
             (false, false) => (i + 1).min(last),
         };
         if to != i {
-            c.loc.staff.clone_from(&staves[to]);
-            c.loc.voice = 0;
-            c.pitch = None;
+            let staff = self.enter_staff(score, &staves[to], None);
+            if let Some(c) = &mut self.cursor.caret {
+                c.loc.staff = staff;
+                c.loc.voice = 0;
+                c.pitch = None;
+            }
             self.select_before_caret(score);
         }
         Effect::State
@@ -576,7 +604,7 @@ impl NoteInput {
 
     /// Ctrl+Up and Down: the note at this place on the top or bottom staff.
     fn outer_staff(&mut self, doc: &mut Document, up: bool) -> Result<Effect, EditError> {
-        for _ in 0..all_staves(doc.score()).len() * 8 {
+        for _ in 0..music_staves(doc.score()).len() * 8 {
             let before = (self.cursor.selected.clone(), self.cursor.chord_note.clone());
             self.chord_or_staff(doc, up)?;
             if before == (self.cursor.selected.clone(), self.cursor.chord_note.clone()) {
@@ -614,7 +642,7 @@ impl NoteInput {
                 whole
             } else {
                 Range {
-                    staves: all_staves(score),
+                    staves: music_staves(score),
                     ..whole
                 }
             },

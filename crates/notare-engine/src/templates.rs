@@ -1,8 +1,8 @@
 //! Starting points for new scores, and the instruments the editor can add.
 
 use notare_model::{
-    Bracket, BracketType, CURRENT_SCHEMA_VERSION, Clef, Instrument, Pitch, Playback, Score,
-    ScoreInfo, Staff, StaffType, Step, Tempo, TimeSignature, Transposition, Tuning,
+    Bracket, BracketType, CURRENT_SCHEMA_VERSION, Clef, Instrument, Playback, Score, ScoreInfo,
+    Staff, StaffType, Tempo, TimeSignature, Transposition,
 };
 
 use crate::edit::{self, Command};
@@ -159,7 +159,7 @@ pub fn instrument(name: &str) -> Option<Instrument> {
                 staff_type: StaffType::Standard,
                 clef,
                 lines: None,
-                tuning: tuning(name),
+                tuning: crate::tunings::usual(kind),
                 drums: Default::default(),
                 follows: None,
                 extra: Default::default(),
@@ -171,30 +171,6 @@ pub fn instrument(name: &str) -> Option<Instrument> {
             ..Default::default()
         }),
         show_chord_diagrams: false,
-        extra: Default::default(),
-    })
-}
-
-/// The usual tuning of a fretted instrument that [`instrument`] knows, from
-/// string 1.
-fn tuning(name: &str) -> Option<Tuning> {
-    use Step::*;
-    let strings: &[(Step, i8)] = match name {
-        "Acoustic Guitar" | "Electric Guitar" => &[(E, 4), (B, 3), (G, 3), (D, 3), (A, 2), (E, 2)],
-        // The fourth string is higher than the third.
-        "Ukulele" => &[(A, 4), (E, 4), (C, 4), (G, 4)],
-        "Electric Bass" => &[(G, 2), (D, 2), (A, 1), (E, 1)],
-        "5-string Bass" => &[(G, 2), (D, 2), (A, 1), (E, 1), (B, 0)],
-        _ => return None,
-    };
-    let open = |&(step, octave): &(Step, i8)| Pitch {
-        step,
-        alter: 0,
-        octave,
-    };
-    Some(Tuning {
-        strings: strings.iter().map(open).map(Into::into).collect(),
-        capo: 0,
         extra: Default::default(),
     })
 }

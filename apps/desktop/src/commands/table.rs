@@ -168,6 +168,8 @@ impl Cmd {
             RemoveInstrument => Entry::new("Remove instrument", I(Icon::ListMinus), When::Own).label("Remove"),
             InstrumentUp => Entry::new("Move instrument up", I(Icon::ArrowUp), When::Own).label("Up"),
             InstrumentDown => Entry::new("Move instrument down", I(Icon::ArrowDown), When::Own).label("Down"),
+            TabStaff => Entry::new("Tab staff", T("TAB"), When::Own).toggle(),
+            TabOnly => Entry::new("Tab staff alone, without notation", T("TAB"), When::Own).label("Tab only").toggle(),
 
             // ---- Note input
             NoteInput => Entry::new("Note input", I(Icon::Pencil), When::Editing).toggle(),
@@ -201,6 +203,8 @@ impl Cmd {
             SwapVoices => Entry::new("Swap voices 1 and 2", T("1⇄2"), When::Selection).label("Swap voices").action(Action::SwapVoices),
             MoveStaffUp => Entry::new("Move to staff above", I(Icon::ArrowUp), When::Selection).label("Staff above").action(Action::StaffUp),
             MoveStaffDown => Entry::new("Move to staff below", I(Icon::ArrowDown), When::Selection).label("Staff below").action(Action::StaffDown),
+            StringUp => Entry::new("Play on the string above", I(Icon::ArrowUp), When::Own).label("String above").action(Action::StringUp),
+            StringDown => Entry::new("Play on the string below", I(Icon::ArrowDown), When::Own).label("String below").action(Action::StringDown),
             PadLayout(7) => Entry::new("Keypad: common notes", T("F7"), When::Editing).pad_layout(7).toggle(),
             PadLayout(8) => Entry::new("Keypad: more notes", T("F8"), When::Editing).pad_layout(8).toggle(),
             PadLayout(9) => Entry::new("Keypad: beams and tremolos", T("F9"), When::Editing).pad_layout(9).toggle(),

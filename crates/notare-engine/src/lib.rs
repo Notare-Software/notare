@@ -11,6 +11,7 @@ mod percussion;
 pub mod templates;
 pub mod tempo;
 pub mod transpose;
+pub mod tunings;
 
 use notare_model::{ArrangementEntry, Meta, Score, Section};
 

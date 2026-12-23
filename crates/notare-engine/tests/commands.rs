@@ -12,7 +12,7 @@ use std::fmt::Write;
 
 use notare_engine::edit::{
     Command, Document, EntryMode, InfoField, InsertScope, Loc, LyricTarget, NoteChange, Passage,
-    parse_chord,
+    TabView, parse_chord,
 };
 use notare_engine::templates;
 use notare_model::{
@@ -77,6 +77,9 @@ commands!(
     ToggleTie,
     ToggleArticulation,
     SetNote,
+    SetFret,
+    SetTabView,
+    SetTuning,
     SetTremolo,
     SetArpeggio,
     AddGrace,
@@ -138,6 +141,43 @@ fn two_endings() -> Score {
 
 fn harbor_lights() -> Score {
     load(include_str!("../../../fixtures/harbor-lights.notare.json"))
+}
+
+fn porch_jam() -> Score {
+    load(include_str!("../../../fixtures/porch-jam.notare.json"))
+}
+
+/// Strings, frets and tab staves.
+fn tab_examples() -> Vec<Command> {
+    use Command::*;
+    let riff = || "sec-riff".to_owned();
+    let mut capo = porch_jam().instruments[1].staves[0].tuning.clone().unwrap();
+    capo.capo = 2;
+    let view = |instrument: &str, view| SetTabView {
+        instrument: instrument.into(),
+        view,
+    };
+    vec![
+        SetFret {
+            section: riff(),
+            events: vec!["g4".into()],
+            string: 1,
+            fret: 12,
+        },
+        SetNote {
+            section: riff(),
+            event: "g2".into(),
+            note: None,
+            change: NoteChange::String(Some(5)),
+        },
+        view("i-gtr", TabView::Both),
+        view("i-uke", TabView::Notation),
+        view("i-uke", TabView::Tab),
+        SetTuning {
+            instrument: "i-uke".into(),
+            tuning: capo,
+        },
+    ]
 }
 
 /// One or more examples of every command, on a fixture that shows what it does.
@@ -566,6 +606,7 @@ fn examples() -> Vec<(Score, Command)> {
         .into_iter()
         .map(|c| (morning_song(), c))
         .chain(endings.into_iter().map(|c| (two_endings(), c)))
+        .chain(tab_examples().into_iter().map(|c| (porch_jam(), c)))
         .chain(harbor.into_iter().map(|c| (harbor_lights(), c)))
         .collect()
 }

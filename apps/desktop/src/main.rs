@@ -20,6 +20,8 @@ mod gate_marks;
 mod gate_popovers;
 #[cfg(test)]
 mod gate_ribbon;
+#[cfg(test)]
+mod gate_tab;
 mod icons;
 mod keymaps;
 mod keys;

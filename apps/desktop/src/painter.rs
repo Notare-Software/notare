@@ -222,6 +222,8 @@ pub struct Marks {
     /// The note input caret: (block, x in the strip, staff top, staff
     /// height).
     pub caret: Option<(usize, f32, f32, f32)>,
+    /// On a tab staff, the height in the strip of the string a fret goes on.
+    pub string: Option<f32>,
     /// What the caret shows about how notes are typed.
     pub caret_shape: CaretShape,
     /// A selected passage: (block, left, top, right, bottom) in the strip.
@@ -447,6 +449,15 @@ impl Painter for BoardPainter {
             let (cx, t) = px(sx + x - 0.4, sy + top - 1.5);
             let (_, b) = px(0.0, sy + top + height + 1.5);
             let w = 2.0 * f64::from(scale);
+            if let Some(y) = self.marks.string {
+                let (l, t) = px(sx + x - 0.4, sy + y - 0.75);
+                let (r, b) = px(sx + x + 1.6, sy + y + 0.75);
+                frame.push(Layer::RoundRect {
+                    rect: (l, t, r, b),
+                    radius: 2.0 * f64::from(scale),
+                    color: colors.accent.with_alpha(0.25),
+                });
+            }
             let shape = self.marks.caret_shape;
             for layer in shape.layers(cx, t, b, w, s, colors.accent) {
                 frame.push(layer);

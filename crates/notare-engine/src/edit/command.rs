@@ -4,8 +4,10 @@
 use notare_model::{
     AccidentalDisplay, ArpeggioKind, Articulation, BarlineType, BeamMode, ChordSymbol, Clef,
     Fraction, Grace, Instrument, Key, Notehead, Pitch, Placement, Section, StemDirection, Syllabic,
-    Tempo, TextType, TimeSignature, TremoloKind,
+    Tempo, TextType, TimeSignature, TremoloKind, Tuning,
 };
+
+use super::fretted::TabView;
 
 /// Where in a section a command works: a staff and a voice (0 to 3).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -80,6 +82,9 @@ pub enum NoteChange {
     LetRing(bool),
     /// The side the tie curves to; `None` is automatic.
     TieSide(Option<Placement>),
+    /// The string to play it on, from 1 for the highest; `None` leaves the
+    /// choice to the layout.
+    String(Option<u8>),
 }
 
 /// One editing action.
@@ -420,6 +425,34 @@ pub enum Command {
         note: Option<usize>,
         /// What changes.
         change: NoteChange,
+    },
+    /// Puts a finger on a string: changes the note there, or adds one to the
+    /// chord.
+    SetFret {
+        /// Section id.
+        section: String,
+        /// Event ids: the pieces of a note split at a barline, for example.
+        events: Vec<String>,
+        /// The string, from 1 for the highest.
+        string: u8,
+        /// The fret, counted from the capo.
+        fret: u8,
+    },
+    /// Shows a fretted instrument as notation, as tab or as both. The notes
+    /// stay.
+    SetTabView {
+        /// Instrument id.
+        instrument: String,
+        /// The staves it gets.
+        view: TabView,
+    },
+    /// Changes the open strings and the capo of a fretted instrument. The
+    /// notes keep their pitch.
+    SetTuning {
+        /// Instrument id.
+        instrument: String,
+        /// The tuning.
+        tuning: Tuning,
     },
     /// Sets or removes the tremolo of events.
     SetTremolo {
@@ -813,7 +846,11 @@ impl Command {
                 NoteChange::Fingering(_) => "Fingering",
                 NoteChange::Tie(_) | NoteChange::TieSide(_) => "Tie",
                 NoteChange::LetRing(_) => "Let ring",
+                NoteChange::String(_) => "String",
             },
+            SetFret { .. } => "Fret",
+            SetTabView { .. } => "Tab staff",
+            SetTuning { .. } => "Tuning",
             SetTremolo { .. } => "Tremolo",
             SetArpeggio { .. } => "Arpeggio",
             AddGrace { .. } => "Grace note",

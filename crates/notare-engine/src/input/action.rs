@@ -65,6 +65,10 @@ pub enum Action {
     StaffUp,
     /// Move the selection to the staff below.
     StaffDown,
+    /// Play the selected note on a higher string.
+    StringUp,
+    /// Play the selected note on a lower string.
+    StringDown,
     /// Add a bar at the end of the section.
     AddBar,
     /// Insert a bar before the selected one.
@@ -132,6 +136,8 @@ impl NoteInput {
             Action::SwapVoices => self.swap_voices(doc),
             Action::StaffUp => self.move_staff(doc, true),
             Action::StaffDown => self.move_staff(doc, false),
+            Action::StringUp => self.move_string(doc, true),
+            Action::StringDown => self.move_string(doc, false),
             Action::AddBar => self.add_bar(doc),
             Action::InsertBar => self.insert_bar(doc),
             Action::DeleteBars => self.delete_bars(doc),

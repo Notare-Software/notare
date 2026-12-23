@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use iced::Point;
-use notare_engine::edit::InfoField;
+use notare_engine::edit::{InfoField, TabView};
 use notare_engine::input::{KeyPress, Profile};
 use notare_engine::templates::Template;
 
@@ -149,6 +149,14 @@ pub enum ScoreMessage {
     AddInstrument(String),
     /// Remove an instrument.
     RemoveInstrument(String),
+    /// Show an instrument as notation, tab or both.
+    Staves(String, TabView),
+    /// Tune an instrument by its strings, from the lowest: `E2 A2 D3`.
+    Tuning(String, String),
+    /// The fret an instrument's capo is on.
+    Capo(String, u8),
+    /// The field for an instrument's strings changed.
+    TuningText(String, String),
     /// The new view name field.
     NewViewName(String),
     /// Add a view with every instrument.

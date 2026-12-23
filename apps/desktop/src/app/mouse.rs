@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use iced::{Point, Task, Vector};
 use notare_engine::edit::{Command, Loc};
-use notare_engine::input::{Caret, Profile};
+use notare_engine::input::{Caret, Profile, music_staff, music_staves};
 use notare_model::Fraction;
 
 use super::{Editor, Message, Mode};
@@ -173,6 +173,16 @@ impl Editor {
             self.selected_mark = Some((block.section.clone(), marking));
             return;
         }
+        let strip = block.strip.as_ref().expect("not a header");
+        // On a tab staff, the string under the pointer.
+        let shown = hit.staff.map(|s| &strip.map.staves[s]);
+        let string = shown.and_then(|s| Self::string_at(s, hit.local.1));
+        if let Some(shown) = shown.filter(|_| self.input.active && block.editable())
+            && string.is_some()
+        {
+            self.click_string(at, &shown.staff, string);
+            return;
+        }
         // Mouse entry in note input. Like a typed letter, the note takes
         // the Keypad's accidental if one is chosen, else the one in force.
         if self.input.active && block.editable() {
@@ -192,6 +202,8 @@ impl Editor {
                 return;
             }
             if let Some((_, _, _, caret, pitch, _)) = self.mouse_target(at) {
+                self.input
+                    .enter_staff(self.doc.score(), &caret.loc.staff, None);
                 let pitch = self.spelled(&caret, pitch);
                 let stored = self
                     .input
@@ -215,7 +227,6 @@ impl Editor {
         }
         // Otherwise select the event, or place the caret for note input.
         // Shift-click extends the selection to a passage.
-        let strip = block.strip.as_ref().expect("not a header");
         let chosen = self.input.cursor.chord_note.take();
         if shift
             && let Some(event) = &hit.event
@@ -229,6 +240,14 @@ impl Editor {
             self.input.cursor.range.take(),
             self.input.cursor.selected.clone(),
         );
+        let staff = shown.map(|s| {
+            let of_note = hit.event.as_ref().zip(hit.note).and_then(|(event, note)| {
+                let score = self.doc.score();
+                self.input.string_of(score, &block.section, event, note)
+            });
+            let string = string.map(|s| of_note.unwrap_or(s));
+            self.input.enter_staff(self.doc.score(), &s.staff, string)
+        });
         if let Some(event) = hit.event {
             self.input.cursor.selected = Some((block.section.clone(), event.clone()));
             // A notehead of a chord is that note alone; clicked again, it is
@@ -252,9 +271,8 @@ impl Editor {
             self.input.cursor.selected = None;
             // A click in a bar's empty space selects the bar; Shift-click
             // extends a bar selection to it.
-            if let (Some(s), Some(b)) = (hit.staff, hit.bar) {
+            if let (Some(staff), Some(b)) = (staff, hit.bar) {
                 let bar = &strip.map.bars[b];
-                let staff = strip.map.staves[s].staff.clone();
                 self.input.cursor.range = Some(self.bar_range(
                     &anchor,
                     &block.section,
@@ -263,9 +281,6 @@ impl Editor {
                     bar.end,
                     shift,
                 ));
-            }
-            if let (Some(s), Some(b)) = (hit.staff, hit.bar) {
-                let bar = &strip.map.bars[b];
                 let at = if hit.local.0 >= bar.right {
                     bar.end
                 } else {
@@ -274,7 +289,7 @@ impl Editor {
                 self.input.cursor.caret = Some(Caret {
                     loc: Loc {
                         section: block.section.clone(),
-                        staff: strip.map.staves[s].staff.clone(),
+                        staff,
                         voice: self.input.cursor.caret.as_ref().map_or(0, |c| c.loc.voice),
                     },
                     at,
@@ -282,6 +297,18 @@ impl Editor {
                 });
             }
         }
+    }
+
+    /// A click on a tab staff in note input: the next fret goes there.
+    fn click_string(&mut self, at: Point, staff: &str, string: Option<u8>) {
+        let Some((_, _, _, caret, _, _)) = self.mouse_target(at) else {
+            return;
+        };
+        self.input.enter_staff(self.doc.score(), staff, string);
+        self.input.cursor.caret = Some(Caret {
+            pitch: None,
+            ..caret
+        });
     }
 
     /// True when a hit falls inside the selected bars.
@@ -297,7 +324,9 @@ impl Editor {
         };
         let bar = &strip.map.bars[b];
         block.section == r.section
-            && r.staves.contains(&strip.map.staves[s].staff)
+            && r.staves
+                .iter()
+                .any(|r| r == music_staff(self.doc.score(), &strip.map.staves[s].staff))
             && bar.start >= r.from
             && bar.start < r.to
     }
@@ -337,13 +366,7 @@ impl Editor {
             }
             _ => return one,
         };
-        let order: Vec<String> = self
-            .doc
-            .score()
-            .instruments
-            .iter()
-            .flat_map(|i| i.staves.iter().map(|x| x.id.clone()))
-            .collect();
+        let order = music_staves(self.doc.score());
         let pos = |id: &Option<String>| {
             id.as_ref()
                 .and_then(|id| order.iter().position(|x| x == id))
@@ -383,11 +406,7 @@ impl Editor {
             }
             _ => return None,
         };
-        let order: Vec<String> = score
-            .instruments
-            .iter()
-            .flat_map(|i| i.staves.iter().map(|x| x.id.clone()))
-            .collect();
+        let order = music_staves(score);
         let a = order.iter().position(|x| *x == anchor_staff)?;
         let b = order.iter().position(|x| *x == staff)?;
         let staves = order[a.min(b)..=a.max(b)].to_vec();
@@ -435,7 +454,7 @@ impl Editor {
         let target = Caret {
             loc: Loc {
                 section: block.section.clone(),
-                staff: strip.map.staves[s].staff.clone(),
+                staff: music_staff(self.doc.score(), &strip.map.staves[s].staff).to_owned(),
                 voice,
             },
             at: target_at,

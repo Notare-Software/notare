@@ -9,8 +9,9 @@ use iced::widget::{
     Space, button, checkbox, column, container, mouse_area, opaque, row, scrollable, stack, text,
 };
 use iced::{Alignment, Element, Length};
-use notare_engine::edit::{EntryMode, InfoField, section_label};
+use notare_engine::edit::{EntryMode, InfoField, TabView, section_label, tuning_of};
 use notare_engine::input::{Popover, key_label, time_text};
+use notare_engine::tunings;
 
 use crate::app::{
     DragTarget, Editor, Message, Mode, Panel, PopoverMessage, PreviewMessage, ScoreMessage,
@@ -210,6 +211,9 @@ fn left_panel(editor: &Editor) -> Element<'_, Message> {
         column![
             tabs,
             scrollable(container(body).padding([0, 2]))
+                // The scrollbar, when there is one, stands beside the panel's
+                // contents rather than over them.
+                .spacing(4)
                 .style(style::scrollbars(look))
                 .height(Length::Fill)
         ]
@@ -406,6 +410,9 @@ fn score_panel(editor: &Editor) -> Element<'_, Message> {
             ]
             .align_y(Alignment::Center),
         );
+        if let Some(settings) = strings_settings(editor, inst) {
+            col = col.push(settings);
+        }
     }
     col.push(
         widgets::dropdown(
@@ -418,6 +425,73 @@ fn score_panel(editor: &Editor) -> Element<'_, Message> {
         .width(Length::Fill),
     )
     .into()
+}
+
+/// Staves, tuning and capo of an instrument with strings.
+fn strings_settings<'a>(
+    editor: &'a Editor,
+    inst: &'a notare_model::Instrument,
+) -> Option<Element<'a, Message>> {
+    let look = editor.look();
+    let view = TabView::of(inst)?;
+    let tuning = tuning_of(editor.doc.score(), &inst.staves.first()?.id)?;
+    let send = |make: fn(String, String) -> ScoreMessage| {
+        let id = inst.id.clone();
+        move |s: String| Message::Score(make(id.clone(), s))
+    };
+
+    let views = [
+        (TabView::Notation, "Notation"),
+        (TabView::Both, "Notation and tab"),
+        (TabView::Tab, "Tab"),
+    ];
+    let views: Vec<_> = views.map(|(v, name)| choice(v, name)).to_vec();
+    let view_now = views.iter().find(|c| c.value == view).cloned();
+    let id = inst.id.clone();
+    let staves = widgets::dropdown(look, views, view_now, move |c| {
+        Message::Score(ScoreMessage::Staves(id.clone(), c.value))
+    });
+
+    let strings = tunings::text(tuning);
+    let common = tunings::common(inst);
+    let names: Vec<_> = common.iter().map(|t| choice(t.strings, t.name)).collect();
+    let name_now = names.iter().find(|c| c.value == strings).cloned();
+    let tune = send(ScoreMessage::Tuning);
+    let named = widgets::dropdown(look, names, name_now, {
+        let tune = tune.clone();
+        move |c| tune(c.value.to_owned())
+    })
+    .placeholder("Custom");
+
+    let draft = editor.forms.tuning.as_ref().filter(|t| t.0 == inst.id);
+    let text = draft.map_or(strings, |t| t.1.clone());
+    let typed = widgets::field(look, "E2 A2 D3 G3 B3 E4", &text)
+        .on_input(send(ScoreMessage::TuningText))
+        .on_submit(tune(text));
+
+    let capos: Vec<_> = (0..=12)
+        .map(|fret: u8| match fret {
+            0 => choice(fret, "No capo"),
+            _ => choice(fret, format!("Capo {fret}")),
+        })
+        .collect();
+    let capo_now = capos.iter().find(|c| c.value == tuning.capo).cloned();
+    let id = inst.id.clone();
+    let capo = widgets::dropdown(look, capos, capo_now, move |c| {
+        Message::Score(ScoreMessage::Capo(id.clone(), c.value))
+    });
+
+    let mut col = column![caption(look, "Staves"), staves.width(Length::Fill)].spacing(4);
+    if !common.is_empty() {
+        col = col
+            .push(caption(look, "Tuning"))
+            .push(named.width(Length::Fill));
+    }
+    let col = col
+        .push(caption(look, "Strings, from the lowest"))
+        .push(typed)
+        .push(capo.width(Length::Fill));
+    Some(container(col).padding(10).style(style::card(look)).into())
 }
 
 fn inspector(editor: &Editor) -> Element<'_, Message> {

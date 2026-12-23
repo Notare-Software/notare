@@ -8,7 +8,7 @@
 use std::time::{Duration, Instant};
 
 use iced::{Point, Task, Vector};
-use notare_engine::edit::{Command, EntryMode};
+use notare_engine::edit::{Command, EntryMode, TabView};
 use notare_engine::input::Gallery;
 use notare_theme::{Mode as ChromeMode, PageTheme};
 
@@ -272,6 +272,12 @@ impl Editor {
             .position(|i| i.staves.iter().any(|s| s.id == staff))
     }
 
+    /// The staves of the instrument with the caret or selection, when it has
+    /// strings.
+    fn current_tab_view(&self) -> Option<TabView> {
+        TabView::of(&self.doc.score().instruments[self.current_instrument()?])
+    }
+
     /// Whether a command can run now. Commands a later phase adds are shown
     /// but never enabled.
     pub fn can(&self, cmd: Cmd) -> bool {
@@ -316,6 +322,10 @@ impl Editor {
                     .current_instrument()
                     .is_some_and(|i| i + 1 < self.doc.score().instruments.len())
             }
+            TabStaff | TabOnly => edit && self.current_tab_view().is_some(),
+            StringUp | StringDown => {
+                edit && self.current_tab_view().is_some() && self.input.cursor.selected.is_some()
+            }
             SelectSection => {
                 self.input.cursor.caret.is_some() || self.input.cursor.selected.is_some()
             }
@@ -358,6 +368,8 @@ impl Editor {
             NoteInput => input.active,
             Insert => input.mode == EntryMode::Insert,
             Keypad => self.prefs.keypad,
+            TabStaff => matches!(self.current_tab_view(), Some(TabView::Both | TabView::Tab)),
+            TabOnly => self.current_tab_view() == Some(TabView::Tab),
             Duration(d) => input.next.duration == duration(d).0,
             Dot => input.next.dots == 1,
             DoubleDot => input.next.dots == 2,
@@ -554,6 +566,18 @@ impl Editor {
                 self.apply(Command::MoveInstrument { from, to });
                 return Task::none();
             }
+            TabStaff | TabOnly => {
+                let Some(i) = self.current_instrument() else {
+                    return Task::none();
+                };
+                let view = match (cmd, self.is_on(cmd)) {
+                    (TabStaff, true) => TabView::Notation,
+                    (TabOnly, false) => TabView::Tab,
+                    _ => TabView::Both,
+                };
+                let id = self.doc.score().instruments[i].id.clone();
+                Message::Score(ScoreMessage::Staves(id, view))
+            }
             NoteInput => Message::Input(InputMessage::Toggle),
             Insert => Message::Input(InputMessage::InsertMode(!self.is_on(Insert))),
             Keypad => {
@@ -669,13 +693,13 @@ impl Editor {
             | Tuplet(_) | StickyTuplets | Accent | Staccato | Tenuto | Marcato | Staccatissimo
             | Fermata | BreathMark | Caesura | Lyrics | ChordSymbol | Expression | Dynamic
             | Technique | RehearsalMark | Slur | Hairpin | Diminuendo | Lines | Clef | Repeat
-            | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | AddBar | InsertBar | DeleteBars
-            | PadLayout(_) | NextPadLayout | ReinputPitches | ForceDuration | ChordMode
-            | PitchFirst | KeySignature | TimeSignature | Tempo | Barline | Ornaments | Holds
-            | StaffText | SystemText | NoteTools | TupletRatio | FlipTie | AutomaticTie
-            | LetRing | Noteheads | GhostNote | NoStem | Beam(_) | Stress | Unstress | Scoop
-            | Plop | Fall | Doit | MoreArticulations | Tremolo(_) | TremoloWithNext | BuzzRoll
-            | Tremolos | Arpeggio(_) | Fingering | IrregularBar => {
+            | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | StringUp | StringDown | AddBar
+            | InsertBar | DeleteBars | PadLayout(_) | NextPadLayout | ReinputPitches
+            | ForceDuration | ChordMode | PitchFirst | KeySignature | TimeSignature | Tempo
+            | Barline | Ornaments | Holds | StaffText | SystemText | NoteTools | TupletRatio
+            | FlipTie | AutomaticTie | LetRing | Noteheads | GhostNote | NoStem | Beam(_)
+            | Stress | Unstress | Scoop | Plop | Fall | Doit | MoreArticulations | Tremolo(_)
+            | TremoloWithNext | BuzzRoll | Tremolos | Arpeggio(_) | Fingering | IrregularBar => {
                 debug_assert!(false, "{cmd:?} has no action in the command table");
                 return Task::none();
             }

@@ -375,7 +375,8 @@ pub(crate) fn engrave_staff(
             out.barlines.push((x0 - 0.55 - THIN / 2.0, x0 + THIN / 2.0));
         }
         // Clef and key changes inside the bar.
-        if let Some(content) = bar.section.staves.get(&staff.staff.id) {
+        let content = bar.section.staves.get(&staff.staff.id);
+        if let Some(content) = content.filter(|_| !staff.is_tab()) {
             for change in &content.clef_changes {
                 if change.at >= bar.start()
                     && change.at < bar.end()

@@ -2,7 +2,8 @@
 
 use iced::Point;
 use notare_engine::edit::{EntryMode, Loc};
-use notare_engine::input::Caret;
+use notare_engine::input::{Caret, music_staff};
+use notare_layout::STRING_GAP;
 use notare_model::{Clef, Fraction};
 
 use super::Editor;
@@ -61,11 +62,12 @@ impl Editor {
                 .or_else(|| self.board.block_of_section(&r.section))
             && let Some(strip) = &self.board.blocks[bi].strip
         {
+            let score = self.doc.score();
             let staves: Vec<(f32, f32)> = strip
                 .map
                 .staves
                 .iter()
-                .filter(|s| r.staves.contains(&s.staff))
+                .filter(|s| r.staves.iter().any(|r| r == music_staff(score, &s.staff)))
                 .map(|s| (s.top, s.top + s.height))
                 .collect();
             if let (Some(top), Some(bottom), Some(left), Some(right)) = (
@@ -109,6 +111,7 @@ impl Editor {
                 .caret
                 .as_ref()
                 .and_then(|c| self.board.block_of_section(&c.loc.section));
+            let shown = self.input.shown_staff(self.doc.score());
             if let Some(caret) = &self.input.cursor.caret
                 && let Some(bi) = self.board.block_of_section(&caret.loc.section)
                 && let Some(strip) = &self.board.blocks[bi].strip
@@ -117,10 +120,12 @@ impl Editor {
                     .map
                     .staves
                     .iter()
-                    .find(|s| s.staff == caret.loc.staff)
+                    .find(|s| Some(&s.staff) == shown.as_ref())
                     .map(|s| (s.top, s.height));
                 if let (Some(x), Some((top, height))) = (board::x_of(&strip.map, caret.at), staff) {
                     marks.caret = Some((bi, x, top, height));
+                    let tab = self.input.tab(self.doc.score());
+                    marks.string = tab.map(|t| top + f32::from(t.string - 1) * STRING_GAP);
                 }
             }
             if let Some(p) = self.hover
@@ -135,7 +140,8 @@ impl Editor {
     }
 
     /// Where a mouse click in note input would put a note: (block, x, y of
-    /// the notehead in the strip, caret, written pitch, staff clef).
+    /// the notehead in the strip, caret, written pitch, staff clef). On a tab
+    /// staff the place is what counts, not the pitch.
     #[allow(clippy::type_complexity)]
     pub(super) fn mouse_target(
         &self,
@@ -165,11 +171,10 @@ impl Editor {
         } else {
             board::snap(bar, hit.local.0, step)
         };
+        let music = music_staff(self.doc.score(), &staff.staff);
         // Over a tuplet, notes go on its members' places (a triplet's thirds
         // are not on the plain grid).
-        if let Some(member) =
-            self.tuplet_place(&block.section, &staff.staff, voice, bar, hit.local.0)
-        {
+        if let Some(member) = self.tuplet_place(&block.section, music, voice, bar, hit.local.0) {
             at = member;
         }
         let x = board::x_of(&strip.map, at)?;
@@ -178,13 +183,21 @@ impl Editor {
         let caret = Caret {
             loc: Loc {
                 section: block.section.clone(),
-                staff: staff.staff.clone(),
+                staff: music.to_owned(),
                 voice,
             },
             at,
             pitch: Some(pitch),
         };
         Some((hit.block, x, y, caret, pitch, staff.clef))
+    }
+
+    /// The string of a tab staff at a height in the strip. `None` on any
+    /// other staff.
+    pub(super) fn string_at(staff: &notare_layout::StaffBox, y: f32) -> Option<u8> {
+        let lines = (staff.height / STRING_GAP).round();
+        let line = ((y - staff.top) / STRING_GAP).round().clamp(0.0, lines);
+        (staff.clef == Clef::Tab).then_some(line as u8 + 1)
     }
 
     /// The tuplet member place nearest `x`, when `x` is over a tuplet in

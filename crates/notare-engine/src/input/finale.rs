@@ -207,6 +207,66 @@ impl NoteInput {
         }
     }
 
+    /// The keys that work differently on a tab staff: the number row chooses
+    /// the string and the keypad types the fret.
+    pub(super) fn finale_tab(
+        &mut self,
+        doc: &mut Document,
+        key: KeyPress,
+        tab: &TabCaret,
+        last: Option<&tab::Digit>,
+    ) -> Option<Result<Effect, EditError>> {
+        use KeyCode::*;
+        let m = key.mods;
+        let plain = !m.command && !m.alt && !m.shift;
+        let alt = m.alt && !m.command && !m.shift;
+        let command = m.command && !m.alt && !m.shift;
+        let fret = match key.code {
+            Pad(PadKey::Digit(d)) if plain => d,
+            Pad(PadKey::Digit(d)) if command => 10 + d,
+            Digit(d) if m.command && m.shift && !m.alt => d,
+            Enter | Pad(PadKey::Enter) if plain => 0,
+            Digit(d @ 1..=8) if plain => return Some(Ok(self.choose_string(doc.score(), tab, d))),
+            Digit(d @ 1..=8) if alt => {
+                let effect = self.choose_string(doc.score(), tab, d);
+                self.tab.joins = effect == Effect::State && self.cursor.selected.is_some();
+                return Some(Ok(effect));
+            }
+            Digit(d @ 0..=8) if m.command && m.alt && !m.shift => {
+                let dur = duration(d).expect("0 to 8");
+                return Some(self.change_duration(doc, dur));
+            }
+            Pad(PadKey::Digit(d @ 0..=8)) if m.command && m.alt && !m.shift => {
+                self.next.duration = duration(d).expect("0 to 8");
+                self.next.dots = 0;
+                return Some(Ok(Effect::State));
+            }
+            Digit(d @ 0..=8) if m.command && m.alt => {
+                self.next.duration = duration(d).expect("0 to 8");
+                self.next.dots = 0;
+                return Some(Ok(Effect::State));
+            }
+            Up | Down if plain && self.active => {
+                self.step_string(doc.score(), tab, key.code == Up);
+                return Some(Ok(Effect::State));
+            }
+            Up | Down if alt => return Some(self.move_string(doc, key.code == Up)),
+            _ => return None,
+        };
+        // Without a keypad there is no Ctrl+keypad for the frets from 10: two
+        // digits typed quickly are one fret.
+        let two = self.prefs.profile == Profile::FinaleLaptop && fret < 10;
+        if two && let Some(done) = self.second_digit(doc, tab, fret, last) {
+            return Some(done);
+        }
+        self.start_at_caret();
+        let effect = self.put_fret(doc, tab, fret, false);
+        if two && let Ok(effect) = &effect {
+            self.remember_digit(effect, tab, fret);
+        }
+        Some(effect)
+    }
+
     /// The selected note, when it is the one just typed: the caret stands at
     /// its end.
     fn just_typed(&self, score: &Score) -> Option<(String, String)> {
@@ -427,16 +487,10 @@ impl NoteInput {
         let Some((loc, at)) = self.position(score) else {
             return Ok(Effect::Unhandled);
         };
-        let staves = all_staves(score);
-        let i = staves.iter().position(|s| *s == loc.staff).unwrap_or(0);
-        let target = if up {
-            i.checked_sub(1)
-        } else {
-            Some(i + 1).filter(|j| *j < staves.len())
-        };
-        let Some(staff) = target.map(|j| staves[j].clone()) else {
+        let Some(staff) = self.next_staff(score, up) else {
             return Ok(Effect::State);
         };
+        let staff = self.enter_staff(score, &staff, None);
         self.cursor.chord_note = None;
         self.next.last = None;
         if self.active {

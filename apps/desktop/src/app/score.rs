@@ -1,12 +1,20 @@
 //! Score info, instruments and views.
 
 use iced::Task;
-use notare_engine::edit::Command;
-use notare_engine::templates;
+use notare_engine::edit::{Command, tuning_of};
+use notare_engine::{templates, tunings};
+use notare_model::Tuning;
 
 use super::{Editor, Message, ScoreMessage};
 
 impl Editor {
+    /// An instrument's tuning.
+    fn tuning(&self, instrument: &str) -> Option<&Tuning> {
+        let score = self.doc.score();
+        let i = score.instruments.iter().find(|i| i.id == instrument)?;
+        tuning_of(score, &i.staves.first()?.id)
+    }
+
     /// Handles a message about score info, instruments or views.
     pub(super) fn score_message(&mut self, message: ScoreMessage) -> Task<Message> {
         match message {
@@ -26,6 +34,35 @@ impl Editor {
                 self.input.cursor.caret = None;
                 self.input.cursor.selected = None;
                 self.input.stop();
+            }
+            ScoreMessage::Staves(instrument, view) => {
+                self.apply(Command::SetTabView { instrument, view });
+            }
+            ScoreMessage::TuningText(id, text) => self.forms.tuning = Some((id, text)),
+            ScoreMessage::Tuning(id, text) => match tunings::parse(&text) {
+                Some(tuning) => {
+                    let capo = self.tuning(&id).map_or(0, |t| t.capo);
+                    let tuning = Tuning { capo, ..tuning };
+                    let command = Command::SetTuning {
+                        instrument: id,
+                        tuning,
+                    };
+                    if self.apply(command).is_some() {
+                        self.forms.tuning = None;
+                    }
+                }
+                None => {
+                    self.status =
+                        "Type each string as a note with its octave: E2 A2 D3 G3 B3 E4".into();
+                }
+            },
+            ScoreMessage::Capo(id, capo) => {
+                if let Some(tuning) = self.tuning(&id).cloned() {
+                    self.apply(Command::SetTuning {
+                        instrument: id,
+                        tuning: Tuning { capo, ..tuning },
+                    });
+                }
             }
             ScoreMessage::NewViewName(s) => self.forms.new_view = s,
             ScoreMessage::AddView => {

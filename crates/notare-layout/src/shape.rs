@@ -8,7 +8,7 @@ use crate::out::Out;
 use crate::prepare::StaffRef;
 
 /// The distance between the strings of a tab staff.
-pub(crate) const STRING_GAP: f32 = 1.5;
+pub const STRING_GAP: f32 = 1.5;
 /// The strings of a tab staff that does not say what they are.
 const GUITAR_STRINGS: usize = 6;
 

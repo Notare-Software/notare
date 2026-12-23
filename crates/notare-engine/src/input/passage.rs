@@ -131,7 +131,7 @@ impl NoteInput {
     /// selects what was pasted.
     pub fn paste(&mut self, doc: &mut Document, clip: &Clip, target: &Caret) -> Effect {
         let p = &clip.passage;
-        let staves = all_staves(doc.score());
+        let staves = music_staves(doc.score());
         let Some(first) = staves.iter().position(|s| *s == target.loc.staff) else {
             return Effect::Unhandled;
         };
@@ -281,7 +281,7 @@ impl NoteInput {
         let Some(p) = self.passage(score) else {
             return Ok(Effect::Unhandled);
         };
-        let staves = all_staves(score);
+        let staves = music_staves(score);
         let mut order: Vec<String> = p.staves.clone();
         if !up {
             order.reverse();
@@ -351,7 +351,7 @@ impl NoteInput {
         let Some(section) = self.section_of_selection() else {
             return Ok(Effect::Status("Select a section first".into()));
         };
-        let Some(staff) = all_staves(doc.score()).into_iter().next() else {
+        let Some(staff) = music_staves(doc.score()).into_iter().next() else {
             return Ok(Effect::Status("Add an instrument first".into()));
         };
         let out = doc.apply(Command::AddBar { section, staff })?;
@@ -413,7 +413,7 @@ impl NoteInput {
         let Some(s) = score.sections.get(&section) else {
             return Ok(Effect::Unhandled);
         };
-        let staves = all_staves(score);
+        let staves = music_staves(score);
         let mut all: Vec<(Fraction, usize, usize, bool, String)> = Vec::new();
         for (staff, content) in &s.staves {
             let order = staves.iter().position(|x| x == staff).unwrap_or(usize::MAX);
@@ -564,7 +564,7 @@ impl NoteInput {
         let Some((mut r, _)) = self.range_or_selection(score) else {
             return Ok(Effect::Unhandled);
         };
-        let staves = all_staves(score);
+        let staves = music_staves(score);
         let index = |id: &String| staves.iter().position(|s| s == id).unwrap_or(0);
         let edge = if up {
             r.staves.iter().map(index).min()
