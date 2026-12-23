@@ -123,6 +123,8 @@ pub enum Icon {
     ZoomOut,
     /// Notare `alternate-ending`.
     AlternateEnding,
+    /// Notare `chord-diagram`.
+    ChordDiagram,
     /// Notare `hairpin`.
     Hairpin,
     /// Notare `keypad`.
@@ -207,6 +209,7 @@ impl Icon {
             Icon::ZoomIn => include_bytes!("../icons/lucide/zoom-in.svg"),
             Icon::ZoomOut => include_bytes!("../icons/lucide/zoom-out.svg"),
             Icon::AlternateEnding => include_bytes!("../icons/notare/alternate-ending.svg"),
+            Icon::ChordDiagram => include_bytes!("../icons/notare/chord-diagram.svg"),
             Icon::Hairpin => include_bytes!("../icons/notare/hairpin.svg"),
             Icon::Keypad => include_bytes!("../icons/notare/keypad.svg"),
             Icon::LinkedRepeat => include_bytes!("../icons/notare/linked-repeat.svg"),

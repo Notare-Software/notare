@@ -25,7 +25,7 @@
   its keys.
 - [Phase 3](phase-3.md): planned. Interchange and playback, in six steps taken
   one at a time.
-- [Phase 3.1](phase-3.1.md): in progress. Tab and percussion.
+- [Phase 3.1](phase-3.1.md): done. Tab and percussion.
 - [Backlog](backlog.md): ideas held for later evaluation, not yet in a
   phase.
 - [Design system](design.md): the logo, brand colors, app icons, and how the

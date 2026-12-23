@@ -208,7 +208,10 @@ pub fn groups(tab: Tab) -> Vec<Group> {
         ],
         Tab::Text => vec![
             group("Lyrics", vec![L(Lyrics)]),
-            group("Chord Symbols", vec![L(ChordSymbol)]),
+            group(
+                "Chord Symbols",
+                vec![L(ChordSymbol), S(vec![ChordDiagrams, ChordDiagram])],
+            ),
             group("Expression", vec![L(Expression)]),
             group("Technique", vec![L(Technique)]),
             group("Rehearsal Mark", vec![L(RehearsalMark)]),

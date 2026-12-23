@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use iced::{Point, Task, Vector};
 use notare_engine::edit::{Command, Loc};
-use notare_engine::input::{Caret, Profile, music_staff, music_staves};
+use notare_engine::input::{Caret, Marking, Profile, music_staff, music_staves};
 use notare_model::Fraction;
 
 use super::{Editor, Message, Mode};
@@ -168,8 +168,22 @@ impl Editor {
             .filter(|_| !shift && !self.input.active && block.editable())
         {
             let strip = block.strip.as_ref().expect("not a header");
-            let marking = crate::popovers::marking(&strip.map.marks[m]);
+            let hit = &strip.map.marks[m];
+            let marking = crate::popovers::marking(hit);
             self.input.cursor.clear_selection();
+            // A Chord Symbol is over several instruments. The one that was
+            // clicked is the one whose diagram is changed.
+            if let Marking::Chord(at) = marking {
+                self.input.cursor.caret = Some(Caret {
+                    loc: Loc {
+                        section: block.section.clone(),
+                        staff: hit.staff.clone(),
+                        voice: 0,
+                    },
+                    at,
+                    pitch: None,
+                });
+            }
             self.selected_mark = Some((block.section.clone(), marking));
             return;
         }

@@ -1900,6 +1900,29 @@ SetTuning (Tuning)
   + /instruments[i-uke]/staves[s-uke-tab]/tuning/capo 2
   + /instruments[i-uke]/staves[s-uke]/tuning/capo 2
 
+SetChordDiagrams (Chord Diagrams)
+  - /instruments[i-uke]/showChordDiagrams true
+
+SetChordDiagram (Chord Diagram)
+  + /chordDiagrams[cd-c-2]/frets [3,3,4,5]
+  + /chordDiagrams[cd-c-2]/id "cd-c-2"
+  + /chordDiagrams[cd-c-2]/index 1
+  + /chordDiagrams[cd-c-2]/quality "maj"
+  + /chordDiagrams[cd-c-2]/root "C"
+  + /chordDiagrams[cd-c]/frets [3,0,0,0]
+  + /chordDiagrams[cd-c]/id "cd-c"
+  + /chordDiagrams[cd-c]/index 0
+  + /chordDiagrams[cd-c]/quality "maj"
+  + /chordDiagrams[cd-c]/root "C"
+  + /sections/sec-riff/chordSymbols[0]/diagram "cd-c-2"
+
+SetChordDiagram (Chord Diagram)
+  + /chordDiagrams[cd-c]/frets [3,3,4,5]
+  + /chordDiagrams[cd-c]/id "cd-c"
+  + /chordDiagrams[cd-c]/index 0
+  + /chordDiagrams[cd-c]/quality "maj"
+  + /chordDiagrams[cd-c]/root "C"
+
 PlaceDrums (Drum)
   event: sec-riff e1
   next: 1/2

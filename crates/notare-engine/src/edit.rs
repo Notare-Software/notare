@@ -23,6 +23,7 @@ use notare_model::{Fraction, Score};
 
 mod chords;
 mod command;
+mod diagrams;
 mod document;
 mod drums;
 mod endings;
@@ -222,6 +223,14 @@ fn run(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
             fret,
         } => fretted::set_fret(score, section, events, string, fret),
         SetTabView { instrument, view } => fretted::set_tab_view(score, &instrument, view),
+        SetChordDiagrams { instrument, on } => diagrams::set_chord_diagrams(score, &instrument, on),
+        SetChordDiagram {
+            section,
+            at,
+            instrument,
+            shape,
+            everywhere,
+        } => diagrams::set_chord_diagram(score, &section, at, &instrument, shape, everywhere),
         SetTuning { instrument, tuning } => fretted::set_tuning(score, &instrument, &tuning),
         SetTremolo {
             section,

@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use notare_engine::PerformedEntry;
 use notare_engine::bars::{PerformedBar, gap_rests, performed_bars};
+use notare_engine::diagrams::Shape;
 use notare_engine::transpose::{
     UNISON, add_intervals, interval_from_semitones, respell_for_key, transpose_pitch,
     transposed_key, written_interval,
@@ -355,6 +356,7 @@ struct Builder<'o> {
 
 /// Plans every bar of the performance.
 pub(crate) fn plan<'a>(
+    score: &'a Score,
     order: &[PerformedEntry<'a>],
     staves: &[StaffRef<'a>],
     options: &Options,
@@ -456,7 +458,7 @@ pub(crate) fn plan<'a>(
             content: 0.0,
             staff_keys,
         };
-        space_bar(&mut bar, performed, staves, options);
+        space_bar(score, &mut bar, performed, staves, options);
         bars.push(bar);
     }
     bars
@@ -781,6 +783,7 @@ pub(crate) fn time_width(time: TimeSignature) -> f32 {
 /// Sets the bar's columns, lead and content width.
 #[expect(clippy::too_many_lines, reason = "from before the limit")]
 fn space_bar(
+    score: &Score,
     bar: &mut BarPlan<'_>,
     performed: &PerformedEntry<'_>,
     staves: &[StaffRef<'_>],
@@ -1022,6 +1025,26 @@ fn space_bar(
                 .collect();
             row.sort_by_key(|x| x.at);
             rows.push(row);
+            // Chord Diagrams are often wider than their symbols.
+            let here = |c: &&notare_model::ChordSymbol| c.at >= start && c.at < end;
+            let mut row: Vec<Extent> = section
+                .chord_symbols
+                .iter()
+                .filter(here)
+                .filter_map(|c| {
+                    let shape = chord_shape(score, c, options, section, staff.inst)?;
+                    let mid = NOTEHEAD / 2.0 + c.offset.as_ref().map_or(0.0, |o| o.x as f32);
+                    let (left, right) = crate::diagram::reach(&shape);
+                    Some(Extent {
+                        at: c.at,
+                        left: mid - left,
+                        right: mid + right,
+                        gap: 0.8,
+                    })
+                })
+                .collect();
+            row.sort_by_key(|x| x.at);
+            rows.push(row);
         }
     }
 
@@ -1133,6 +1156,26 @@ pub(crate) fn chord_label(
         label.push_str(&transpose_note_name(bass, interval));
     }
     label
+}
+
+/// The Chord Diagram shown for a Chord Symbol, when the instrument has them.
+pub(crate) fn chord_shape(
+    score: &Score,
+    chord: &notare_model::ChordSymbol,
+    options: &Options,
+    section: &Section,
+    inst: &Instrument,
+) -> Option<Shape> {
+    use notare_engine::diagrams::{shape_for, transposed};
+    if !inst.show_chord_diagrams || !inst.show_chord_symbols {
+        return None;
+    }
+    // A shape is for the chord that sounds, whatever the instrument reads.
+    let interval = match interval_from_semitones(options.transpose) {
+        UNISON => UNISON,
+        interval => respell_for_key(section.key.fifths, interval),
+    };
+    shape_for(score, inst, &transposed(chord, interval))
 }
 
 fn chord_width(

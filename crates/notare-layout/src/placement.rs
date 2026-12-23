@@ -26,6 +26,8 @@ pub(crate) mod pad {
     pub const PEDAL: f32 = 0.8;
     /// Chord Symbols.
     pub const CHORDS: f32 = 1.0;
+    /// Chord Diagrams, close above their Chord Symbols.
+    pub const DIAGRAMS: f32 = 0.5;
     /// Tempo marks, Rehearsal Marks and system text.
     pub const SYSTEM: f32 = 1.0;
     /// Section names.

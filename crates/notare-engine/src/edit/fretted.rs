@@ -35,7 +35,7 @@ impl TabView {
     }
 }
 
-const NO_STRINGS: EditError = EditError::Invalid("this instrument has no strings");
+pub(super) const NO_STRINGS: EditError = EditError::Invalid("this instrument has no strings");
 
 /// The tuning of an instrument: the first one its staves have.
 pub(crate) fn tuning_in(instrument: &Instrument) -> Option<&Tuning> {
@@ -142,7 +142,10 @@ pub(super) fn set_fret(
     })
 }
 
-fn instrument_mut<'a>(score: &'a mut Score, id: &str) -> Result<&'a mut Instrument, EditError> {
+pub(super) fn instrument_mut<'a>(
+    score: &'a mut Score,
+    id: &str,
+) -> Result<&'a mut Instrument, EditError> {
     score
         .instruments
         .iter_mut()

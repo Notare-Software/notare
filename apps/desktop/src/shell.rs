@@ -13,8 +13,9 @@ use notare_engine::input::Gallery;
 use notare_theme::{Mode as ChromeMode, PageTheme};
 
 use crate::app::{
-    DrumMapDraft, DrumMessage, Editor, EntryAction, FileMessage, InputMessage, Message, Mode,
-    OverlayMessage, Panel, PreviewMessage, ScoreMessage, SectionMessage, ZoomMessage,
+    DiagramDraft, DiagramMessage, DrumMapDraft, DrumMessage, Editor, EntryAction, FileMessage,
+    InputMessage, Message, Mode, OverlayMessage, Panel, PreviewMessage, ScoreMessage,
+    SectionMessage, ZoomMessage,
 };
 use crate::board::BlockKind;
 use crate::commands::{Cmd, When, duration};
@@ -181,6 +182,8 @@ pub struct Shell {
     pub preferences: bool,
     /// The Drum map dialog, when open.
     pub drum_map: Option<DrumMapDraft>,
+    /// The Chord Diagram dialog, when open.
+    pub diagram: Option<DiagramDraft>,
     /// A right-click menu: where (window coordinates) and its commands, with
     /// `None` for a separator.
     pub context: Option<(Point, Vec<Option<Cmd>>)>,
@@ -208,6 +211,7 @@ impl Default for Shell {
             next_toast: 0,
             preferences: false,
             drum_map: None,
+            diagram: None,
             context: None,
             pointer: Point::ORIGIN,
             drag: None,
@@ -325,7 +329,10 @@ impl Editor {
                     .current_instrument()
                     .is_some_and(|i| i + 1 < self.doc.score().instruments.len())
             }
-            TabStaff | TabOnly => edit && self.current_tab_view().is_some(),
+            ChordDiagram => {
+                edit && !self.diagram_instruments().is_empty() && self.current_chord().is_some()
+            }
+            TabStaff | TabOnly | ChordDiagrams => edit && self.current_tab_view().is_some(),
             DrumMap => edit && self.input.kit(self.doc.score()).is_some(),
             StringUp | StringDown => {
                 edit && self.current_tab_view().is_some() && self.input.cursor.selected.is_some()
@@ -374,6 +381,9 @@ impl Editor {
             Keypad => self.prefs.keypad,
             TabStaff => matches!(self.current_tab_view(), Some(TabView::Both | TabView::Tab)),
             TabOnly => self.current_tab_view() == Some(TabView::Tab),
+            ChordDiagrams => self
+                .current_instrument()
+                .is_some_and(|i| self.doc.score().instruments[i].show_chord_diagrams),
             Duration(d) => input.next.duration == duration(d).0,
             Dot => input.next.dots == 1,
             DoubleDot => input.next.dots == 2,
@@ -583,6 +593,14 @@ impl Editor {
                 Message::Score(ScoreMessage::Staves(id, view))
             }
             DrumMap => Message::Drums(DrumMessage::Edit),
+            ChordDiagram => Message::Diagram(DiagramMessage::Edit),
+            ChordDiagrams => {
+                let Some(i) = self.current_instrument() else {
+                    return Task::none();
+                };
+                let id = self.doc.score().instruments[i].id.clone();
+                Message::Score(ScoreMessage::Diagrams(id, !self.is_on(cmd)))
+            }
             NoteInput => Message::Input(InputMessage::Toggle),
             Insert => Message::Input(InputMessage::InsertMode(!self.is_on(Insert))),
             Keypad => {
@@ -737,6 +755,10 @@ impl Editor {
                 Some(DeleteSection),
             ]);
             return items;
+        }
+        // A right-click selects the Chord Symbol under it.
+        if self.selected_mark.is_some() && self.can(ChordDiagram) {
+            return vec![Some(ChordDiagram)];
         }
         let endings = self.can(MakeEndings).then_some(MakeEndings);
         if endings.is_some() {

@@ -9,7 +9,8 @@
 
 mod check;
 mod curves;
-pub mod display;
+pub mod diagram;
+mod display;
 mod draw;
 mod editor_map;
 mod engrave;
@@ -193,7 +194,7 @@ fn layout_with(
 
     let order = notare_engine::performance_order(score);
     let tempo = TempoMap::new(&order);
-    let bars = prepare::plan(&order, &staves, options);
+    let bars = prepare::plan(score, &order, &staves, options);
 
     let mut engraver = Engraver {
         score,

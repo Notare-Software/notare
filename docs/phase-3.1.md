@@ -1,4 +1,4 @@
-# Phase 3.1: Tab and percussion (in progress)
+# Phase 3.1: Tab and percussion
 
 The first step of [Phase 3](phase-3.md): tab staves, drum staves and Chord
 Diagrams, drawn the same everywhere and entered with each key map's own keys.
@@ -15,7 +15,7 @@ and both viewers.
 | 1 | Tab and drum staves drawn in the editor and both viewers; the new instruments in the Add instrument list | Done |
 | 2 | Entering tab: strings and frets in all three key maps, adding and removing a tab staff, tunings, capo | Done |
 | 3 | Entering drums: keys in all three key maps, a list of the drums beside the canvas, a dialog for the drum map | Done |
-| 4 | Chord Diagrams: shapes for guitar and ukulele, and an editor for others | Next |
+| 4 | Chord Diagrams: shapes for guitar and ukulele, and an editor for others | Done |
 
 ## Decisions
 
@@ -114,6 +114,32 @@ drum of a staff answers to every letter. An interval adds the drum written that
 far from the note, and does nothing where the drum map has none.
 
 A click in the list of drums enters that drum at the caret in every key map.
+
+## Chord Diagrams
+
+- **What is drawn.** Strings, frets, finger dots, barres, open and muted
+  strings, the fingers when the file has them, and the fret number of a shape
+  up the neck. The diagram is above its Chord Symbol and is selected with it.
+- **Turning them on.** Chord Diagrams is in the Text tab, in the Score panel
+  below each guitar and ukulele, and in the Command palette. It is on or off for
+  each instrument. Turning it on shows its Chord Symbols too.
+- **Built-in shapes** are for the standard guitar and ukulele tunings, and for
+  tunings with the same distances between the strings, such as a half step down.
+  In any other tuning, such as Drop D, or for a chord without a shape, the
+  symbol is alone until the user makes a shape. N.C. has no diagram.
+- **Slash chords** have the bass note on the lowest string played.
+- **Capo.** Shapes are counted from the capo: D with a capo on the second fret
+  is a C shape.
+- **Transposing,** also in a viewer, gives the new chord its built-in shape.
+- **Choosing another.** Change Chord Diagram opens from the Inspector, the Text
+  tab, a right-click on a Chord Symbol and the Command palette. It offers the
+  other shapes, and a fretboard to click one on: a fret puts a finger there or
+  takes it off, and above the nut a string is open or not played. The fretboard
+  moves up the neck, and one finger can lie across the lowest fret.
+- **Where it counts.** The shape is for every symbol of that chord or only for
+  the selected one. It is used by the instruments with that many strings, so a
+  guitar and a ukulele can share a score. A stored shape that no longer fits the
+  chord, because the capo or the tuning changed, is passed over.
 
 ## Not in this step
 

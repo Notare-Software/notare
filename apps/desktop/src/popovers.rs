@@ -464,12 +464,20 @@ impl Editor {
         true
     }
 
-    /// The box a marking is drawn in, and its block.
-    pub(crate) fn mark_box(&self, section: &str, what: &Marking) -> Option<(usize, &MarkBox)> {
+    /// The box a marking is drawn in, and its block. A Chord Symbol's box
+    /// takes in its diagram.
+    pub(crate) fn mark_box(&self, section: &str, what: &Marking) -> Option<(usize, MarkBox)> {
         let block = self.board.block_of_section(section)?;
         let marks = &self.board.blocks[block].strip.as_ref()?.map.marks;
-        let found = marks.iter().find(|m| marking(m) == *what)?;
-        Some((block, found))
+        let mut found = marks.iter().filter(|m| marking(m) == *what);
+        let mut all = found.next()?.clone();
+        for m in found.filter(|m| m.entry == all.entry && m.staff == all.staff) {
+            all.left = all.left.min(m.left);
+            all.top = all.top.min(m.top);
+            all.right = all.right.max(m.right);
+            all.bottom = all.bottom.max(m.bottom);
+        }
+        Some((block, all))
     }
 
     /// Where the open popover points.

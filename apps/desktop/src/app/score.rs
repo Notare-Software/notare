@@ -38,6 +38,9 @@ impl Editor {
             ScoreMessage::Staves(instrument, view) => {
                 self.apply(Command::SetTabView { instrument, view });
             }
+            ScoreMessage::Diagrams(instrument, on) => {
+                self.apply(Command::SetChordDiagrams { instrument, on });
+            }
             ScoreMessage::TuningText(id, text) => self.forms.tuning = Some((id, text)),
             ScoreMessage::Tuning(id, text) => match tunings::parse(&text) {
                 Some(tuning) => {
