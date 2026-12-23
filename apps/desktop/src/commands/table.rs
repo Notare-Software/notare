@@ -169,6 +169,7 @@ impl Cmd {
             InstrumentUp => Entry::new("Move instrument up", I(Icon::ArrowUp), When::Own).label("Up"),
             InstrumentDown => Entry::new("Move instrument down", I(Icon::ArrowDown), When::Own).label("Down"),
             TabStaff => Entry::new("Tab staff", T("TAB"), When::Own).toggle(),
+            DrumMap => Entry::new("Edit drum map…", I(Icon::Drum), When::Own).label("Drum map"),
             TabOnly => Entry::new("Tab staff alone, without notation", T("TAB"), When::Own).label("Tab only").toggle(),
 
             // ---- Note input

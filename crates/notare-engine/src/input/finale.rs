@@ -391,6 +391,9 @@ impl NoteInput {
             let out = doc.apply_all("Rest", commands.collect::<Vec<_>>())?;
             return Ok(Effect::Edited(out.into_iter().last().unwrap_or_default()));
         }
+        if self.kit(doc.score()).is_some() {
+            return self.add_chosen_drum(doc);
+        }
         let (loc, _) = locate(doc.score(), &section, &event)?;
         let shown = self
             .next
@@ -417,6 +420,11 @@ impl NoteInput {
 
     /// Enter: a note at the caret's height.
     fn type_caret_note(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
+        if self.cursor.caret.is_some()
+            && let Some(drum) = self.drum(doc.score())
+        {
+            return self.type_drum(doc, &drum);
+        }
         let Some(pitch) = self.caret_pitch(doc.score()) else {
             return Ok(Effect::Unhandled);
         };
@@ -427,6 +435,9 @@ impl NoteInput {
 
     /// Ctrl+Enter: adds the caret's height to the note just typed.
     fn add_caret_pitch(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
+        if self.kit(doc.score()).is_some() {
+            return self.add_chosen_drum(doc);
+        }
         let (Some(shown), Some((section, event))) =
             (self.caret_pitch(doc.score()), self.cursor.selected.clone())
         else {
@@ -453,6 +464,10 @@ impl NoteInput {
         let steps = if octave { 7 } else { 1 } * if up { 1 } else { -1 };
         if !self.active && self.cursor.selected.is_some() {
             return self.move_pitch(doc, steps, false);
+        }
+        if self.kit(doc.score()).is_some() {
+            self.step_drum(doc.score(), up);
+            return Ok(Effect::State);
         }
         let Some(from) = self.caret_pitch(doc.score()) else {
             return Ok(Effect::Unhandled);
@@ -554,8 +569,13 @@ impl NoteInput {
         let score = doc.score();
         let (_, at) = locate(score, &section, &event)?;
         let e = event_ref(score, &section, &event)?;
-        let Some(pitch) = e.pitches().next_back() else {
+        let Some(note) = e.notes.last().cloned() else {
             return Ok(Effect::Status("A rest can't be a grace note".into()));
+        };
+        let note = Note {
+            pitch: note.pitch,
+            drum: note.drum,
+            ..Note::default()
         };
         if e.grace.is_some() {
             return Ok(Effect::Status("This is a grace note already".into()));
@@ -566,7 +586,7 @@ impl NoteInput {
                 c.at = at;
             }
             self.cursor.selected = None;
-            self.next.pending_graces.push((pitch, Grace::Acciaccatura));
+            self.next.pending_graces.push((note, Grace::Acciaccatura));
             return Ok(Effect::Edited(out));
         }
         let next = neighbour(score, &section, &event, true)
@@ -587,7 +607,7 @@ impl NoteInput {
                 Command::AddGrace {
                     section,
                     event: next,
-                    pitch,
+                    note,
                     dur: Fraction::new(1, 8),
                     kind: Grace::Acciaccatura,
                 },

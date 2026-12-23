@@ -122,6 +122,21 @@ two digits typed quickly are one fret: Ctrl+Shift with 1 and 2 for 12.
 | Change the last note's duration | `Ctrl+Alt+0` to `Ctrl+Alt+8` |
 | Play the last note on the string above or below | `Alt+Up`, `Alt+Down` |
 
+## On a percussion staff
+
+These keys work with the drums of the drum map there. The others work as
+above, but a drum has no pitch and no accidentals. Kick and hi-hat pedal go
+into voice 2 by themselves.
+
+| | Finale | Finale Laptop |
+| --- | --- | --- |
+| Choose the next drum up or down; two on one line are two steps | `Up`, `Down` | `Up`, `Down` |
+| Enter the chosen drum | `Return`, `Keypad Enter` | `Return` |
+| Add the chosen drum to the last note | `Ctrl+Return` | `Ctrl+Return` |
+| Enter the drum on that line, read in the treble clef | `A` to `G` | `A` to `G` |
+| Add the drum on that line to the last note | `Shift+A` to `Shift+G` | `Shift+A` to `Shift+G` |
+| Change the last note to the next drum up or down | `Alt+Up`, `Alt+Down` | `Alt+Up`, `Alt+Down` |
+
 ## Window
 
 | | Both |

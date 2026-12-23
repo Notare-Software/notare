@@ -92,6 +92,8 @@ pub enum Cmd {
     TabStaff,
     /// Show the selected guitar or bass on a tab staff alone.
     TabOnly,
+    /// Edit the selected percussion instrument's drums.
+    DrumMap,
 
     // ---- Note input
     /// Start or stop note input.
@@ -555,6 +557,7 @@ impl Cmd {
             InstrumentDown,
             TabStaff,
             TabOnly,
+            DrumMap,
             NoteInput,
             Insert,
             Keypad,

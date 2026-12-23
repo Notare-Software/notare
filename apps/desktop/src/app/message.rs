@@ -7,6 +7,7 @@ use iced::Point;
 use notare_engine::edit::{InfoField, TabView};
 use notare_engine::input::{KeyPress, Profile};
 use notare_engine::templates::Template;
+use notare_model::{Notehead, StemDirection};
 
 use super::{Mode, Panel};
 use crate::commands::Cmd;
@@ -54,6 +55,8 @@ pub enum Message {
     Section(SectionMessage),
     /// Score info, instruments and views.
     Score(ScoreMessage),
+    /// The list of drums and the Drum map dialog.
+    Drums(DrumMessage),
     /// What Preview shows.
     Preview(PreviewMessage),
     /// The open popover.
@@ -167,6 +170,34 @@ pub enum ScoreMessage {
     ToggleViewInstrument(String, String),
     /// Delete a view.
     RemoveView(String),
+}
+
+/// The list of drums beside the canvas and the Drum map dialog. The numbers
+/// are rows of the dialog.
+#[derive(Debug, Clone)]
+pub enum DrumMessage {
+    /// Enter a drum at the caret.
+    Enter(String),
+    /// Open the dialog for the staff with the caret or selection.
+    Edit,
+    /// Add a drum.
+    Add,
+    /// Remove a drum.
+    Remove(usize),
+    /// Rename a drum.
+    Name(usize, String),
+    /// Write a drum on another line or space.
+    Position(usize, i8),
+    /// Change a drum's notehead; `None` is the usual one.
+    Head(usize, Option<Notehead>),
+    /// Change the way a drum's stem points; `None` is automatic.
+    Stem(usize, Option<StemDirection>),
+    /// Change a drum's General MIDI sound.
+    Sound(usize, Option<u8>),
+    /// Save the drum map and close the dialog.
+    Save,
+    /// Close the dialog and change nothing.
+    Cancel,
 }
 
 /// What Preview shows.

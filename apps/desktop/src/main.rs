@@ -11,9 +11,12 @@ mod board;
 #[cfg(test)]
 mod cheat_sheet;
 mod commands;
+mod drums;
 mod files;
 #[cfg(test)]
 mod gate;
+#[cfg(test)]
+mod gate_drums;
 #[cfg(test)]
 mod gate_marks;
 #[cfg(test)]

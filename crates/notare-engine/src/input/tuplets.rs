@@ -70,14 +70,14 @@ impl NoteInput {
                 .and_then(|id| event_ref(doc.score(), &section, id).ok())
                 .map(|x| x.at + x.dur)?;
             (self.active && section == caret.loc.section && end == caret.at)
-                .then(|| (e.at, end - e.at, e.pitches().collect::<Vec<_>>()))
+                .then(|| (e.at, end - e.at, e.notes.clone()))
         });
-        let (at, unit, pitches) = match just_typed {
-            Some((at, dur, pitches)) => (at, dur, pitches),
+        let (at, unit, notes) = match just_typed {
+            Some((at, dur, notes)) => (at, dur, notes),
             _ => (caret.at, self.value(), Vec::new()),
         };
         // Lines on the note (a slur being drawn) move to its first member.
-        let old = self.cursor.selected.clone().filter(|_| !pitches.is_empty());
+        let old = self.cursor.selected.clone().filter(|_| !notes.is_empty());
         let lines: Vec<notare_model::Line> = old
             .as_ref()
             .and_then(|(section, id)| {
@@ -99,18 +99,30 @@ impl NoteInput {
         })?;
         self.next.last_ratio = Some(ratio);
         let mut next = at;
-        if !pitches.is_empty() {
+        if !notes.is_empty() {
             // Put the typed note back as the first member.
             let each = Fraction::new(
                 unit.num() * i64::from(ratio[1]),
                 unit.den() * i64::from(ratio[0]),
             );
-            let o = doc.apply_amend(Command::PlaceEvent {
-                loc: caret.loc.clone(),
-                at,
-                dur: each,
-                pitches,
-                mode: EntryMode::Overwrite,
+            let (loc, mode) = (caret.loc.clone(), EntryMode::Overwrite);
+            let drums: Vec<String> = notes.iter().filter_map(|n| n.drum.clone()).collect();
+            let o = doc.apply_amend(if drums.is_empty() {
+                Command::PlaceEvent {
+                    loc,
+                    at,
+                    dur: each,
+                    pitches: notes.iter().filter_map(Note::pitch).collect(),
+                    mode,
+                }
+            } else {
+                Command::PlaceDrums {
+                    loc,
+                    at,
+                    dur: each,
+                    drums,
+                    mode,
+                }
             })?;
             self.cursor.selected = o.event.clone();
             next = at + each;

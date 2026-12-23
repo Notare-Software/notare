@@ -13,8 +13,8 @@ use notare_engine::input::Gallery;
 use notare_theme::{Mode as ChromeMode, PageTheme};
 
 use crate::app::{
-    Editor, EntryAction, FileMessage, InputMessage, Message, Mode, OverlayMessage, Panel,
-    PreviewMessage, ScoreMessage, SectionMessage, ZoomMessage,
+    DrumMapDraft, DrumMessage, Editor, EntryAction, FileMessage, InputMessage, Message, Mode,
+    OverlayMessage, Panel, PreviewMessage, ScoreMessage, SectionMessage, ZoomMessage,
 };
 use crate::board::BlockKind;
 use crate::commands::{Cmd, When, duration};
@@ -179,6 +179,8 @@ pub struct Shell {
     pub next_toast: u64,
     /// Showing Preferences.
     pub preferences: bool,
+    /// The Drum map dialog, when open.
+    pub drum_map: Option<DrumMapDraft>,
     /// A right-click menu: where (window coordinates) and its commands, with
     /// `None` for a separator.
     pub context: Option<(Point, Vec<Option<Cmd>>)>,
@@ -205,6 +207,7 @@ impl Default for Shell {
             toasts: Vec::new(),
             next_toast: 0,
             preferences: false,
+            drum_map: None,
             context: None,
             pointer: Point::ORIGIN,
             drag: None,
@@ -323,6 +326,7 @@ impl Editor {
                     .is_some_and(|i| i + 1 < self.doc.score().instruments.len())
             }
             TabStaff | TabOnly => edit && self.current_tab_view().is_some(),
+            DrumMap => edit && self.input.kit(self.doc.score()).is_some(),
             StringUp | StringDown => {
                 edit && self.current_tab_view().is_some() && self.input.cursor.selected.is_some()
             }
@@ -578,6 +582,7 @@ impl Editor {
                 let id = self.doc.score().instruments[i].id.clone();
                 Message::Score(ScoreMessage::Staves(id, view))
             }
+            DrumMap => Message::Drums(DrumMessage::Edit),
             NoteInput => Message::Input(InputMessage::Toggle),
             Insert => Message::Input(InputMessage::InsertMode(!self.is_on(Insert))),
             Keypad => {

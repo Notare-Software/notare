@@ -201,7 +201,9 @@ impl Document {
     fn run(&self, next: &mut Score, command: Command) -> Result<Outcome, EditError> {
         use Command::*;
         let section = match &command {
-            PlaceEvent { loc, .. } | InsertEvent { loc, .. } => Some(loc.section.clone()),
+            PlaceEvent { loc, .. } | InsertEvent { loc, .. } | PlaceDrums { loc, .. } => {
+                Some(loc.section.clone())
+            }
             SetDuration { section, .. } | MoveInTime { section, .. } | Lengthen { section, .. } => {
                 Some(section.clone())
             }

@@ -25,7 +25,7 @@ use crate::ribbon::{KEYS, TIMES, choice, plain_key, plain_time, targets};
 use crate::shell::Drag;
 use crate::style::{self, Btn, Look, text_size};
 use crate::widgets::{self, body, caption, heading, hint, hline, title};
-use crate::{menus, overlays, ribbon, surface};
+use crate::{drums, menus, overlays, ribbon, surface};
 
 /// The id of the popover's field, focused when it opens.
 pub const TEXT_ENTRY: &str = "text-entry";
@@ -65,6 +65,7 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
         overlays::list(editor),
         overlays::palette(editor),
         overlays::preferences(editor),
+        drums::dialog(editor),
         overlays::about(editor),
     ]
     .into_iter()
@@ -499,6 +500,11 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
     let width = editor.prefs.inspector_width;
     let score = editor.doc.score();
     let shell = |content: Element<'static, Message>| -> Element<'static, Message> {
+        // On a drum staff, its drums come first.
+        let content = match drums::list(editor) {
+            Some(list) => column![list, content].spacing(16).into(),
+            None => content,
+        };
         container(scrollable(content).style(style::scrollbars(look)))
             .padding(12)
             .width(width)

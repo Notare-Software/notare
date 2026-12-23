@@ -9,6 +9,7 @@ homepage.workspace = true
 authors.workspace = true
 
 [dependencies]
+indexmap.workspace = true
 notare-model.workspace = true
 thiserror.workspace = true
 

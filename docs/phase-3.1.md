@@ -14,8 +14,8 @@ and both viewers.
 | --- | --- | --- |
 | 1 | Tab and drum staves drawn in the editor and both viewers; the new instruments in the Add instrument list | Done |
 | 2 | Entering tab: strings and frets in all three key maps, adding and removing a tab staff, tunings, capo | Done |
-| 3 | Entering drums: keys in all three key maps, a list of the drums beside the canvas, a dialog for the drum map | Next |
-| 4 | Chord Diagrams: shapes for guitar and ukulele, and an editor for others | Planned |
+| 3 | Entering drums: keys in all three key maps, a list of the drums beside the canvas, a dialog for the drum map | Done |
+| 4 | Chord Diagrams: shapes for guitar and ukulele, and an editor for others | Next |
 
 ## Decisions
 
@@ -85,14 +85,33 @@ fret is typed.
   has no key signature and no accidentals, and transposing leaves it alone.
 - **Instruments.** Drum Kit on five lines; Cajon, Tambourine, Shaker and Claps
   on one.
-- **Pitches** cannot be entered on a drum staff.
+- **Pitches** cannot be entered on a drum staff, and drums only on theirs. A
+  passage of one does not move or paste to the other.
+- **Voices.** A drum whose stem points down in the drum map goes into voice 2
+  and any other into voice 1, whichever of the two the caret is in. Voices 3
+  and 4 are the user's own choice and stay, and so does the voice of a tuplet.
+- **The list of drums** is at the top of the Inspector while the caret or the
+  selection is on a drum staff, from the highest drum to the lowest.
+- **With the mouse,** a click during note input enters the drum written nearest
+  the pointer, and Shift-click adds it to the notes there.
+- **The Drum map dialog** opens from that list, Home › Instruments and the
+  Command palette. Everything changed in it is one edit. A drum that the music
+  uses can't be removed.
 
 ### Keys
 
 | | Sibelius | Finale | Dorico |
 | --- | --- | --- | --- |
 | Choose a drum | A letter enters the drum on that line, read in the treble clef | Up, Down | Up, Down |
-| Enter it | The letter; Shift+Alt+1 changes to the drum with the cross notehead there | Return | Y, or the letter of its line |
+| Enter it | The letter; Shift+Alt+1 changes to the drum with the cross notehead there | Return, or the letter of its line | Y, or the letter of its line |
+| Chord | Shift+letter | Shift+letter, or Ctrl+Return | Chord mode (Q) |
+| Change the drum | Up, Down | Alt+Up, Alt+Down | Alt+Up, Alt+Down |
+
+When several drums are on lines with the same letter, it is the one nearest the
+last drum. The key map's octave arrows go to the drum with the same letter above
+or below. Up and Down stop at every drum, also at several on one line. The only
+drum of a staff answers to every letter. An interval adds the drum written that
+far from the note, and does nothing where the drum map has none.
 
 A click in the list of drums enters that drum at the caret in every key map.
 

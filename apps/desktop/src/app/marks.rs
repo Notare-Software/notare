@@ -2,9 +2,9 @@
 
 use iced::Point;
 use notare_engine::edit::{EntryMode, Loc};
-use notare_engine::input::{Caret, music_staff};
+use notare_engine::input::{Caret, drum_near, music_staff};
 use notare_layout::STRING_GAP;
-use notare_model::{Clef, Fraction};
+use notare_model::{Clef, Fraction, Staff};
 
 use super::Editor;
 use crate::board;
@@ -126,14 +126,23 @@ impl Editor {
                     marks.caret = Some((bi, x, top, height));
                     let tab = self.input.tab(self.doc.score());
                     marks.string = tab.map(|t| top + f32::from(t.string - 1) * STRING_GAP);
+                    let score = self.doc.score();
+                    if let (Some(kit), Some(drum)) = (self.input.kit(score), self.input.drum(score))
+                    {
+                        let position = kit.drums.get(&drum).map_or(0, |d| d.position);
+                        marks.string = Some(top + Self::drum_y(kit, position));
+                    }
                 }
             }
-            if let Some(p) = self.hover
-                && let Some((bi, x, y, _, _, clef)) = self.mouse_target(p)
-                // A click there can't put a pitch.
-                && !matches!(clef, Clef::Tab | Clef::Percussion)
-            {
-                marks.shadow = Some((bi, x, y));
+            if let Some(p) = self.hover {
+                marks.shadow = match self.mouse_target(p) {
+                    // A click there chooses a string.
+                    Some((.., Clef::Tab)) => None,
+                    Some((.., Clef::Percussion)) => {
+                        self.drum_target(p).map(|(bi, x, y, ..)| (bi, x, y))
+                    }
+                    target => target.map(|(bi, x, y, ..)| (bi, x, y)),
+                };
             }
         }
         marks
@@ -190,6 +199,35 @@ impl Editor {
             pitch: Some(pitch),
         };
         Some((hit.block, x, y, caret, pitch, staff.clef))
+    }
+
+    /// Where a mouse click in note input would put a drum: (block, x, y of
+    /// the notehead in the strip, caret, drum). It is the drum written nearest
+    /// the pointer. `None` on staves without a drum map.
+    pub(super) fn drum_target(&self, p: Point) -> Option<(usize, f32, f32, Caret, String)> {
+        let (bi, x, _, caret, ..) = self.mouse_target(p)?;
+        let (_, kit) = self.doc.score().staff(&caret.loc.staff)?;
+        let (bx, by) = self.camera.to_board(p.x, p.y);
+        let hit = self.board.hit(bx, by)?;
+        let strip = self.board.blocks[bi].strip.as_ref()?;
+        let top = strip.map.staves[hit.staff?].top;
+        // The same line as in `drum_y`, solved for the position.
+        let position = (Self::drum_y(kit, 0) - (hit.local.1 - top)) * 2.0;
+        let drum = drum_near(kit, position)?;
+        let y = top + Self::drum_y(kit, kit.drums[drum].position);
+        let drum = drum.to_owned();
+        let caret = Caret {
+            pitch: None,
+            ..caret
+        };
+        Some((bi, x, y, caret, drum))
+    }
+
+    /// The height of a drum's place, in spaces below the top of the staff.
+    /// Fewer lines than five are in the middle of the space of five.
+    fn drum_y(kit: &Staff, position: i8) -> f32 {
+        let lines = f32::from(kit.lines.unwrap_or(5).max(1));
+        4.0 - (5.0 - lines + f32::from(position)) / 2.0
     }
 
     /// The string of a tab staff at a height in the strip. `None` on any

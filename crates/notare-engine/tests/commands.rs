@@ -17,7 +17,7 @@ use notare_engine::edit::{
 use notare_engine::templates;
 use notare_model::{
     AccidentalDisplay, ArpeggioKind, Articulation, BarlineType, BeamMode, Clef, Fraction, Grace,
-    Key, KeyMode, Notehead, Pitch, Placement, Score, StemDirection, Step, Syllabic, Tempo,
+    Key, KeyMode, Note, Notehead, Pitch, Placement, Score, StemDirection, Step, Syllabic, Tempo,
     TextType, TimeSignature, TremoloKind, validate,
 };
 use serde_json::Value;
@@ -77,6 +77,10 @@ commands!(
     ToggleTie,
     ToggleArticulation,
     SetNote,
+    PlaceDrums,
+    AddDrum,
+    SetDrum,
+    SetDrumMap,
     SetFret,
     SetTabView,
     SetTuning,
@@ -176,6 +180,48 @@ fn tab_examples() -> Vec<Command> {
         SetTuning {
             instrument: "i-uke".into(),
             tuning: capo,
+        },
+    ]
+}
+
+/// Drums and the drum map.
+fn drum_examples() -> Vec<Command> {
+    use Command::*;
+    let riff = || "sec-riff".to_owned();
+    let place = |drums: &[&str], mode| PlaceDrums {
+        loc: Loc {
+            section: riff(),
+            staff: "s-drums".into(),
+            voice: 0,
+        },
+        at: f(1, 4),
+        dur: f(1, 4),
+        drums: drums.iter().map(|d| (*d).to_owned()).collect(),
+        mode,
+    };
+    let mut map = porch_jam().instruments[2].staves[0].drums.clone();
+    let mut cowbell = map["ride"].clone();
+    cowbell.name = "Cowbell".into();
+    cowbell.midi = Some(56);
+    map.insert("cowbell".into(), cowbell);
+    map["snare"].position = 4;
+    vec![
+        place(&["snare", "hihat"], EntryMode::Overwrite),
+        place(&["snare"], EntryMode::Insert),
+        AddDrum {
+            section: riff(),
+            events: vec!["d1".into()],
+            drum: "snare".into(),
+        },
+        SetDrum {
+            section: riff(),
+            event: "d1".into(),
+            note: 0,
+            drum: "crash".into(),
+        },
+        SetDrumMap {
+            staff: "s-drums".into(),
+            drums: map,
         },
     ]
 }
@@ -413,7 +459,7 @@ fn examples() -> Vec<(Score, Command)> {
         AddGrace {
             section: chorus(),
             event: "e2".into(),
-            pitch: p(Step::B, 4),
+            note: Note::new(p(Step::B, 4)),
             dur: f(1, 8),
             kind: Grace::Acciaccatura,
         },
@@ -607,6 +653,7 @@ fn examples() -> Vec<(Score, Command)> {
         .map(|c| (morning_song(), c))
         .chain(endings.into_iter().map(|c| (two_endings(), c)))
         .chain(tab_examples().into_iter().map(|c| (porch_jam(), c)))
+        .chain(drum_examples().into_iter().map(|c| (porch_jam(), c)))
         .chain(harbor.into_iter().map(|c| (harbor_lights(), c)))
         .collect()
 }

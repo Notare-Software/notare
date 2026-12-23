@@ -1,6 +1,6 @@
 //! The parts of [`NoteInput`](super::NoteInput).
 
-use notare_model::{Articulation, Fraction, Grace, Pitch};
+use notare_model::{Articulation, Fraction, Grace, Note, Pitch};
 
 use super::{Caret, Profile, Range};
 use crate::edit::{InsertScope, Loc};
@@ -91,8 +91,8 @@ pub struct NextNote {
     pub(super) octave: i8,
     /// The last pitch typed, as written, for choosing the octave.
     pub(super) last: Option<Pitch>,
-    /// Grace notes typed before there is a note to lead into: stored pitch.
-    pub(super) pending_graces: Vec<(Pitch, Grace)>,
+    /// Grace notes typed before there is a note to lead into, as stored.
+    pub(super) pending_graces: Vec<(Note, Grace)>,
 }
 
 impl Default for NextNote {

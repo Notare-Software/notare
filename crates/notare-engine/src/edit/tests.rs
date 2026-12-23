@@ -239,7 +239,7 @@ fn voices_and_grace_notes() {
         Command::AddGrace {
             section: "sec-chorus".into(),
             event: id.clone(),
-            pitch: p(Step::D, 4),
+            note: notare_model::Note::new(p(Step::D, 4)),
             dur: f(1, 8),
             kind: Grace::Acciaccatura,
         },

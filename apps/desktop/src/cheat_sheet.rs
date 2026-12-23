@@ -685,6 +685,62 @@ fn dorico_tab_keys() -> Vec<Row> {
     ]
 }
 
+/// What the keys do on a percussion staff, in one of Finale's sets.
+fn finale_drum_keys(laptop: bool) -> Vec<Row> {
+    use With::*;
+    let pad_enter = (!laptop).then_some(k(Nothing, Pad(PadKey::Enter)));
+    let enter = std::iter::once(k(Nothing, Enter)).chain(pad_enter);
+    vec![
+        (
+            "Choose the next drum up or down; two on one line are two steps",
+            run(Nothing, [Up, Down].into_iter()),
+        ),
+        ("Enter the chosen drum", enter.collect()),
+        ("Add the chosen drum to the last note", vec![k(Ctrl, Enter)]),
+        (
+            "Enter the drum on that line, read in the treble clef",
+            run(Nothing, ('a'..='g').map(Letter)),
+        ),
+        (
+            "Add the drum on that line to the last note",
+            run(Shift, ('a'..='g').map(Letter)),
+        ),
+        (
+            "Change the last note to the next drum up or down",
+            vec![k(Alt, Up), k(Alt, Down)],
+        ),
+    ]
+}
+
+/// What the keys do on a percussion staff in Dorico's key map.
+fn dorico_drum_keys() -> Vec<Row> {
+    use With::*;
+    vec![
+        (
+            "Choose the next drum up or down, then go to the next staff",
+            run(Nothing, [Up, Down].into_iter()),
+        ),
+        ("Enter the chosen drum", vec![k(Nothing, Letter('y'))]),
+        (
+            "Enter the drum on that line, read in the treble clef",
+            run(Nothing, ('a'..='g').map(Letter)),
+        ),
+        (
+            "Chord mode: drums go on the same beat until it is off",
+            vec![k(Nothing, Letter('q'))],
+        ),
+        (
+            "Change the last note to the next drum up or down",
+            vec![k(Alt, Up), k(Alt, Down)],
+        ),
+    ]
+}
+
+/// The words above the percussion keys.
+const ON_DRUMS: &str = "\n## On a percussion staff\n\nThese keys work with the drums of the \
+    drum map there. The others work as\nabove, but a drum has no pitch and no accidentals. Kick and \
+    hi-hat pedal go\ninto voice 2 by themselves.\n\n";
+
 fn sheet() -> String {
     let mut out = String::from(
         "# Finale keys\n\n\
@@ -714,6 +770,11 @@ fn sheet() -> String {
         | | Both |\n| --- | --- |\n";
     for (what, keys) in finale_tab_keys() {
         out += &format!("| {what} | {} |\n", written(&keys));
+    }
+    out += ON_DRUMS;
+    out += "| | Finale | Finale Laptop |\n| --- | --- | --- |\n";
+    for ((what, full), (_, laptop)) in finale_drum_keys(false).iter().zip(finale_drum_keys(true)) {
+        out += &format!("| {what} | {} | {} |\n", written(full), written(&laptop));
     }
     out += "\n## Window\n\n| | Both |\n| --- | --- |\n";
     let mut seen = Vec::new();
@@ -764,6 +825,11 @@ fn dorico_sheet() -> String {
     out += "\n## On a tab staff\n\nThese keys are different there, during note input. The others work as\nabove: Space moves on.\n\n\
         | | Keys |\n| --- | --- |\n";
     for (what, keys) in dorico_tab_keys() {
+        out += &format!("| {what} | {} |\n", written(&keys));
+    }
+    out += ON_DRUMS;
+    out += "| | Keys |\n| --- | --- |\n";
+    for (what, keys) in dorico_drum_keys() {
         out += &format!("| {what} | {} |\n", written(&keys));
     }
     out += "\n## Window\n\n| | Keys |\n| --- | --- |\n";
@@ -868,6 +934,47 @@ fn pressed_on_a_guitar(profile: Profile, key: KeyPress, tab: bool) -> Option<Str
     let music = notare_model::save_string(doc.score());
     let after = format!("{:?} {:?} {string} {music}", input.cursor, input.next);
     (effect != Effect::Unhandled).then(|| format!("{after} {}", staff == tab))
+}
+
+/// What a key does with two notes typed on a percussion staff.
+fn pressed_on_drums(profile: Profile, key: KeyPress) -> bool {
+    let mut doc = Document::new(new_score(Template::Blank, "T"));
+    let instrument = templates::instrument("Drum Kit").unwrap();
+    doc.apply(Command::AddInstrument { instrument }).unwrap();
+    let mut input = NoteInput::default();
+    input.prefs.profile = profile;
+    input.start(Caret {
+        loc: Loc {
+            section: doc.score().arrangement[0].section_id.clone(),
+            staff: "s-drum-kit".into(),
+            voice: 0,
+        },
+        at: Fraction::ZERO,
+        pitch: None,
+    });
+    for letter in ['c', 'a'] {
+        input.key(&mut doc, press(Letter(letter), false, false, false));
+    }
+    let effect = input.key(&mut doc, key);
+    !matches!(effect, Effect::Unhandled | Effect::Status(_))
+}
+
+/// The percussion sections list only keys that work there.
+#[test]
+fn the_sheets_list_the_keys_for_drums() {
+    for (profile, rows) in [
+        (Profile::FinaleSimple, finale_drum_keys(false)),
+        (Profile::FinaleLaptop, finale_drum_keys(true)),
+        (Profile::Dorico, dorico_drum_keys()),
+    ] {
+        for key in rows.into_iter().flat_map(|(_, keys)| keys) {
+            assert!(
+                pressed_on_drums(profile, key),
+                "{profile:?}: {} does nothing",
+                display(key)
+            );
+        }
+    }
 }
 
 /// The tab sections list the keys that do something else on a tab staff.

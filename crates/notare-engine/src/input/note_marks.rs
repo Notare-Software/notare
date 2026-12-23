@@ -94,6 +94,13 @@ impl NoteInput {
         doc: &mut Document,
         mark: NoteMark,
     ) -> Result<Effect, EditError> {
+        // A drum with another notehead is another drum, when there is one on
+        // the same line.
+        if let NoteMark::Head(head) = mark
+            && let Some(done) = self.drum_with_head(doc, head)
+        {
+            return done;
+        }
         let score = doc.score();
         let Some(t) = self.targets(score) else {
             return Ok(Effect::Status("Select a note first".into()));

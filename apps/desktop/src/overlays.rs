@@ -239,6 +239,25 @@ fn modal<'a>(
     card: impl Into<Element<'a, Message>>,
     align: Vertical,
 ) -> Element<'a, Message> {
+    let beside = Message::Overlay(OverlayMessage::Dismiss);
+    opaque(scrim(editor, card, align).on_press(beside))
+}
+
+/// A modal panel that a click beside it does not close.
+pub fn modal_that_stays<'a>(
+    editor: &Editor,
+    card: impl Into<Element<'a, Message>>,
+    align: Vertical,
+) -> Element<'a, Message> {
+    opaque(scrim(editor, card, align))
+}
+
+/// A panel over the dimmed window.
+fn scrim<'a>(
+    editor: &Editor,
+    card: impl Into<Element<'a, Message>>,
+    align: Vertical,
+) -> iced::widget::MouseArea<'a, Message> {
     let look = editor.look();
     let placed = container(opaque(card))
         .width(Length::Fill)
@@ -249,10 +268,7 @@ fn modal<'a>(
             top: 96.0,
             ..Padding::ZERO
         });
-    opaque(
-        mouse_area(container(placed).style(style::scrim(look)))
-            .on_press(Message::Overlay(OverlayMessage::Dismiss)),
-    )
+    mouse_area(container(placed).style(style::scrim(look)))
 }
 
 /// The right-click menu at the pointer.
