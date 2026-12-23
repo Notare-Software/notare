@@ -49,8 +49,8 @@ impl NoteInput {
             .flat_map(|v| v.iter().take_while(|e| Some(e.id.as_str()) != event))
             .filter(|e| !e.slash && e.at >= start)
             .filter(|e| e.at < at || (e.at == at && e.grace.is_some()))
-            .flat_map(|e| e.notes.iter().map(move |n| (e, n)))
-            .map(|(e, n)| (e, self.to_shown(score, &loc.staff, n.pitch)))
+            .flat_map(|e| e.pitches().map(move |p| (e, p)))
+            .map(|(e, p)| (e, self.to_shown(score, &loc.staff, p)))
             .filter(|(_, p)| p.step == pitch.step && p.octave == pitch.octave)
             // Grace notes come before the note at their place.
             .max_by_key(|(e, _)| (e.at, e.grace.is_none()))
@@ -114,9 +114,8 @@ impl NoteInput {
         };
         let same = |any_octave: bool| {
             replaced?
-                .notes
-                .iter()
-                .map(|n| self.to_shown(score, &loc.staff, n.pitch))
+                .pitches()
+                .map(|p| self.to_shown(score, &loc.staff, p))
                 .find(|p| p.step == pitch.step && (any_octave || p.octave == pitch.octave))
         };
         match same(false).or_else(|| same(any_octave)) {
@@ -167,15 +166,18 @@ impl NoteInput {
         let marks = e.notes.iter().enumerate();
         Ok(marks
             .filter(|(i, _)| only.is_none_or(|o| o == *i))
-            .map(|(i, n)| {
-                let p = self.to_shown(score, &loc.staff, n.pitch);
+            .filter_map(|(i, n)| Some((i, n, n.pitch()?)))
+            .map(|(i, n, p)| {
+                let p = self.to_shown(score, &loc.staff, p);
                 let plain = self.alter_before(score, &loc, at, p, Some(event));
                 let tied =
-                    before.is_some_and(|b| b.notes.iter().any(|m| m.tie && m.pitch == n.pitch));
+                    before.is_some_and(|b| b.notes.iter().any(|m| m.tie && m.sounds_like(n)));
                 let shows = match n.accidental.unwrap_or_default() {
                     AccidentalDisplay::Hide => false,
                     AccidentalDisplay::Show | AccidentalDisplay::Courtesy => true,
-                    AccidentalDisplay::Auto => !tied && p.alter != plain,
+                    AccidentalDisplay::Auto | AccidentalDisplay::Other(_) => {
+                        !tied && p.alter != plain
+                    }
                 };
                 Mark {
                     note: i,

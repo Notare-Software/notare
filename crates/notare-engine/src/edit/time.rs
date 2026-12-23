@@ -11,8 +11,8 @@ use notare_model::{Event, Fraction, Section, StaffContent, TimeSignature, Tuplet
 
 use super::lookup::find_event;
 use super::place::{
-    bar_at, clear_range, ensure_voice, forget_events, insert_sorted, is_plain, next_event_number,
-    pieces, rest_event, tuplet_of,
+    LeadsOn, bar_at, carry_on, clear_range, ensure_voice, forget_events, insert_sorted, is_plain,
+    leads_on, next_event_number, piece, pieces, rest_event, tuplet_of,
 };
 use super::{EditError, Loc};
 use crate::bars;
@@ -24,31 +24,32 @@ struct Lifted {
     dur: Fraction,
     /// The grace notes before it, then the note itself or the tuplet's notes.
     events: Vec<Event>,
-    /// Which pitches of the last tied piece were tied on into the next note.
-    tie_on: Vec<bool>,
+    /// How the notes of the last tied piece led on.
+    ends: Vec<LeadsOn>,
     tuplet: Option<Tuplet>,
+}
+
+/// True when the event at `i` is tied, with all its notes, to the one after it.
+pub(super) fn joined(events: &[Event], i: usize) -> bool {
+    let (Some(x), Some(y)) = (events.get(i), events.get(i + 1)) else {
+        return false;
+    };
+    x.at + x.dur == y.at
+        && !x.notes.is_empty()
+        && x.notes.len() == y.notes.len()
+        && x.notes.iter().all(|n| n.tie)
+        && x.notes.iter().zip(&y.notes).all(|(a, b)| a.sounds_like(b))
+        && y.grace.is_none()
+        && x.grace.is_none()
 }
 
 /// The index range of the tied chain around an event.
 pub(super) fn chain(events: &[Event], index: usize) -> (usize, usize) {
-    let joined = |a: usize, b: usize| {
-        let (x, y) = (&events[a], &events[b]);
-        x.at + x.dur == y.at
-            && !x.notes.is_empty()
-            && x.notes.len() == y.notes.len()
-            && x.notes.iter().all(|n| n.tie)
-            && x.notes
-                .iter()
-                .zip(&y.notes)
-                .all(|(a, b)| a.pitch == b.pitch)
-            && y.grace.is_none()
-            && x.grace.is_none()
-    };
     let (mut first, mut last) = (index, index);
-    while first > 0 && joined(first - 1, first) {
+    while first > 0 && joined(events, first - 1) {
         first -= 1;
     }
-    while last + 1 < events.len() && joined(last, last + 1) {
+    while joined(events, last) {
         last += 1;
     }
     (first, last)
@@ -65,7 +66,7 @@ fn lift(section: &mut Section, loc: &Loc, ids: &HashSet<String>) -> Vec<Lifted> 
     };
     let mut lifted = Vec::new();
     let mut gone: HashSet<String> = HashSet::new();
-    let mut renamed: Vec<(String, String)> = Vec::new();
+    let mut renamed: Vec<(String, String, Fraction)> = Vec::new();
     let mut i = 0;
     while i < voice.len() {
         // A grace note goes with the note it leads into.
@@ -76,28 +77,35 @@ fn lift(section: &mut Section, loc: &Loc, ids: &HashSet<String>) -> Vec<Lifted> 
         let e = &voice[main];
         let tuplet = tuplet_of(content, loc.voice, &e.id).cloned();
         let position = |id: &str| voice.iter().position(|x| x.id == id);
-        let (last, dur, tie_on, events) = if let Some(t) = &tuplet {
+        let (last, dur, ends, events) = if let Some(t) = &tuplet {
             let last = position(&t.to).unwrap_or(main).max(main);
             let end = voice[last].at + voice[last].dur;
             (last, end - e.at, Vec::new(), voice[i..=last].to_vec())
         } else {
             let (_, last) = chain(&voice, main);
             let end = voice[last].at + voice[last].dur;
-            let tie_on = voice[last].notes.iter().map(|n| n.tie).collect();
-            (last, end - e.at, tie_on, voice[i..=main].to_vec())
+            let mut events = voice[i..=main].to_vec();
+            // A line may hold on to one note of a later piece.
+            let first = events.last_mut().expect("the note");
+            for later in &voice[main + 1..=last] {
+                for (n, l) in first.notes.iter_mut().zip(&later.notes) {
+                    n.id = n.id.take().or_else(|| l.id.clone());
+                }
+            }
+            (last, end - e.at, leads_on(&voice[last]), events)
         };
         if voice[i..=last].iter().any(|x| ids.contains(&x.id)) {
             for x in &voice[i..=last] {
                 gone.insert(x.id.clone());
                 if tuplet.is_none() && !events.iter().any(|k| k.id == x.id) {
-                    renamed.push((x.id.clone(), e.id.clone()));
+                    renamed.push((x.id.clone(), e.id.clone(), x.at - e.at));
                 }
             }
             lifted.push(Lifted {
                 at: e.at,
                 dur,
                 events,
-                tie_on,
+                ends,
                 tuplet,
             });
         }
@@ -106,13 +114,17 @@ fn lift(section: &mut Section, loc: &Loc, ids: &HashSet<String>) -> Vec<Lifted> 
     content.voices[loc.voice].retain(|e| !gone.contains(&e.id));
     content.tuplets.retain(|t| !gone.contains(&t.from));
     let rename = |id: &mut String| {
-        if let Some((_, to)) = renamed.iter().find(|(from, _)| from == id) {
+        if let Some((_, to, later)) = renamed.iter().find(|(from, ..)| from == id) {
             *id = to.clone();
+            return *later;
         }
+        Fraction::ZERO
     };
     for l in &mut section.lines {
-        rename(&mut l.from);
-        rename(&mut l.to);
+        let later = rename(&mut l.from);
+        l.from_after = l.from_after.map(|a| a + later);
+        let later = rename(&mut l.to);
+        l.to_after = l.to_after.map(|a| a + later);
     }
     for l in &mut section.lyrics {
         rename(&mut l.event);
@@ -161,21 +173,16 @@ fn put(
     let mut events = from.events;
     let main = events.pop().expect("a note");
     let n = pieces.len();
-    for (k, (p_at, p_dur)) in pieces.into_iter().enumerate() {
+    for (k, p_at) in pieces.into_iter().enumerate() {
         // The layout fills what a long rest leaves in voice 1.
         if main.notes.is_empty() && !main.slash && k > 0 && loc.voice == 0 {
             break;
         }
-        let mut e = main.clone();
+        let last = (k + 1 == n).then_some(from.ends.as_slice());
+        let mut e = piece(&main, p_at, k == 0, last);
         if k > 0 {
             e.id = format!("e{next}");
             next += 1;
-            e.articulations.clear();
-        }
-        e.at = p_at;
-        e.dur = p_dur;
-        for (i, note) in e.notes.iter_mut().enumerate() {
-            note.tie = k + 1 < n || from.tie_on.get(i).copied().unwrap_or(false);
         }
         insert_sorted(voice, e);
     }
@@ -303,27 +310,23 @@ pub(super) fn split(
                 any |= !stops.is_empty();
                 stops.push(end);
                 let main = note.events.last().expect("a note").clone();
-                let tie_on = note.tie_on.clone();
+                let ends = note.ends.clone();
                 let mut first = Some(note);
                 let mut from = at;
                 for to in stops {
                     let mut part = first.take().unwrap_or_else(|| {
                         let mut e = main.clone();
                         e.id = format!("e{}", next_event_number(section));
-                        e.articulations.clear();
+                        carry_on(&mut e);
                         Lifted {
                             at: from,
                             dur: to - from,
                             events: vec![e],
-                            tie_on: Vec::new(),
+                            ends: Vec::new(),
                             tuplet: None,
                         }
                     });
-                    part.tie_on = if to == end {
-                        tie_on.clone()
-                    } else {
-                        Vec::new()
-                    };
+                    part.ends = if to == end { ends.clone() } else { Vec::new() };
                     let dur = to - from;
                     put(section, &loc, part, from, dur)?;
                     from = to;
@@ -551,14 +554,16 @@ fn split_voice(
         while at < end {
             let (start, bar_end) = bar_at(section, at);
             let time = bars::time_at(section, start);
+            let full = time.bar_length();
             // A pick-up holds the last beats of a bar.
             let pickup = section.pickup.is_some_and(|p| start < p && bar_end <= p);
-            let zero = if pickup {
-                bar_end - time.bar_length()
-            } else {
-                start
-            };
-            let stop = end.min(bar_end);
+            let mut zero = if pickup { bar_end - full } else { start };
+            // An irregular bar may go on past a full bar of its meter, whose
+            // beats then start again.
+            while zero + full <= at {
+                zero = zero + full;
+            }
+            let stop = end.min(bar_end).min(zero + full);
             if stop <= at {
                 break;
             }
@@ -582,12 +587,11 @@ fn split_voice(
     let mut next = next_event_number(section);
     for (first, last, parts) in runs.into_iter().rev() {
         let main = events[first].clone();
-        let tie_on: Vec<bool> = events[last].notes.iter().map(|n| n.tie).collect();
+        let ends = leads_on(&events[last]);
         let n = parts.len();
-        let written = parts.into_iter().enumerate().map(|(k, (at, dur))| {
-            let mut e = main.clone();
-            e.at = at;
-            e.dur = dur;
+        let written = parts.into_iter().enumerate().map(|(k, at)| {
+            let end = (k + 1 == n).then_some(ends.as_slice());
+            let mut e = piece(&main, at, k == 0, end);
             if k > 0 {
                 e.id = events
                     .get(first + k)
@@ -599,10 +603,6 @@ fn split_voice(
                         },
                         |x| x.id.clone(),
                     );
-                e.articulations.clear();
-            }
-            for (i, note) in e.notes.iter_mut().enumerate() {
-                note.tie = k + 1 < n || tie_on.get(i).copied().unwrap_or(false);
             }
             e
         });
@@ -627,7 +627,7 @@ mod tests {
 
     /// Lengths in units of `1/den`.
     fn lens(beats: u32, beat_type: u32, den: i64, a: i64, b: i64) -> Vec<Fraction> {
-        let time = TimeSignature { beats, beat_type };
+        let time = TimeSignature::new(beats, beat_type);
         written(time, f(a, den), f(b, den), false)
             .into_iter()
             .map(|p| p.1)

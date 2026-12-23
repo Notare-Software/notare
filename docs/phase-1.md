@@ -66,7 +66,9 @@ The work landed in four stacked pull requests.
 
 ## The gate
 
-- **Schema v1 frozen.** See above.
+- **Schema v1 frozen.** See above. The freeze was lifted before Phase 3, since
+  no scores existed outside this repository; see the
+  [file format](file-format.md#changing-the-format).
 - **Golden tests on phone, tablet and desktop.** `fixtures/goldens/devices.json`
   defines three presets: phone 390×844, tablet 820×1180 and desktop 1280×800,
   each at a pixel ratio of 2. For every fixture (the lead sheets

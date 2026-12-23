@@ -10,6 +10,7 @@ use crate::bars;
 
 use super::command::Command;
 use super::place::{ensure_voice, fill_last_bar, insert_sorted, next_event_number, rest_event};
+use super::tidy::tidy;
 use super::{EditError, Outcome, apply, time};
 
 /// How many commands undo remembers.
@@ -214,6 +215,7 @@ impl Document {
         let outcome = apply(next, command)?;
         if let Some(s) = section.and_then(|id| next.sections.get_mut(&id)) {
             time::split_for_meter(s, old.as_ref());
+            tidy(next);
         }
         Ok(outcome)
     }

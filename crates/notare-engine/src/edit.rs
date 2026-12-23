@@ -16,7 +16,7 @@
 //! | `notes.rs`, `time.rs` | Notes and rests, and moving them in time |
 //! | `stretches.rs`, `passage.rs` | Bars and passages |
 //! | `markings.rs`, `chords.rs` | Everything written around the notes |
-//! | `place.rs`, `lookup.rs` | What the commands share |
+//! | `place.rs`, `lookup.rs`, `tidy.rs` | What the commands share |
 
 use notare_model::{Fraction, Score};
 
@@ -34,6 +34,7 @@ mod sections;
 mod stretches;
 #[cfg(test)]
 mod tests;
+mod tidy;
 mod time;
 
 pub use chords::{chord_text, parse_chord};
@@ -82,8 +83,14 @@ pub struct Outcome {
 }
 
 /// Applies a command to a score directly, without undo.
-#[expect(clippy::too_many_lines, reason = "one line per command")]
 pub fn apply(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
+    let outcome = run(score, command)?;
+    tidy::tidy(score);
+    Ok(outcome)
+}
+
+#[expect(clippy::too_many_lines, reason = "one line per command")]
+fn run(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
     use Command::*;
     match command {
         SetInfo { field, value } => score::set_info(score, field, value),

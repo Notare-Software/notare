@@ -4,6 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{Fraction, Score};
 
+mod details;
+
 /// A problem found by [`validate`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
@@ -13,7 +15,8 @@ pub struct Issue {
     pub message: String,
 }
 
-/// Finds broken references and overlapping events. An empty list means the score is consistent.
+/// Finds broken references, overlapping events and fields that contradict each
+/// other. An empty list means the score is consistent.
 #[expect(clippy::too_many_lines, reason = "from before the limit")]
 pub fn validate(score: &Score) -> Vec<Issue> {
     let mut issues = Vec::new();
@@ -226,5 +229,6 @@ pub fn validate(score: &Score) -> Vec<Issue> {
         }
     }
 
+    details::details(score, &mut issues);
     issues
 }

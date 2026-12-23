@@ -91,11 +91,11 @@ impl NoteInput {
         let score = doc.score();
         let (loc, at) = locate(score, &section, &event)?;
         let e = event_ref(score, &section, &event)?;
-        let Some(top) = e.notes.last() else {
+        let Some(top) = e.pitches().next_back() else {
             return Ok(Effect::Status("A grace note leads into a note".into()));
         };
         let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
-        let shown = diatonic_shift(self.to_shown(score, &loc.staff, top.pitch), 1, fifths);
+        let shown = diatonic_shift(self.to_shown(score, &loc.staff, top), 1, fifths);
         let pitch = self.to_stored(score, &loc.staff, shown);
         let out = doc.apply(Command::AddGrace {
             section,

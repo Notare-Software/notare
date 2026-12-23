@@ -3,7 +3,7 @@
 //!
 //! Every crate reads these from here, so a rule is written down once.
 
-use crate::{Clef, Fraction, Instrument, Pitch, Score, Section, Staff, Step};
+use crate::{Clef, Fraction, Instrument, Key, Pitch, Score, Section, Staff, Step};
 
 /// The letters from C to B, in the order of [`Step::index`].
 pub const STEPS: [Step; 7] = [
@@ -34,11 +34,17 @@ impl Clef {
     /// staves are drawn their own way, they are placed as in the treble clef.
     pub fn bottom_line(self) -> Pitch {
         let (step, octave) = match self {
-            Clef::Treble | Clef::Percussion | Clef::Tab => (Step::E, 4),
+            Clef::Treble | Clef::Percussion | Clef::Tab | Clef::Other(_) => (Step::E, 4),
+            Clef::Treble8va => (Step::E, 5),
             Clef::Treble8vb => (Step::E, 3),
             Clef::Bass => (Step::G, 2),
+            Clef::Bass8va => (Step::G, 3),
+            Clef::Bass8vb => (Step::G, 1),
+            Clef::Soprano => (Step::C, 4),
+            Clef::MezzoSoprano => (Step::A, 3),
             Clef::Alto => (Step::F, 3),
             Clef::Tenor => (Step::D, 3),
+            Clef::Baritone => (Step::B, 2),
         };
         Pitch {
             step,
@@ -78,22 +84,28 @@ pub fn key_alter(fifths: i8, step: Step) -> i8 {
 impl Section {
     /// The key in force at a position, in fifths, as stored (concert).
     pub fn key_at(&self, at: Fraction) -> i8 {
+        self.whole_key_at(at).fifths
+    }
+
+    /// The key in force at a position, as stored (concert).
+    pub fn whole_key_at(&self, at: Fraction) -> &Key {
         self.key_changes
             .iter()
             .filter(|c| c.at <= at)
             .max_by_key(|c| c.at)
-            .map_or(self.key.fifths, |c| c.key.fifths)
+            .map_or(&self.key, |c| &c.key)
     }
 
     /// The clef in force on a staff at a position, given the clef the staff
-    /// starts with.
+    /// starts with. A change to a clef this version does not know is passed
+    /// over, so the notes stay where the clef before it puts them.
     pub fn clef_at(&self, staff: &str, start: Clef, at: Fraction) -> Clef {
         self.staves
             .get(staff)
             .and_then(|c| {
                 c.clef_changes
                     .iter()
-                    .filter(|c| c.at <= at)
+                    .filter(|c| c.at <= at && !matches!(c.clef, Clef::Other(_)))
                     .max_by_key(|c| c.at)
                     .map(|c| c.clef)
             })
@@ -124,6 +136,12 @@ mod tests {
         assert_eq!(lines(Clef::Bass), ["G2", "D3"]);
         assert_eq!(lines(Clef::Alto), ["F3", "C4"]);
         assert_eq!(lines(Clef::Tenor), ["D3", "A3"]);
+        assert_eq!(lines(Clef::Treble8va), ["E5", "B5"]);
+        assert_eq!(lines(Clef::Bass8va), ["G3", "D4"]);
+        assert_eq!(lines(Clef::Bass8vb), ["G1", "D2"]);
+        assert_eq!(lines(Clef::Soprano), ["C4", "G4"]);
+        assert_eq!(lines(Clef::MezzoSoprano), ["A3", "E4"]);
+        assert_eq!(lines(Clef::Baritone), ["B2", "F3"]);
         assert_eq!(lines(Clef::Percussion), ["E4", "B4"]);
         assert_eq!(lines(Clef::Tab), ["E4", "B4"]);
     }

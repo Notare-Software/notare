@@ -2,11 +2,27 @@
 
 use notare_model::{ChordSymbol, Fraction};
 
+/// What can be typed for "no chord". It is shown as the first.
+const NO_CHORD: [&str; 4] = ["N.C.", "N.C", "NC", "NO CHORD"];
+
 /// Reads a Chord Symbol as typed: `C`, `Am7`, `F/A`, `Bbmaj7`, `G7(b9)`,
 /// `Dsus4`, `E°7`, `Cm7b5`. The root and the bass can be typed in lower case
-/// (`gm`, `bb`, `c#m7/g#`). Returns `None` if the root is not a note name.
+/// (`gm`, `bb`, `c#m7/g#`). `N.C.` stands for no chord. Returns `None` if the root is not a note name.
 pub fn parse_chord(text: &str) -> Option<ChordSymbol> {
     let text = text.trim();
+    if NO_CHORD.contains(&text.to_uppercase().as_str()) {
+        return Some(ChordSymbol {
+            at: Fraction::ZERO,
+            no_chord: true,
+            root: String::new(),
+            quality: String::new(),
+            extensions: Vec::new(),
+            bass: None,
+            diagram: None,
+            offset: None,
+            extra: Default::default(),
+        });
+    }
     let (main, bass) = match text.split_once('/') {
         Some((m, b)) => (m, Some(b.trim())),
         None => (text, None),
@@ -60,10 +76,12 @@ pub fn parse_chord(text: &str) -> Option<ChordSymbol> {
         .collect();
     Some(ChordSymbol {
         at: Fraction::ZERO,
+        no_chord: false,
         root,
         quality,
         extensions,
         bass,
+        diagram: None,
         offset: None,
         extra: Default::default(),
     })
@@ -83,6 +101,9 @@ fn note_name(text: &str) -> Option<(String, &str)> {
 
 /// Writes a Chord Symbol back as text for editing (`Am7/G`).
 pub fn chord_text(chord: &ChordSymbol) -> String {
+    if chord.no_chord {
+        return NO_CHORD[0].to_owned();
+    }
     let quality = match chord.quality.as_str() {
         "maj" => "",
         "min" => "m",

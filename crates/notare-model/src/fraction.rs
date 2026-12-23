@@ -18,6 +18,12 @@ pub struct Fraction {
     den: i64,
 }
 
+impl Default for Fraction {
+    fn default() -> Self {
+        Fraction::ZERO
+    }
+}
+
 /// Error for a fraction whose denominator is zero or negative.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("fraction denominator must be positive, got {0}")]

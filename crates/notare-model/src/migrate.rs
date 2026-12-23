@@ -1,8 +1,9 @@
 //! Schema migrations.
 //!
-//! Each format change bumps [`CURRENT_SCHEMA_VERSION`] and appends one migration
-//! to [`MIGRATIONS`]. Opening an old file runs the chain in memory; saving always
-//! writes the current version.
+//! Once version 1 is frozen, each format change bumps
+//! [`CURRENT_SCHEMA_VERSION`] and appends one migration to [`MIGRATIONS`].
+//! Opening an old file runs the chain in memory; saving always writes the
+//! current version.
 
 use serde_json::Value;
 
@@ -13,7 +14,7 @@ pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 pub type Migration = fn(&mut Value);
 
 /// `MIGRATIONS[i]` upgrades a file from version `i + 1` to `i + 2`.
-/// Empty while version 1, frozen at the end of Phase 1, is the only one.
+/// Empty while version 1 is the only one.
 pub const MIGRATIONS: &[Migration] = &[];
 
 const _: () = assert!(MIGRATIONS.len() as u32 + 1 == CURRENT_SCHEMA_VERSION);

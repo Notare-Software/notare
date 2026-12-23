@@ -129,14 +129,18 @@ fn state(doc: &Document, input: &NoteInput) -> Vec<(&'static str, String)> {
             .notes
             .iter()
             .map(|n| {
-                let alter = match n.pitch.alter {
+                let alter = match n.pitch().unwrap().alter {
                     -2 => "bb",
                     -1 => "b",
                     0 => "",
                     1 => "#",
                     _ => "x",
                 };
-                format!("{:?}{alter}{}", n.pitch.step, n.pitch.octave)
+                format!(
+                    "{:?}{alter}{}",
+                    n.pitch().unwrap().step,
+                    n.pitch().unwrap().octave
+                )
             })
             .collect();
         let notes = if notes.is_empty() {

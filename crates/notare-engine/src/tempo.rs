@@ -10,9 +10,13 @@ pub const DEFAULT_BPM: f64 = 120.0;
 
 /// Milliseconds per whole note for a tempo.
 pub fn ms_per_whole(tempo: &Tempo) -> f64 {
-    let beat = tempo.beat_unit.to_f64();
-    if tempo.bpm > 0.0 && beat > 0.0 {
-        60_000.0 / (tempo.bpm * beat)
+    rate(tempo.beat_unit, tempo.bpm)
+}
+
+fn rate(beat_unit: Fraction, bpm: f64) -> f64 {
+    let beat = beat_unit.to_f64();
+    if bpm > 0.0 && beat > 0.0 {
+        60_000.0 / (bpm * beat)
     } else {
         default_ms_per_whole()
     }
@@ -29,10 +33,19 @@ pub const ACCEL_FACTOR: f64 = 1.25;
 /// Steps a `rit` or `accel` line's gradual change is cut into.
 const RAMP_STEPS: i64 = 16;
 
-/// The `rit` and `accel` lines of a section: start, end and tempo factor,
-/// sorted by start. A line runs from the start of its first event to the end
-/// of its last.
-fn ramps(section: &Section) -> Vec<(Fraction, Fraction, f64)> {
+/// The tempo a `rit` or `accel` line arrives at.
+#[derive(Clone, Copy)]
+enum Target {
+    /// A share of the tempo where it starts.
+    Factor(f64),
+    /// A tempo given with the line, in milliseconds per whole note.
+    Rate(f64),
+}
+
+/// The `rit` and `accel` lines of a section: start, end and the tempo they
+/// arrive at, sorted by start. A line runs from the start of its first event
+/// to the end of its last, unless it says how far into them it goes.
+fn ramps(section: &Section) -> Vec<(Fraction, Fraction, Target)> {
     let event = |id: &str| {
         section
             .staves
@@ -49,10 +62,14 @@ fn ramps(section: &Section) -> Vec<(Fraction, Fraction, f64)> {
                 LineKind::Accel => ACCEL_FACTOR,
                 _ => return None,
             };
-            let from = event(&line.from)?.at;
+            let target = match &line.target_tempo {
+                Some(t) => Target::Rate(rate(t.beat_unit, t.bpm)),
+                None => Target::Factor(factor),
+            };
+            let from = event(&line.from)?.at + line.from_after.unwrap_or(Fraction::ZERO);
             let to = event(&line.to)?;
-            let end = to.at + to.dur;
-            (end > from).then_some((from, end, factor))
+            let end = to.at + line.to_after.unwrap_or(to.dur);
+            (end > from).then_some((from, end, target))
         })
         .collect();
     ramps.sort_by_key(|r| r.0);
@@ -60,11 +77,11 @@ fn ramps(section: &Section) -> Vec<(Fraction, Fraction, f64)> {
 }
 
 /// Replaces the tempo over each ramp with [`RAMP_STEPS`] steps that move
-/// evenly from the tempo at its start to that tempo times its factor, which
-/// then holds until the next tempo change. Tempo changes inside a ramp are
+/// evenly from the tempo at its start to the one it arrives at, which then
+/// holds until the next tempo change. Tempo changes inside a ramp are
 /// dropped.
-fn apply_ramps(changes: &mut Vec<(Fraction, f64)>, ramps: &[(Fraction, Fraction, f64)]) {
-    for &(start, end, factor) in ramps {
+fn apply_ramps(changes: &mut Vec<(Fraction, f64)>, ramps: &[(Fraction, Fraction, Target)]) {
+    for &(start, end, target) in ramps {
         let rate_at = |changes: &[(Fraction, f64)], at: Fraction| {
             changes
                 .iter()
@@ -72,6 +89,10 @@ fn apply_ramps(changes: &mut Vec<(Fraction, f64)>, ramps: &[(Fraction, Fraction,
                 .map_or(default_ms_per_whole(), |c| c.1)
         };
         let base = rate_at(changes, start);
+        let factor = match target {
+            Target::Factor(factor) => factor,
+            Target::Rate(rate) => base / rate,
+        };
         let after = changes.iter().any(|c| c.0 == end);
         changes.retain(|c| c.0 < start || c.0 >= end);
         let span = end - start;
@@ -262,6 +283,13 @@ mod tests {
             line_type: "rit".into(),
             from: first.0.clone(),
             to: last.0.clone(),
+            from_note: None,
+            to_note: None,
+            from_after: None,
+            to_after: None,
+            from_previous: false,
+            into_next: false,
+            target_tempo: None,
             niente: false,
             placement: None,
             offset: None,
@@ -277,5 +305,21 @@ mod tests {
         let rates: Vec<_> = map.points.iter().map(|p| p.ms_per_whole).collect();
         assert!(rates.windows(2).all(|w| w[1] >= w[0]));
         assert!(map.points.len() > 10);
+
+        // To half the tempo, starting an eighth into the first note.
+        let section = score.sections.values_mut().next().unwrap();
+        let line = section.lines.last_mut().unwrap();
+        line.from_after = Some(Fraction::new(1, 8));
+        line.target_tempo = Some(notare_model::TargetTempo {
+            beat_unit: Fraction::new(1, 4),
+            bpm: 60_000.0 / plain.points[0].ms_per_whole * 4.0 / 2.0,
+            extra: Default::default(),
+        });
+        let map = TempoMap::new(&performance_order(&score));
+        let start = first.1 + Fraction::new(1, 8);
+        assert_eq!(map.ms_at(0, start), plain.ms_at(0, start));
+        let slowest = map.points.last().unwrap().ms_per_whole;
+        assert!(slowest > plain.points[0].ms_per_whole * 1.9);
+        assert!(slowest <= plain.points[0].ms_per_whole * 2.0);
     }
 }

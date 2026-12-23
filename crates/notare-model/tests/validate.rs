@@ -7,12 +7,20 @@ fn harbor_lights() -> Value {
     serde_json::from_str(include_str!("../../../fixtures/harbor-lights.notare.json")).unwrap()
 }
 
-/// The issues of the fixture with one value replaced.
-fn broken(pointer: &str, new: Value) -> Vec<String> {
-    let mut value = harbor_lights();
-    *value
-        .pointer_mut(pointer)
-        .unwrap_or_else(|| panic!("no {pointer}")) = new;
+fn studio_session() -> Value {
+    serde_json::from_str(include_str!("../../../fixtures/studio-session.notare.json")).unwrap()
+}
+
+/// The issues of a score with one value replaced or added.
+fn broken(mut value: Value, pointer: &str, new: Value) -> Vec<String> {
+    let (parent, key) = pointer.rsplit_once('/').unwrap();
+    let parent = value
+        .pointer_mut(parent)
+        .unwrap_or_else(|| panic!("no {pointer}"));
+    match parent {
+        Value::Array(items) => items[key.parse::<usize>().unwrap()] = new,
+        parent => parent[key] = new,
+    }
     let score: Score = load_value(value).unwrap().score;
     validate(&score)
         .into_iter()
@@ -118,7 +126,7 @@ fn every_broken_reference_is_found() {
         ),
     ];
     for (pointer, new, expected) in cases {
-        let issues = broken(pointer, new);
+        let issues = broken(harbor_lights(), pointer, new);
         assert!(
             issues.iter().any(|i| i.contains(expected)),
             "{pointer}: expected {expected:?}, found {issues:#?}"
@@ -141,5 +149,135 @@ fn hidden_instruments_endings_and_staves_must_exist() {
         "unknown staff id",
     ] {
         assert!(messages.iter().any(|m| m == expected), "{messages:#?}");
+    }
+}
+
+/// Fields that need each other, or that leave no room for each other.
+#[test]
+fn every_contradiction_is_found() {
+    let cases = [
+        (
+            "/instruments/1/staves/1/follows",
+            json!("s-fl"),
+            "follows another staff of its instrument",
+        ),
+        (
+            "/instruments/1/staves/1/follows",
+            json!("s-tab"),
+            "follows another staff of its instrument",
+        ),
+        (
+            "/instruments/1/staves/0/tuning/strings",
+            json!([]),
+            "a tuning needs strings",
+        ),
+        ("/chordDiagrams/1/id", json!("cd-d"), "duplicate id"),
+        ("/chordDiagrams/1/barres/0/to", json!(7), "a barre must run"),
+        (
+            "/chordDiagrams/0/fingers",
+            json!(["1", "2", "3", "4", null, null, null]),
+            "more fingers",
+        ),
+        ("GROOVE/key/open", json!(true), "an open key has 0 fifths"),
+        (
+            "GROOVE/time/groups",
+            json!([2, 3]),
+            "must add up to its beats",
+        ),
+        ("GROOVE/tempo/swing/ratio", json!([2, 0]), "swing needs"),
+        (
+            "GROOVE/irregularBars/0/length",
+            json!([0, 1]),
+            "a bar must have a length",
+        ),
+        (
+            "GROOVE/irregularBars/0/at",
+            json!([-1, 4]),
+            "must not start in the pick-up",
+        ),
+        (
+            "GROOVE/instrumentChanges/0/instrument",
+            json!("x"),
+            "unknown instrument",
+        ),
+        (
+            "GROOVE/chordSymbols/0/noChord",
+            json!(true),
+            "either a root or noChord",
+        ),
+        (
+            "GROOVE/chordSymbols/0/root",
+            json!(""),
+            "either a root or noChord",
+        ),
+        (
+            "GROOVE/chordSymbols/0/diagram",
+            json!("x"),
+            "unknown Chord Diagram",
+        ),
+        (
+            "GROOVE/staves/s-tab",
+            json!({ "voices": [[{ "id": "x", "at": [0, 1], "dur": [1, 1] }]] }),
+            "holds no music of its own",
+        ),
+        (
+            "GROOVE/staves/s-fl/cues/0/from",
+            json!("s-fl"),
+            "another staff",
+        ),
+        (
+            "GROOVE/staves/s-fl/cues/0/dur",
+            json!([0, 1]),
+            "a position and a length",
+        ),
+        (
+            "GROOVE/staves/s-fl/voices/0/4/tremolo/strokes",
+            json!(6),
+            "1 to 5 strokes",
+        ),
+        (
+            "GROOVE/staves/s-pno-1/voices/0/3/tremolo",
+            json!({ "kind": "withNext" }),
+            "a next note as long as this one",
+        ),
+        (
+            "GROOVE/staves/s-pno-1/voices/0/0/arpeggio/toStaff",
+            json!("s-fl"),
+            "another staff of its instrument",
+        ),
+        (
+            "GROOVE/staves/s-gtr/voices/0/0/notes/0/string",
+            json!(7),
+            "no such string",
+        ),
+        (
+            "GROOVE/staves/s-gtr/voices/0/1/notes/0/letRing",
+            json!(true),
+            "either tied or left to ring",
+        ),
+        (
+            "GROOVE/staves/s-gtr/voices/0/0/notes/0/drum",
+            json!("kick"),
+            "either a pitch or a drum",
+        ),
+        (
+            "GROOVE/staves/s-dr/voices/0/0/notes/0/drum",
+            json!("x"),
+            "unknown drum",
+        ),
+        ("GROOVE/lines/0/fromNote", json!("x"), "unknown note"),
+        (
+            "GROOVE/lines/1/toAfter",
+            json!([5, 4]),
+            "must start and end inside",
+        ),
+    ];
+    for (pointer, new, expected) in cases {
+        let pointer = pointer.replace("GROOVE", "/sections/sec-groove");
+        let issues = broken(studio_session(), &pointer, new);
+        assert!(
+            issues.iter().any(|i| i.contains(expected)),
+            "{pointer}: expected {expected:?}, found {issues:#?}"
+        );
     }
 }

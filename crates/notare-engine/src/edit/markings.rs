@@ -51,11 +51,11 @@ pub(super) fn set_time_change(
     if let Some(time) = time {
         check_time(time)?;
         if at <= Fraction::ZERO {
-            s.time = time;
+            s.time = time.into();
         } else {
             s.time_changes.push(TimeChange {
                 at,
-                time,
+                time: time.into(),
                 extra: Default::default(),
             });
             s.time_changes.sort_by_key(|c| c.at);
@@ -368,6 +368,13 @@ pub(super) fn add_line(
         line_type: kind,
         from,
         to,
+        from_note: None,
+        to_note: None,
+        from_after: None,
+        to_after: None,
+        from_previous: false,
+        into_next: false,
+        target_tempo: None,
         niente: false,
         placement: None,
         offset: None,
@@ -408,6 +415,8 @@ pub(super) fn set_line_end(
         .find(|l| l.id == id)
         .ok_or_else(|| EditError::NotFound(id.clone()))?;
     line.to = to;
+    line.to_note = None;
+    line.to_after = None;
     out.id = Some(id);
     Ok(out)
 }

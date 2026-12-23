@@ -67,8 +67,11 @@ fn pitches(doc: &Document, staff: &str, voice: usize) -> Vec<(String, Fraction)>
                 .map(|n| {
                     format!(
                         "{}{}",
-                        transpose::format_note_name(n.pitch.step, n.pitch.alter),
-                        n.pitch.octave
+                        transpose::format_note_name(
+                            n.pitch().unwrap().step,
+                            n.pitch().unwrap().alter
+                        ),
+                        n.pitch().unwrap().octave
                     )
                 })
                 .collect();
@@ -339,7 +342,7 @@ fn finale_changes_the_note_just_typed() {
         Ok(Effect::Edited(_))
     ));
     assert_eq!(section_of(&doc).staves["s-voice"].tuplets[1].ratio, [5, 4]);
-    // Keys that need file format v2 do nothing.
+    // Keys that wait for a feature do nothing.
     for key in [k(Letter('h')), cmd(Letter('f')), alt(Symbol('/'))] {
         assert_eq!(input.key(&mut doc, key), Effect::Unhandled, "{key:?}");
     }
@@ -515,10 +518,11 @@ fn arrows_pass_over_the_beats_inside_a_note() {
 #[test]
 fn caret_stops() {
     let f = Fraction::new;
-    let time = |beats, beat_type| TimeSignature { beats, beat_type };
-    let bar = |start, length, time, pickup| SectionBar {
+    let time = |beats, beat_type| TimeSignature::new(beats, beat_type);
+    let bar = |start, length, time: TimeSignature, pickup| SectionBar {
         start,
         length,
+        full: time.bar_length(),
         time,
         pickup,
     };
@@ -800,7 +804,7 @@ fn keypad_layouts() {
         .iter()
         .find(|e| e.grace.is_none() && e.at == grace.at)
         .unwrap();
-    assert_eq!(after.notes[0].pitch.step, Step::F);
+    assert_eq!(after.notes[0].pitch().unwrap().step, Step::F);
     // F8 0 mid-bar: a bar rest in the next bar, and the caret after it.
     press(&mut input, &mut doc, &[k(F(8)), pad(0)]);
     let caret = input.cursor.caret.as_ref().unwrap().at;

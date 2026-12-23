@@ -4,7 +4,7 @@
 use notare_model::{Fraction, Score, Section};
 
 use super::command::{Loc, Passage};
-use super::lookup::{check_staff, section_mut};
+use super::lookup::{check_own_music, check_staff, follows, section_mut};
 use super::place::{place, shift_after};
 use super::{EditError, Outcome, passage};
 use crate::bars;
@@ -15,7 +15,7 @@ pub(super) fn add_bar(
     staff: String,
 ) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
-    check_staff(score, &staff)?;
+    check_own_music(score, &staff)?;
     let s = section_mut(score, &section)?;
     let at = passage::next_bar_start(s);
     let len = bars::time_at(s, at).bar_length();
@@ -77,7 +77,7 @@ pub(super) fn swap_voices(
     from: Fraction,
     to: Fraction,
 ) -> Result<Outcome, EditError> {
-    check_staff(score, &staff)?;
+    check_own_music(score, &staff)?;
     let s = section_mut(score, &section)?;
     passage::swap_voices(s, &staff, from, to);
     Ok(Outcome::default())
@@ -90,7 +90,7 @@ pub(super) fn move_to_staff(
     staff: String,
 ) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
-    check_staff(score, &staff)?;
+    check_own_music(score, &staff)?;
     let s = section_mut(score, &section)?;
     passage::move_to_staff(s, &section, &events, &staff)?;
     out.event = events.first().map(|e| (section.clone(), e.clone()));
@@ -145,7 +145,7 @@ pub(super) fn paste_passage(
     Ok(out)
 }
 
-pub(super) fn clear_passage(score: &mut Score, passage: Passage) -> Result<Outcome, EditError> {
+pub(super) fn clear_passage(score: &mut Score, mut passage: Passage) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
     if passage.to <= passage.from {
         return Err(EditError::Invalid("nothing to delete"));
@@ -153,6 +153,7 @@ pub(super) fn clear_passage(score: &mut Score, passage: Passage) -> Result<Outco
     for staff in &passage.staves {
         check_staff(score, staff)?;
     }
+    passage.staves.retain(|s| !follows(score, s));
     passage::clear(section_mut(score, &passage.section)?, &passage);
     out.next_at = Some(passage.from);
     Ok(out)

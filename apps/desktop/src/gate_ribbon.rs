@@ -216,7 +216,7 @@ fn a_lead_sheet_with_the_ribbon() {
     let played: Vec<_> = voice(score, &verse, staff, 0)
         .iter()
         .filter_map(|e| e.notes.first())
-        .map(|n| (n.pitch.step, n.pitch.alter))
+        .map(|n| (n.pitch().unwrap().step, n.pitch().unwrap().alter))
         .collect();
     assert_eq!(
         played,
@@ -316,7 +316,7 @@ fn a_lead_sheet_with_the_ribbon() {
         .notes;
     assert_eq!(first.len(), 2, "{first:?}");
     // Both take the key's B flat.
-    assert_eq!(first[0].pitch.alter, -1, "{first:?}");
+    assert_eq!(first[0].pitch().unwrap().alter, -1, "{first:?}");
 
     // Two endings on the verse from Sections › Alternate ending: endings
     // come two at a time.
@@ -432,7 +432,7 @@ fn a_four_part_choir_score_with_the_ribbon() {
         let placed: Vec<_> = voice(ed.doc.score(), &verse, &staves[i], 0)
             .iter()
             .filter_map(|e| e.notes.first())
-            .map(|n| n.pitch)
+            .map(|n| n.pitch().unwrap())
             .collect();
         assert_eq!(placed, part, "staff {i}");
     }

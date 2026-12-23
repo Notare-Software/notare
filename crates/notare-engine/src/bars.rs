@@ -9,9 +9,12 @@ use crate::PerformedEntry;
 pub struct SectionBar {
     /// Start, from the beginning of the section.
     pub start: Fraction,
-    /// Length. Shorter than [`SectionBar::time`]'s full bar for a pick-up, a
-    /// bar cut short by a time change, or a short last bar.
+    /// Length. Shorter than [`SectionBar::full`] for a pick-up, a bar cut
+    /// short by a time change, or a short last bar.
     pub length: Fraction,
+    /// How long the bar is when it is complete: a full bar of the time
+    /// signature, or the length of an irregular bar.
+    pub full: Fraction,
     /// The time signature in force.
     pub time: TimeSignature,
     /// True for the section's pick-up bar.
@@ -24,9 +27,10 @@ impl SectionBar {
         self.start + self.length
     }
 
-    /// True when the bar is shorter than a full bar of its time signature.
+    /// True when the bar is not complete. An irregular bar is complete at the
+    /// length it was given.
     pub fn is_short(&self) -> bool {
-        self.length < self.time.bar_length()
+        self.length < self.full
     }
 }
 
@@ -56,30 +60,39 @@ pub fn time_at(section: &Section, at: Fraction) -> TimeSignature {
         .iter()
         .filter(|c| c.at <= at)
         .max_by_key(|c| c.at)
-        .map_or(section.time, |c| c.time)
+        .map_or(*section.time, |c| *c.time)
 }
 
 /// The section's bars: the pick-up (if any), then full bars of the time
-/// signature in force, restarting at each time change. The last bar ends with
-/// the music and may be short.
+/// signature in force, restarting at each time change and at each irregular
+/// bar. The last bar ends with the music and may be short.
 pub fn section_bars(section: &Section) -> Vec<SectionBar> {
     let length = section_length(section);
     let mut changes: Vec<_> = section
         .time_changes
         .iter()
         .filter(|c| c.at > Fraction::ZERO && c.at < length)
-        .map(|c| (c.at, c.time))
+        .map(|c| (c.at, *c.time))
         .collect();
     changes.sort_by_key(|c| c.0);
+    let pickup = section.pickup.filter(|p| !p.is_zero());
+    let mut irregular: Vec<_> = section
+        .irregular_bars
+        .iter()
+        .filter(|b| b.at >= pickup.unwrap_or(Fraction::ZERO) && b.length > Fraction::ZERO)
+        .map(|b| (b.at, b.length))
+        .collect();
+    irregular.sort_by_key(|b| b.0);
 
     let mut bars = Vec::new();
     let mut at = Fraction::ZERO;
-    let mut time = section.time;
+    let mut time = *section.time;
     let mut changes = changes.into_iter().peekable();
-    if let Some(pickup) = section.pickup.filter(|p| !p.is_zero()) {
+    if let Some(pickup) = pickup {
         bars.push(SectionBar {
             start: at,
             length: pickup.min(length),
+            full: time.bar_length(),
             time,
             pickup: true,
         });
@@ -94,13 +107,21 @@ pub fn section_bars(section: &Section) -> Vec<SectionBar> {
                 break;
             }
         }
-        let mut end = (at + time.bar_length()).min(length);
+        let full = irregular
+            .iter()
+            .find(|b| b.0 == at)
+            .map_or(time.bar_length(), |b| b.1);
+        let mut end = (at + full).min(length);
         if let Some(&(change_at, _)) = changes.peek() {
             end = end.min(change_at);
+        }
+        if let Some(&(next, _)) = irregular.iter().find(|b| b.0 > at) {
+            end = end.min(next);
         }
         bars.push(SectionBar {
             start: at,
             length: end - at,
+            full,
             time,
             pickup: false,
         });
@@ -312,10 +333,7 @@ mod tests {
         let mut section = morning_song().sections["sec-chorus"].clone();
         section.time_changes.push(TimeChange {
             at: f(1, 1),
-            time: TimeSignature {
-                beats: 3,
-                beat_type: 4,
-            },
+            time: TimeSignature::new(3, 4).into(),
             extra: Default::default(),
         });
         let bars = section_bars(&section);

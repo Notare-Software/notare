@@ -391,10 +391,10 @@ fn lead_sheet(profile: Profile) {
         .find(|e| {
             e.notes
                 .first()
-                .is_some_and(|n| n.pitch.step == notare_model::Step::B)
+                .is_some_and(|n| n.pitch().unwrap().step == notare_model::Step::B)
         })
         .expect("the B flat");
-    assert_eq!(flat.notes[0].pitch.alter, -1);
+    assert_eq!(flat.notes[0].pitch().unwrap().alter, -1);
 
     // Chord Symbols: click the first note, Ctrl+K, type, Space moves on.
     let block = block_of_section(&ed, &verse);
@@ -983,7 +983,10 @@ fn finale_window_keys() {
     plain(&mut ed, KeyCode::Symbol('='));
     keys(&mut ed, KeyCode::Letter('e'), false, false, true);
     let first = |ed: &Editor| voice(ed.doc.score(), &verse, "s-voice", 0)[0].clone();
-    assert_eq!(first(&ed).notes[0].pitch.step, notare_model::Step::D);
+    assert_eq!(
+        first(&ed).notes[0].pitch().unwrap().step,
+        notare_model::Step::D
+    );
     assert!(ed.shell.find.is_none());
     // Alt+C opens the clefs.
     keys(&mut ed, KeyCode::Letter('c'), false, false, true);

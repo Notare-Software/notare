@@ -23,6 +23,12 @@ pub const G_CLEF: GlyphMetrics = GlyphMetrics {
     sw: (0.0, -2.632),
     ne: (2.684, 4.392),
 };
+pub const G_CLEF_8VA: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE053,
+    advance: 2.684,
+    sw: (0.0, -2.632),
+    ne: (2.684, 5.28),
+};
 pub const G_CLEF_8VB: GlyphMetrics = GlyphMetrics {
     codepoint: 0xE052,
     advance: 2.656,
@@ -39,6 +45,18 @@ pub const F_CLEF: GlyphMetrics = GlyphMetrics {
     codepoint: 0xE062,
     advance: 2.736,
     sw: (-0.02, -2.54),
+    ne: (2.736, 1.048),
+};
+pub const F_CLEF_8VA: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE065,
+    advance: 2.736,
+    sw: (-0.02, -2.54),
+    ne: (2.736, 1.98),
+};
+pub const F_CLEF_8VB: GlyphMetrics = GlyphMetrics {
+    codepoint: 0xE064,
+    advance: 2.736,
+    sw: (-0.02, -2.976),
     ne: (2.736, 1.048),
 };
 pub const PERCUSSION_CLEF: GlyphMetrics = GlyphMetrics {

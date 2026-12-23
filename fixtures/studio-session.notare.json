@@ -1,0 +1,2020 @@
+{
+  "format": "notare",
+  "schemaVersion": 1,
+  "generator": "Notare fixtures",
+  "info": {
+    "title": "Studio Session",
+    "subtitle": "Everything the file format holds since Phase 2"
+  },
+  "instruments": [
+    {
+      "id": "i-fl",
+      "type": "wind.flute",
+      "name": "Flute",
+      "shortName": "Fl.",
+      "staves": [
+        {
+          "id": "s-fl",
+          "staffType": "standard",
+          "clef": "treble"
+        }
+      ],
+      "showChordSymbols": true,
+      "playback": {
+        "program": 73,
+        "volume": 80,
+        "pan": -30
+      }
+    },
+    {
+      "id": "i-gtr",
+      "type": "plucked.guitar",
+      "name": "Guitar",
+      "shortName": "Gtr.",
+      "staves": [
+        {
+          "id": "s-gtr",
+          "staffType": "standard",
+          "clef": "treble8vb",
+          "tuning": {
+            "strings": [
+              {
+                "step": "E",
+                "alter": 0,
+                "octave": 4
+              },
+              {
+                "step": "B",
+                "alter": 0,
+                "octave": 3
+              },
+              {
+                "step": "G",
+                "alter": 0,
+                "octave": 3
+              },
+              {
+                "step": "D",
+                "alter": 0,
+                "octave": 3
+              },
+              {
+                "step": "A",
+                "alter": 0,
+                "octave": 2
+              },
+              {
+                "step": "E",
+                "alter": 0,
+                "octave": 2
+              }
+            ],
+            "capo": 2
+          }
+        },
+        {
+          "id": "s-tab",
+          "staffType": "tab",
+          "clef": "tab",
+          "tuning": {
+            "strings": [
+              {
+                "step": "E",
+                "alter": 0,
+                "octave": 4
+              },
+              {
+                "step": "B",
+                "alter": 0,
+                "octave": 3
+              },
+              {
+                "step": "G",
+                "alter": 0,
+                "octave": 3
+              },
+              {
+                "step": "D",
+                "alter": 0,
+                "octave": 3
+              },
+              {
+                "step": "A",
+                "alter": 0,
+                "octave": 2
+              },
+              {
+                "step": "E",
+                "alter": 0,
+                "octave": 2
+              }
+            ],
+            "capo": 2
+          },
+          "follows": "s-gtr"
+        }
+      ],
+      "showChordSymbols": true,
+      "showChordDiagrams": true,
+      "playback": {
+        "program": 25,
+        "volume": 70,
+        "pan": 30
+      }
+    },
+    {
+      "id": "i-pno",
+      "type": "keyboard.piano",
+      "name": "Piano",
+      "shortName": "Pno.",
+      "staves": [
+        {
+          "id": "s-pno-1",
+          "staffType": "standard",
+          "clef": "treble"
+        },
+        {
+          "id": "s-pno-2",
+          "staffType": "standard",
+          "clef": "bass"
+        }
+      ],
+      "showChordSymbols": false,
+      "playback": {
+        "program": 0,
+        "mute": true
+      }
+    },
+    {
+      "id": "i-dr",
+      "type": "percussion.drumset",
+      "name": "Drums",
+      "shortName": "Dr.",
+      "staves": [
+        {
+          "id": "s-dr",
+          "staffType": "percussion",
+          "clef": "percussion",
+          "lines": 5,
+          "drums": {
+            "kick": {
+              "name": "Kick",
+              "position": 1,
+              "stem": "down",
+              "midi": 36
+            },
+            "snare": {
+              "name": "Snare",
+              "position": 5,
+              "midi": 38
+            },
+            "hihat": {
+              "name": "Hi-hat",
+              "position": 9,
+              "head": "cross",
+              "stem": "up",
+              "midi": 42
+            },
+            "ride": {
+              "name": "Ride",
+              "position": 8,
+              "head": "cross",
+              "midi": 51
+            }
+          }
+        }
+      ],
+      "showChordSymbols": false
+    }
+  ],
+  "sections": {
+    "sec-groove": {
+      "name": "Groove",
+      "key": {
+        "fifths": 2,
+        "mode": "major"
+      },
+      "time": {
+        "beats": 4,
+        "beatType": 4,
+        "symbol": "common"
+      },
+      "tempo": {
+        "text": "Medium swing",
+        "beatUnit": [
+          1,
+          4
+        ],
+        "bpm": 112,
+        "feel": "swing",
+        "swing": {
+          "unit": [
+            1,
+            8
+          ],
+          "ratio": [
+            3,
+            2
+          ]
+        }
+      },
+      "irregularBars": [
+        {
+          "at": [
+            2,
+            1
+          ],
+          "length": [
+            1,
+            2
+          ]
+        }
+      ],
+      "instrumentChanges": [
+        {
+          "at": [
+            5,
+            2
+          ],
+          "instrument": "i-fl",
+          "type": "wind.piccolo",
+          "name": "Piccolo",
+          "shortName": "Picc.",
+          "transposition": {
+            "diatonic": 7,
+            "chromatic": 12
+          },
+          "playback": {
+            "program": 72
+          }
+        }
+      ],
+      "barlines": [
+        {
+          "at": [
+            1,
+            1
+          ],
+          "type": "dotted"
+        },
+        {
+          "at": [
+            2,
+            1
+          ],
+          "type": "short"
+        },
+        {
+          "at": [
+            5,
+            2
+          ],
+          "type": "tick"
+        }
+      ],
+      "staves": {
+        "s-fl": {
+          "voices": [
+            [
+              {
+                "id": "f1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ],
+                "articulations": [
+                  "scoop"
+                ]
+              },
+              {
+                "id": "f2",
+                "at": [
+                  1,
+                  4
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    },
+                    "head": "diamond"
+                  }
+                ],
+                "articulations": [
+                  "harmonic"
+                ]
+              },
+              {
+                "id": "f3",
+                "at": [
+                  1,
+                  2
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ],
+                "articulations": [
+                  "stress"
+                ]
+              },
+              {
+                "id": "f4",
+                "at": [
+                  3,
+                  4
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 1,
+                      "octave": 5
+                    }
+                  }
+                ],
+                "articulations": [
+                  "fall",
+                  "unstress"
+                ]
+              },
+              {
+                "id": "f5",
+                "at": [
+                  1,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "id": "n1",
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    },
+                    "ghost": true
+                  }
+                ],
+                "tremolo": {
+                  "kind": "single",
+                  "strokes": 3
+                }
+              },
+              {
+                "id": "f6",
+                "at": [
+                  3,
+                  2
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "id": "n2",
+                    "pitch": {
+                      "step": "F",
+                      "alter": 1,
+                      "octave": 5
+                    },
+                    "letRing": true
+                  }
+                ],
+                "articulations": [
+                  "doit"
+                ]
+              },
+              {
+                "id": "f7",
+                "at": [
+                  2,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ]
+              },
+              {
+                "id": "f8",
+                "at": [
+                  5,
+                  2
+                ],
+                "dur": [
+                  1,
+                  2
+                ]
+              },
+              {
+                "id": "f9",
+                "at": [
+                  3,
+                  1
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 6
+                    }
+                  }
+                ],
+                "articulations": [
+                  "upBow"
+                ]
+              },
+              {
+                "id": "f10",
+                "at": [
+                  13,
+                  4
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ],
+                "articulations": [
+                  "downBow",
+                  "plop"
+                ]
+              }
+            ]
+          ],
+          "cues": [
+            {
+              "id": "cue1",
+              "at": [
+                2,
+                1
+              ],
+              "dur": [
+                1,
+                1
+              ],
+              "from": "s-gtr",
+              "voice": 0,
+              "label": "Guitar"
+            }
+          ]
+        },
+        "s-gtr": {
+          "voices": [
+            [
+              {
+                "id": "g1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 3
+                    },
+                    "string": 4
+                  },
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 3
+                    },
+                    "string": 3
+                  },
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 4
+                    },
+                    "string": 2
+                  },
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 1,
+                      "octave": 4
+                    },
+                    "string": 1
+                  }
+                ],
+                "arpeggio": {
+                  "kind": "up"
+                }
+              },
+              {
+                "id": "g2",
+                "at": [
+                  1,
+                  2
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 3
+                    },
+                    "string": 3,
+                    "tie": true,
+                    "tieSide": "above"
+                  },
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 3
+                    },
+                    "string": 2,
+                    "tie": true,
+                    "tieSide": "below"
+                  }
+                ]
+              },
+              {
+                "id": "g3",
+                "at": [
+                  1,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 3
+                    },
+                    "string": 3
+                  },
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 3
+                    },
+                    "string": 2
+                  }
+                ]
+              },
+              {
+                "id": "g4",
+                "at": [
+                  3,
+                  2
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "id": "n1",
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 3
+                    },
+                    "string": 3,
+                    "fingering": "2"
+                  }
+                ],
+                "articulations": [
+                  "snapPizzicato"
+                ]
+              },
+              {
+                "id": "g5",
+                "at": [
+                  7,
+                  4
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "id": "n2",
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 4
+                    },
+                    "string": 2,
+                    "fingering": "1"
+                  }
+                ],
+                "stem": "none"
+              },
+              {
+                "id": "g6",
+                "at": [
+                  2,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 1,
+                      "octave": 4
+                    },
+                    "string": 1,
+                    "head": "slash"
+                  }
+                ]
+              },
+              {
+                "id": "g7",
+                "at": [
+                  5,
+                  2
+                ],
+                "dur": [
+                  1,
+                  1
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 3
+                    },
+                    "string": 4,
+                    "letRing": true
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        "s-pno-1": {
+          "voices": [
+            [
+              {
+                "id": "p1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 1,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ],
+                "arpeggio": {
+                  "kind": "plain",
+                  "toStaff": "s-pno-2"
+                }
+              },
+              {
+                "id": "p2",
+                "at": [
+                  1,
+                  2
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ],
+                "tremolo": {
+                  "kind": "withNext",
+                  "strokes": 3
+                }
+              },
+              {
+                "id": "p3",
+                "at": [
+                  3,
+                  4
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "p4",
+                "at": [
+                  1,
+                  1
+                ],
+                "dur": [
+                  1,
+                  1
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 1,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "p5",
+                "at": [
+                  2,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "p6",
+                "at": [
+                  5,
+                  2
+                ],
+                "dur": [
+                  1,
+                  1
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ],
+                "arpeggio": {
+                  "kind": "bracket"
+                }
+              }
+            ]
+          ]
+        },
+        "s-pno-2": {
+          "voices": [
+            [
+              {
+                "id": "b1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 3
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 3
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "b2",
+                "at": [
+                  1,
+                  2
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 2
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 3
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "b3",
+                "at": [
+                  1,
+                  1
+                ],
+                "dur": [
+                  1,
+                  1
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 3
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "b4",
+                "at": [
+                  2,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 2
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "b5",
+                "at": [
+                  5,
+                  2
+                ],
+                "dur": [
+                  1,
+                  1
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 2
+                    }
+                  }
+                ]
+              }
+            ]
+          ],
+          "clefChanges": [
+            {
+              "at": [
+                1,
+                1
+              ],
+              "clef": "baritone"
+            },
+            {
+              "at": [
+                2,
+                1
+              ],
+              "clef": "bass8vb"
+            }
+          ]
+        },
+        "s-dr": {
+          "voices": [
+            [
+              {
+                "id": "d1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "drum": "kick"
+                  },
+                  {
+                    "drum": "hihat"
+                  }
+                ]
+              },
+              {
+                "id": "d2",
+                "at": [
+                  1,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "drum": "hihat"
+                  }
+                ]
+              },
+              {
+                "id": "d3",
+                "at": [
+                  1,
+                  4
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "drum": "snare"
+                  },
+                  {
+                    "drum": "hihat"
+                  }
+                ],
+                "articulations": [
+                  "accent"
+                ]
+              },
+              {
+                "id": "d4",
+                "at": [
+                  3,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "drum": "hihat"
+                  }
+                ]
+              },
+              {
+                "id": "d5",
+                "at": [
+                  1,
+                  2
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "drum": "kick"
+                  },
+                  {
+                    "drum": "hihat"
+                  }
+                ]
+              },
+              {
+                "id": "d6",
+                "at": [
+                  5,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "drum": "kick"
+                  },
+                  {
+                    "drum": "hihat"
+                  }
+                ]
+              },
+              {
+                "id": "d7",
+                "at": [
+                  3,
+                  4
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "drum": "snare"
+                  },
+                  {
+                    "drum": "hihat"
+                  }
+                ]
+              },
+              {
+                "id": "d8",
+                "at": [
+                  7,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "drum": "hihat"
+                  }
+                ],
+                "articulations": [
+                  "open"
+                ]
+              },
+              {
+                "id": "d9",
+                "at": [
+                  1,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "drum": "snare"
+                  }
+                ],
+                "tremolo": {
+                  "kind": "buzz"
+                }
+              },
+              {
+                "id": "d10",
+                "at": [
+                  3,
+                  2
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "drum": "snare",
+                    "ghost": true
+                  }
+                ]
+              },
+              {
+                "id": "d11",
+                "at": [
+                  7,
+                  4
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "drum": "hihat"
+                  }
+                ],
+                "articulations": [
+                  "stopped"
+                ]
+              },
+              {
+                "id": "d12",
+                "at": [
+                  2,
+                  1
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "drum": "kick"
+                  }
+                ]
+              },
+              {
+                "id": "d13",
+                "at": [
+                  9,
+                  4
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "drum": "snare"
+                  }
+                ]
+              },
+              {
+                "id": "d14",
+                "at": [
+                  5,
+                  2
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "drum": "ride"
+                  }
+                ]
+              },
+              {
+                "id": "d15",
+                "at": [
+                  3,
+                  1
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "drum": "kick"
+                  },
+                  {
+                    "drum": "ride"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      },
+      "chordSymbols": [
+        {
+          "at": [
+            0,
+            1
+          ],
+          "root": "D",
+          "quality": "maj"
+        },
+        {
+          "at": [
+            1,
+            2
+          ],
+          "root": "G",
+          "quality": "maj"
+        },
+        {
+          "at": [
+            2,
+            1
+          ],
+          "root": "G",
+          "quality": "maj",
+          "diagram": "cd-g-open"
+        },
+        {
+          "at": [
+            5,
+            2
+          ],
+          "noChord": true
+        }
+      ],
+      "lines": [
+        {
+          "id": "l1",
+          "type": "glissando",
+          "from": "f5",
+          "to": "f6",
+          "fromNote": "n1",
+          "toNote": "n2"
+        },
+        {
+          "id": "l2",
+          "type": "hairpin.cresc",
+          "from": "b3",
+          "to": "b3",
+          "fromAfter": [
+            1,
+            4
+          ],
+          "toAfter": [
+            3,
+            4
+          ]
+        },
+        {
+          "id": "l3",
+          "type": "slur",
+          "from": "g4",
+          "to": "g5",
+          "fromNote": "n1",
+          "toNote": "n2"
+        },
+        {
+          "id": "l4",
+          "type": "hairpin.dim",
+          "from": "f9",
+          "to": "f10",
+          "intoNext": true
+        },
+        {
+          "id": "l5",
+          "type": "rit",
+          "from": "g7",
+          "to": "g7",
+          "fromAfter": [
+            1,
+            2
+          ],
+          "targetTempo": {
+            "beatUnit": [
+              1,
+              4
+            ],
+            "bpm": 96
+          }
+        }
+      ]
+    },
+    "sec-vamp": {
+      "key": {
+        "fifths": 0,
+        "open": true
+      },
+      "time": {
+        "beats": 5,
+        "beatType": 8,
+        "groups": [
+          2,
+          3
+        ]
+      },
+      "barlines": [
+        {
+          "at": [
+            5,
+            8
+          ],
+          "type": "hidden"
+        }
+      ],
+      "staves": {
+        "s-fl": {
+          "voices": [
+            [
+              {
+                "id": "f1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 6
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "f2",
+                "at": [
+                  1,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 6
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "f3",
+                "at": [
+                  1,
+                  4
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 6
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "f4",
+                "at": [
+                  5,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "f5",
+                "at": [
+                  3,
+                  4
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "f6",
+                "at": [
+                  7,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ],
+                "articulations": [
+                  "fermata"
+                ]
+              }
+            ]
+          ]
+        },
+        "s-gtr": {
+          "voices": [
+            [
+              {
+                "id": "g1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 4
+                    },
+                    "string": 2
+                  }
+                ]
+              },
+              {
+                "id": "g2",
+                "at": [
+                  1,
+                  4
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 4
+                    },
+                    "string": 1
+                  }
+                ]
+              },
+              {
+                "id": "g3",
+                "at": [
+                  5,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 4
+                    },
+                    "string": 2
+                  }
+                ]
+              },
+              {
+                "id": "g4",
+                "at": [
+                  7,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 4
+                    },
+                    "string": 2
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        "s-pno-1": {
+          "voices": [
+            [
+              {
+                "id": "p1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "p2",
+                "at": [
+                  1,
+                  4
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "p3",
+                "at": [
+                  5,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "p4",
+                "at": [
+                  7,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              }
+            ]
+          ],
+          "clefChanges": [
+            {
+              "at": [
+                5,
+                8
+              ],
+              "clef": "treble8va"
+            }
+          ]
+        },
+        "s-pno-2": {
+          "voices": [
+            [
+              {
+                "id": "b1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 3
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "b2",
+                "at": [
+                  1,
+                  4
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 3
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "b3",
+                "at": [
+                  5,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 3
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "b4",
+                "at": [
+                  7,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 3
+                    }
+                  }
+                ]
+              }
+            ]
+          ],
+          "clefChanges": [
+            {
+              "at": [
+                0,
+                1
+              ],
+              "clef": "soprano"
+            },
+            {
+              "at": [
+                5,
+                8
+              ],
+              "clef": "mezzoSoprano"
+            }
+          ]
+        },
+        "s-dr": {
+          "voices": [
+            [
+              {
+                "id": "d1",
+                "at": [
+                  0,
+                  1
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "drum": "kick"
+                  }
+                ]
+              },
+              {
+                "id": "d2",
+                "at": [
+                  1,
+                  4
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "drum": "snare"
+                  }
+                ]
+              },
+              {
+                "id": "d3",
+                "at": [
+                  5,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "drum": "kick"
+                  }
+                ]
+              },
+              {
+                "id": "d4",
+                "at": [
+                  7,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "drum": "snare"
+                  },
+                  {
+                    "drum": "ride"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      },
+      "chordSymbols": [
+        {
+          "at": [
+            0,
+            1
+          ],
+          "root": "C",
+          "quality": "maj"
+        }
+      ],
+      "lines": [
+        {
+          "id": "l1",
+          "type": "hairpin.dim",
+          "from": "f1",
+          "to": "f3",
+          "fromPrevious": true
+        }
+      ]
+    }
+  },
+  "arrangement": [
+    {
+      "id": "a-groove",
+      "sectionId": "sec-groove"
+    },
+    {
+      "id": "a-vamp",
+      "sectionId": "sec-vamp"
+    }
+  ],
+  "chordDiagrams": [
+    {
+      "id": "cd-d",
+      "root": "D",
+      "quality": "maj",
+      "frets": [
+        2,
+        3,
+        2,
+        0,
+        null,
+        null
+      ],
+      "fingers": [
+        "2",
+        "3",
+        "1",
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "cd-g",
+      "root": "G",
+      "quality": "maj",
+      "frets": [
+        3,
+        3,
+        4,
+        5,
+        5,
+        3
+      ],
+      "barres": [
+        {
+          "fret": 3,
+          "from": 1,
+          "to": 6
+        }
+      ]
+    },
+    {
+      "id": "cd-g-open",
+      "root": "G",
+      "quality": "maj",
+      "frets": [
+        3,
+        0,
+        0,
+        0,
+        2,
+        3
+      ]
+    }
+  ]
+}

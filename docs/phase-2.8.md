@@ -172,7 +172,8 @@ Command palette, which open the same popover in every key map.
 
 ### Waiting for file format v2
 
-File format v1 stays frozen in this phase. Entries that need something it
+File format v1 stayed frozen in this phase; it has since grown to hold these,
+except bar repeats and the other ornaments, which were decided against. Entries that need something it
 does not hold are in the [backlog](backlog.md): fingerings (Shift+F),
 tremolos and bar repeats (Shift+R), arpeggios, ornaments other than a plain
 trill, stressed and unstressed marks, meters written in groups (`2+3/8`),

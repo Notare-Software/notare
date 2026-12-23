@@ -464,7 +464,9 @@ impl NoteInput {
         if !self.prefs.instrument_pitch {
             return None;
         }
-        score.staff(staff).and_then(|(i, _)| i.transposition)
+        score
+            .staff(staff)
+            .and_then(|(i, _)| i.transposition.as_deref().copied())
     }
 
     /// Converts a stored (concert) pitch to the pitch shown on a staff.
@@ -485,8 +487,9 @@ impl NoteInput {
 
     /// The key shown on a staff at a position.
     pub fn shown_key(&self, score: &Score, section: &Section, staff: &str, at: Fraction) -> i8 {
-        let fifths = section.key_at(at);
-        match self.shown(score, staff) {
+        let key = section.whole_key_at(at);
+        let fifths = key.fifths;
+        match self.shown(score, staff).filter(|_| !key.open) {
             Some(t) => transpose::transposed_key(fifths, transpose::written_interval(t)),
             None => fifths,
         }
@@ -856,21 +859,20 @@ impl NoteInput {
                 continue;
             }
             let new: Vec<Pitch> = e
-                .notes
-                .iter()
+                .pitches()
                 .enumerate()
-                .map(|(i, n)| {
+                .map(|(i, pitch)| {
                     if only.as_ref().is_some_and(|(_, o)| *o != i) {
-                        return n.pitch;
+                        return pitch;
                     }
-                    let shown = self.to_shown(score, &loc.staff, n.pitch);
+                    let shown = self.to_shown(score, &loc.staff, pitch);
                     self.to_stored(score, &loc.staff, f(shown, fifths))
                 })
                 .collect();
             if let Some((id, i)) = &only
                 && *id == event
             {
-                moved = Some(new[*i]);
+                moved = new.get(*i).copied();
             }
             last = new.last().map(|p| self.to_shown(score, &loc.staff, *p));
             commands.push(Command::SetPitches {
@@ -889,7 +891,7 @@ impl NoteInput {
         // The chord is kept sorted, so the chosen note may have moved.
         if let (Some(p), Some((event, i))) = (moved, self.cursor.chord_note.as_mut())
             && let Ok(e) = event_ref(doc.score(), &section, event)
-            && let Some(at) = e.notes.iter().position(|n| n.pitch == p)
+            && let Some(at) = e.notes.iter().position(|n| n.pitch() == Some(p))
         {
             *i = at;
         }
@@ -903,9 +905,9 @@ impl NoteInput {
         let (loc, at) = locate(score, &section, &event)?;
         let e = event_ref(score, &section, &event)?;
         let reference = e
-            .notes
-            .last()
-            .map(|n| self.to_shown(score, &loc.staff, n.pitch))
+            .pitches()
+            .next_back()
+            .map(|p| self.to_shown(score, &loc.staff, p))
             .unwrap_or_else(|| self.middle(score, &loc.staff));
         let dur = e.dur;
         let pitch = self.spell_letter(score, &loc, at, nearest(step, reference));
@@ -940,9 +942,9 @@ impl NoteInput {
         let (loc, at) = locate(score, &section, &event)?;
         let e = event_ref(score, &section, &event)?;
         let reference = e
-            .notes
-            .last()
-            .map(|n| self.to_shown(score, &loc.staff, n.pitch))
+            .pitches()
+            .next_back()
+            .map(|p| self.to_shown(score, &loc.staff, p))
             .unwrap_or_else(|| self.middle(score, &loc.staff));
         let pitch = self.unmarked(score, &loc, at, nearest(step, reference));
         let stored = self.to_stored(score, &loc.staff, pitch);
@@ -969,16 +971,12 @@ impl NoteInput {
         let score = doc.score();
         let (loc, at) = locate(score, &section, &event)?;
         let e = event_ref(score, &section, &event)?;
-        let (Some(low), Some(high)) = (e.notes.first(), e.notes.last()) else {
+        let (Some(low), Some(high)) = (e.pitches().next(), e.pitches().next_back()) else {
             return Ok(Effect::Status("Intervals are added to a note".into()));
         };
         let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
         let steps = i32::from(number) - 1;
-        let from = self.to_shown(
-            score,
-            &loc.staff,
-            if above { high.pitch } else { low.pitch },
-        );
+        let from = self.to_shown(score, &loc.staff, if above { high } else { low });
         let pitch = diatonic_shift(from, if above { steps } else { -steps }, fifths);
         let pitch = self.unmarked(score, &loc, at, pitch);
         let stored = self.to_stored(score, &loc.staff, pitch);
@@ -1246,9 +1244,9 @@ impl NoteInput {
             return Ok(Effect::Status("No more notes to re-input".into()));
         };
         let reference = self.next.last.unwrap_or_else(|| {
-            e.notes.last().map_or_else(
+            e.pitches().next_back().map_or_else(
                 || self.middle(score, &caret.loc.staff),
-                |n| self.to_shown(score, &caret.loc.staff, n.pitch),
+                |p| self.to_shown(score, &caret.loc.staff, p),
             )
         });
         let pitch = self.in_octave(step, reference);

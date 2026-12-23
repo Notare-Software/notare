@@ -65,9 +65,12 @@ give it a function in `rows.rs` or `system.rs` and a place in the order there
 (see the [layout rules](layout-rules.md)), and let a popover in
 `input/popover.rs` type it.
 
-**A file version.** Follow the steps in the
-[file format](file-format.md), which end with a `Migration` in `migrate.rs`
-and scores of the old version kept in `fixtures/v1/`.
+**A clef, barline, articulation or other name.** Add it to its list in
+`names.rs` and to the schema (a test compares the two), then draw it.
+
+**A field in the file.** Follow the steps in the
+[file format](file-format.md#changing-the-format). If a command could leave it
+pointing at something that is gone, `edit/tidy.rs` puts that right.
 
 ## Snapshots
 
