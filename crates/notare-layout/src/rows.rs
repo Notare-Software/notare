@@ -563,7 +563,7 @@ impl StaffRows<'_> {
 
     /// Chord Symbols, on the staves that show them.
     fn chord_symbols(&self, out: &mut Out) {
-        if !self.staff.inst.show_chord_symbols || self.staff.frets_only() {
+        if !self.staff.shows_chords() {
             return;
         }
         let mut chords = Row::default();
@@ -606,7 +606,7 @@ impl StaffRows<'_> {
     /// Chord Diagrams, each above its Chord Symbol. A chord without a known
     /// shape has its symbol alone.
     fn chord_diagrams(&self, out: &mut Out) {
-        if self.staff.frets_only() {
+        if !self.staff.shows_chords() {
             return;
         }
         let mut diagrams = Row::default();

@@ -60,7 +60,7 @@ the same bytes. Readers refuse a `score.json` over 64 MiB and archives over
 | `staves.<id>.clefChanges` | Clef changes, anywhere in a bar |
 | `staves.<id>.tuplets` | Tuplets over events of one voice: `ratio` `[3, 2]` is a triplet. Event durations are real; the written value is the duration times actual / normal |
 | `staves.<id>.cues` | Cue notes: a stretch of another staff's music, shown small on this instrument's own part and not played |
-| `chordSymbols` | The chord track: root, quality, extensions and slash bass, or `noChord` (N.C.). Shown on instruments with `showChordSymbols`. A `diagram` picks a Chord Diagram other than the first one for the chord |
+| `chordSymbols` | The chord track: root, quality, extensions and slash bass, or `noChord` (N.C.). Shown once above each instrument with `showChordSymbols`, over its top staff. A `diagram` picks a Chord Diagram other than the first one for the chord |
 | `lines` | Slurs, hairpins (with `niente`), ottavas, pedal, trill and glissando lines, and `rit` and `accel`. A `rit` slows evenly to 75 % of the tempo where it starts by the end of its last event (`accel` speeds up to 125 %); that tempo holds until the next tempo mark. `targetTempo` gives another tempo to arrive at. A line joins two events; `fromNote` and `toNote` pick one note of them, `fromAfter` and `toAfter` a time after their start, and `intoNext` and `fromPrevious` carry it on across sections |
 | `texts` | Expression text (below the staff; dynamic letters use the music font), Technique text (above) and plain text. Attached to an event, or to a staff and a position. `system: true` shows it once above the top staff |
 | `rehearsalMarks` | Boxed marks above the top staff; jump targets |
