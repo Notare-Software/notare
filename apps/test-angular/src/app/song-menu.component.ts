@@ -1,0 +1,44 @@
+import { ChangeDetectionStrategy, Component, resource } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { loadSongs } from './songs';
+
+/** The list of songs. */
+@Component({
+  selector: 'app-song-menu',
+  imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <main>
+      <h1>Songs</h1>
+      @if (songs.error()) {
+        <p class="error" role="alert">The songs could not be loaded.</p>
+      } @else {
+        <ul>
+          @for (song of songs.value(); track song.id) {
+            <li>
+              <a [routerLink]="['/songs', song.id]">
+                <span class="title">{{ song.title }}</span>
+                <span class="composer">{{ song.composer }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </main>
+  `,
+  styles: `
+    main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+    h1 { margin: 0 0 16px; font-size: 24px; line-height: 32px; }
+    ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--notare-radius-floating); background: var(--raised); overflow: hidden; }
+    li + li { border-top: 1px solid var(--border); }
+    a { display: block; padding: 12px 16px; color: inherit; text-decoration: none; }
+    a:hover { background: var(--hover); }
+    a:focus-visible { outline-offset: -2px; }
+    .title { display: block; font-weight: 700; }
+    .composer { display: block; font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+    .error { color: var(--error); }
+  `,
+})
+export class SongMenuComponent {
+  protected readonly songs = resource({ loader: loadSongs });
+}

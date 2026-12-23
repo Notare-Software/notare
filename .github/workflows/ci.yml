@@ -74,6 +74,11 @@ jobs:
               - 'scripts/test-viewer-web.mjs'
               - 'packages/viewer-core/**'
               - 'packages/viewer-angular/**'
+              - 'apps/test-angular/**'
+              - 'samples/**'
+              - 'design/icons/web/**'
+              - 'scripts/prepare-test-angular.mjs'
+              - 'scripts/test-angular-app.mjs'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -187,6 +192,10 @@ jobs:
         run: pnpm goldens:compare target/goldens/web
       - name: Drive <notare-viewer> in Chromium
         run: pnpm test:browser
+      - name: Install the packed viewers in the Angular test app
+        run: pnpm app:angular:prepare --frozen-lockfile
+      - name: Play every sample in the Angular test app
+        run: pnpm test:angular-app
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

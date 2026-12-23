@@ -1,0 +1,29 @@
+{
+  "name": "notare-test-angular",
+  "private": true,
+  "description": "Test app for @notare/viewer-angular: opens the sample songs and plays them",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "start": "ng serve",
+    "build": "ng build"
+  },
+  "dependencies": {
+    "@angular/common": "~22.3.4",
+    "@angular/compiler": "~22.3.4",
+    "@angular/core": "~22.3.4",
+    "@angular/platform-browser": "~22.3.4",
+    "@angular/router": "~22.3.4",
+    "@notare/viewer-angular": "file:./packages/viewer-angular",
+    "@notare/viewer-core": "file:./packages/viewer-core",
+    "rxjs": "^7.8.2",
+    "tslib": "^2.9.1"
+  },
+  "devDependencies": {
+    "@angular/build": "~22.3.0",
+    "@angular/cli": "~22.3.0",
+    "@angular/compiler-cli": "~22.3.4",
+    "typescript": "~6.0.3"
+  }
+}

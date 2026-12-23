@@ -29,6 +29,7 @@ The product spec, architecture, roadmap and decisions are in
 | `crates/notare-ffi` | Dart bindings (flutter_rust_bridge) for the Flutter viewer |
 | `crates/notare-vello` | Paints the display list with Vello, for the desktop editor and golden images |
 | `apps/desktop` | The desktop editor: native Rust, Iced UI, Vello notation canvas |
+| `apps/test-angular` | Test app: opens the songs in `samples/` with the Angular viewer |
 | `packages/viewer-core` | `@notare/viewer-core`: framework-free web viewer and `<notare-viewer>` Web Component |
 | `packages/viewer-angular` | `@notare/viewer-angular`: Angular component around the web viewer |
 | `packages/viewer-flutter` | `notare_viewer`: Flutter viewer for Android, iOS and web |

@@ -1,0 +1,9 @@
+# Its own workspace, apart from the one at the root of the repository, so that
+# the viewers are installed here as another project would install them.
+packages:
+  - .
+ignoredBuiltDependencies:
+  - "@parcel/watcher"
+  - esbuild
+  - lmdb
+  - msgpackr-extract

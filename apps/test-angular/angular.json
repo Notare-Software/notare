@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": { "analytics": false, "packageManager": "pnpm" },
+  "projects": {
+    "test-angular": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/main.ts",
+            "index": "src/index.html",
+            "tsConfig": "tsconfig.json",
+            "styles": ["node_modules/@notare/viewer-core/dist/tokens.css", "src/styles.css"],
+            "assets": [
+              { "glob": "**/*", "input": "public" },
+              { "glob": "*.wasm", "input": "node_modules/@notare/viewer-core/dist/wasm" },
+              { "glob": "*", "input": "node_modules/@notare/viewer-core/dist/fonts", "output": "fonts" }
+            ]
+          },
+          "configurations": {
+            "production": { "outputHashing": "all" },
+            "development": { "optimization": false, "sourceMap": true }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "buildTarget": "test-angular:build:development",
+            "prebundle": { "exclude": ["@notare/viewer-angular", "@notare/viewer-core"] }
+          }
+        }
+      }
+    }
+  }
+}

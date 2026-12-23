@@ -1,0 +1,38 @@
+/* Notare's design tokens, for the light or dark scheme of the device. */
+:root {
+  --window: var(--notare-chrome-light-surface-window);
+  --raised: var(--notare-chrome-light-surface-raised);
+  --hover: var(--notare-chrome-light-surface-hover);
+  --border: var(--notare-chrome-light-border-subtle);
+  --text: var(--notare-chrome-light-text-primary);
+  --text-secondary: var(--notare-chrome-light-text-secondary);
+  --accent: var(--notare-chrome-light-accent-default);
+  --on-accent: var(--notare-chrome-light-text-on-accent);
+  --error: var(--notare-chrome-light-status-error);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --window: var(--notare-chrome-dark-surface-window);
+    --raised: var(--notare-chrome-dark-surface-raised);
+    --hover: var(--notare-chrome-dark-surface-hover);
+    --border: var(--notare-chrome-dark-border-subtle);
+    --text: var(--notare-chrome-dark-text-primary);
+    --text-secondary: var(--notare-chrome-dark-text-secondary);
+    --accent: var(--notare-chrome-dark-accent-default);
+    --on-accent: var(--notare-chrome-dark-text-on-accent);
+    --error: var(--notare-chrome-dark-status-error);
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--window);
+  color: var(--text);
+  font: 400 16px/24px var(--notare-font-ui), system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

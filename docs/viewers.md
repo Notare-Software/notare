@@ -68,7 +68,8 @@ Scrolling follows the written tempo, including tempo changes and `rit.` and
 `accel.` lines. Panorama keeps the playing beat one third in from the left.
 Wrapped moves the current line into the top third, so the next line is in
 view. A jump glides to its target instead of snapping, and a thin cursor marks
-the beat.
+the beat. On the web, giving the viewer another score starts that one at its
+beginning, paused.
 
 ## Web Component
 
@@ -87,7 +88,8 @@ the beat.
 ```
 
 The package serves its WebAssembly core and fonts from its own `dist/`
-folder. Call `initCore(url)` first to load the `.wasm` file from somewhere else.
+folder. Call `initCore(url)` first to load the `.wasm` file from somewhere else,
+and `loadFonts(url)` for the folder with the fonts.
 
 ## Angular
 
@@ -104,6 +106,24 @@ import { NotareViewerComponent } from '@notare/viewer-angular';
 })
 export class SongPage {}
 ```
+
+The Angular CLI does not copy the WebAssembly core and the fonts into an app by
+itself. Add them to `assets` in the app's `angular.json`:
+
+```json
+{ "glob": "*.wasm", "input": "node_modules/@notare/viewer-core/dist/wasm" },
+{ "glob": "*", "input": "node_modules/@notare/viewer-core/dist/fonts", "output": "fonts" }
+```
+
+and leave the viewers out of the dev server's prebundling, in the options of
+`serve`:
+
+```json
+"prebundle": { "exclude": ["@notare/viewer-angular", "@notare/viewer-core"] }
+```
+
+[`apps/test-angular`](../apps/test-angular) is a complete example; see
+[Development](development.md#angular-test-app) for running it.
 
 ## Flutter
 
