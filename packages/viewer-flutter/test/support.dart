@@ -21,6 +21,29 @@ typedef Device = ({
   double pixelRatio,
 });
 
+/// What is laid out of a fixture: the full score, or one instrument on its
+/// own. [name] is what its files are called.
+typedef Target = ({File score, String? target, String name});
+
+/// Every fixture, then the parts in `fixtures/goldens/devices.json`.
+List<Target> targets() {
+  final json =
+      jsonDecode(File('../../fixtures/goldens/devices.json').readAsStringSync())
+          as Map<String, dynamic>;
+  final parts = (json['parts'] as List).cast<Map<String, dynamic>>();
+  return [
+    for (final score in fixtureScores()) ...[
+      (score: score, target: null, name: fixtureName(score)),
+      for (final p in parts.where((p) => p['fixture'] == fixtureName(score)))
+        (
+          score: score,
+          target: p['target'] as String,
+          name: '${fixtureName(score)}-${p['target']}',
+        ),
+    ],
+  ];
+}
+
 /// The golden device presets: phone, tablet and desktop.
 List<Device> devices() {
   final json =
@@ -43,10 +66,9 @@ List<Device> devices() {
 String fixtureName(File score) =>
     score.uri.pathSegments.last.replaceAll('.notare.json', '');
 
-/// The layout the native core produced for a fixture on a device.
-File snapshotFor(File score, Device device) => File(
-  '../../fixtures/display-lists/${fixtureName(score)}-${device.name}.json',
-);
+/// The layout the native core produced for a target on a device.
+File snapshotFor(Target target, Device device) =>
+    File('../../fixtures/display-lists/${target.name}-${device.name}.json');
 
 /// Loads the core from the library built by `cargo build -p notare-ffi`.
 Future<void> initCoreForTests() {

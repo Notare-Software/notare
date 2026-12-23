@@ -238,6 +238,8 @@ pub enum PreviewMessage {
     Transpose(i32),
     /// Preview device.
     Device(usize),
+    /// Multi-bar rests in Preview.
+    MultiBarRests(bool),
     /// Preview orientation.
     Landscape(bool),
 }

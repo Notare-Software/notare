@@ -121,6 +121,10 @@ are not drawn yet.
 with only a tab staff, a ukulele whose tab staff follows its notation without a
 stored string, a drum kit in two voices and a tambourine on one line.
 
+`fixtures/winter-roads.notare.json` is for parts: a flute with long rests beside
+a clarinet and a cello. The flute's part is also laid out and drawn alone, as
+`parts` in `fixtures/goldens/devices.json` says.
+
 ## Changing the format
 
 Until the first public release, version 1 changes in place:

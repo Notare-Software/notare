@@ -678,6 +678,11 @@ fn preview_panel(editor: &Editor) -> Element<'_, Message> {
         ]
         .spacing(6),
         column![
+            caption(look, "Parts"),
+            widgets::small(editor, Cmd::MultiBarRests)
+        ]
+        .spacing(6),
+        column![
             caption(
                 look,
                 format!(

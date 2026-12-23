@@ -351,6 +351,8 @@ pub enum Cmd {
     Wrapped,
     /// Preview on a device: 0 phone, 1 tablet, 2 desktop.
     Device(u8),
+    /// Preview the part of one instrument with multi-bar rests.
+    MultiBarRests,
     /// Show or hide the Arrangement panel.
     ArrangementPanel,
     /// Show or hide the Inspector.
@@ -696,6 +698,7 @@ impl Cmd {
         ]);
         all.extend((0..3).map(Device));
         all.extend([
+            MultiBarRests,
             ArrangementPanel,
             InspectorPanel,
             HidePanels,

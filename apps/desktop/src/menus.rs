@@ -79,6 +79,7 @@ fn entries(name: &str) -> Vec<Entry> {
                 ],
             ),
             C(ConcertPitch),
+            C(MultiBarRests),
             Line,
             C(ZoomIn),
             C(ZoomOut),

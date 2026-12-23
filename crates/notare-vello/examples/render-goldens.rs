@@ -16,6 +16,25 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 struct Presets {
     devices: Vec<Device>,
+    parts: Vec<Part>,
+}
+
+/// One instrument of a fixture, read on its own.
+#[derive(Deserialize)]
+struct Part {
+    fixture: String,
+    target: String,
+}
+
+impl Presets {
+    /// What to lay out of a fixture: the full score, then its parts, each
+    /// with what its files are called.
+    fn targets(&self, fixture: &str) -> Vec<(String, Option<String>)> {
+        let parts = self.parts.iter().filter(|p| p.fixture == fixture);
+        std::iter::once((fixture.to_owned(), None))
+            .chain(parts.map(|p| (format!("{fixture}-{}", p.target), Some(p.target.clone()))))
+            .collect()
+    }
 }
 
 #[derive(Deserialize)]
@@ -58,24 +77,29 @@ fn main() {
         let score = notare_model::load_str(&std::fs::read_to_string(&path).expect("read score"))
             .expect("load score")
             .score;
-        for device in &presets.devices {
-            let options = notare_layout::Options {
-                viewport: Some(device.viewport),
-                ..notare_layout::Options::default()
-            };
-            let layout = notare_layout::layout(&score, &options);
-            let staff_space = f64::from(layout.staff_space * device.pixel_ratio);
-            let image = if cpu {
-                notare_vello::render_image_cpu(&layout.display_list, staff_space)
-            } else {
-                notare_vello::render_image(&layout.display_list, staff_space).unwrap_or_else(|e| {
-                    eprintln!("{e}");
-                    std::process::exit(1);
-                })
-            };
-            let file = format!("{name}-{}.png", device.name);
-            std::fs::write(out.join(&file), image.to_png()).expect("write PNG");
-            println!("rendered {file} ({}x{})", image.width, image.height);
+        for (name, target) in presets.targets(name) {
+            for device in &presets.devices {
+                let options = notare_layout::Options {
+                    viewport: Some(device.viewport),
+                    target: target.clone(),
+                    ..notare_layout::Options::default()
+                };
+                let layout = notare_layout::layout(&score, &options);
+                let staff_space = f64::from(layout.staff_space * device.pixel_ratio);
+                let image = if cpu {
+                    notare_vello::render_image_cpu(&layout.display_list, staff_space)
+                } else {
+                    notare_vello::render_image(&layout.display_list, staff_space).unwrap_or_else(
+                        |e| {
+                            eprintln!("{e}");
+                            std::process::exit(1);
+                        },
+                    )
+                };
+                let file = format!("{name}-{}.png", device.name);
+                std::fs::write(out.join(&file), image.to_png()).expect("write PNG");
+                println!("rendered {file} ({}x{})", image.width, image.height);
+            }
         }
     }
 }

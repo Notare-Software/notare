@@ -27,6 +27,11 @@ export interface LayoutOptions {
   zoom?: number;
   /** Pixels per staff space, overriding the automatic size and zoom. */
   staffSpace?: number;
+  /**
+   * `true` (default) draws the empty bars of one instrument's part as multi-bar
+   * rests. The full score and views always show every bar.
+   */
+  multiBarRests?: boolean;
 }
 
 let ready: Promise<void> | undefined;

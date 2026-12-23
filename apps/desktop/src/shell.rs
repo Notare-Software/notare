@@ -417,6 +417,7 @@ impl Editor {
             ConcertPitch => !input.prefs.instrument_pitch,
             Panorama => self.mode == Mode::Preview && self.preview.landscape,
             Wrapped => self.mode == Mode::Preview && !self.preview.landscape,
+            MultiBarRests => self.preview.multi_bar_rests,
             Device(d) => self.mode == Mode::Preview && self.preview.device == usize::from(d),
             ArrangementPanel => self.prefs.arrangement_panel,
             InspectorPanel => self.prefs.inspector_panel,
@@ -652,7 +653,7 @@ impl Editor {
             ZoomIn => Message::Zoom(ZoomMessage::By(1.25)),
             ZoomOut => Message::Zoom(ZoomMessage::By(0.8)),
             Fit => Message::Zoom(ZoomMessage::FitSection),
-            Panorama | Wrapped | Device(_) => {
+            Panorama | Wrapped | Device(_) | MultiBarRests => {
                 if self.mode != Mode::Preview {
                     let _ = self.update(Message::Mode(Mode::Preview));
                 }
@@ -660,7 +661,9 @@ impl Editor {
                     Panorama => Message::Preview(PreviewMessage::Landscape(true)),
                     Wrapped => Message::Preview(PreviewMessage::Landscape(false)),
                     Device(d) => Message::Preview(PreviewMessage::Device(usize::from(d))),
-                    _ => unreachable!(),
+                    _ => Message::Preview(PreviewMessage::MultiBarRests(
+                        !self.preview.multi_bar_rests,
+                    )),
                 }
             }
             ArrangementPanel | InspectorPanel | Ribbon | Compact => {

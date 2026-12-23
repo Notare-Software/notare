@@ -320,6 +320,7 @@ impl Cmd {
             Device(0) => Entry::new("Phone", I(Icon::Smartphone), When::Always).toggle(),
             Device(1) => Entry::new("Tablet", I(Icon::Tablet), When::Always).toggle(),
             Device(_) => Entry::new("Desktop", I(Icon::Monitor), When::Always).toggle(),
+            MultiBarRests => Entry::new("Multi-bar rests in parts", I(Icon::MultiBarRest), When::Always).label("Multi-bar rests").toggle(),
             ArrangementPanel => Entry::new("Arrangement panel", I(Icon::PanelLeft), When::Always).label("Arrangement").toggle(),
             InspectorPanel => Entry::new("Inspector", I(Icon::PanelRight), When::Always).toggle(),
             HidePanels => Entry::new("Hide panels", I(Icon::PanelTop), When::Always).label("Hide all").toggle(),

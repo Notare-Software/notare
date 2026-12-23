@@ -62,7 +62,9 @@ A `notare-vello` test checks the tables against the fonts.
 ## Golden images
 
 `fixtures/goldens/devices.json` defines three presets: phone (390×844),
-tablet (820×1180) and desktop (1280×800), each at a pixel ratio of 2. Every
+tablet (820×1180) and desktop (1280×800), each at a pixel ratio of 2. Its
+`parts` are single instruments of a fixture that are laid out alone as well, in
+files called `<fixture>-<instrument>-<device>`. Every
 renderer lays each fixture out for each preset's viewport, paints it at the
 layout's staff space times the pixel ratio into `<fixture>-<device>.png`, and
 the result is compared with the Vello reference images in `fixtures/goldens/`.

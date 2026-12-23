@@ -11,6 +11,7 @@ use notare_model::{
 };
 
 use crate::MarkRef;
+use crate::bar_rests;
 use crate::metrics::{self as m, GlyphMetrics};
 use crate::out::Out;
 use crate::prepare::{BarPlan, DNote, Ev, GHOST_ROOM, StaffRef, key_width, note_value, time_width};
@@ -418,12 +419,20 @@ pub(crate) fn engrave_staff(
         };
         if staff.frets_only() {
             draw_frets(out, &place, geoms, &mut gaps);
+        } else if let Some(rest) = bar.rest {
+            if rest.index == 0 {
+                let end = line.end_x(bars, b + rest.count - 1);
+                let start = content_x - if b == line.from { 0.6 } else { 0.0 };
+                bar_rests::draw(out, rest.count, start, end, shape);
+            }
+            // The rests are not drawn, but end the ties before them.
+            seqs[0].push(silent(&place));
         } else {
             draw_voices(out, &place, geoms, seqs, tuplets, &mut gaps);
         }
 
         // Barline at the end of the bar.
-        if !bar.join_next {
+        if !bar.joined_to_next() {
             let ex = line.end_x(bars, b);
             let (top, bottom) = (shape.barline_top(), shape.barline_bottom());
             draw_barline(out, bar.end_barline, ex, top, bottom);
@@ -455,6 +464,32 @@ impl Place<'_, '_> {
     /// x of a position in the bar.
     fn x(&self, at: Fraction) -> f32 {
         self.content_x + self.bar.x_at(at) * self.stretch
+    }
+}
+
+/// A bar of a multi-bar rest in the order of events.
+fn silent(place: &Place<'_, '_>) -> Seq {
+    let x = place.x(place.bar.start());
+    Seq {
+        geom: EvGeom {
+            line: place.line_index,
+            x,
+            head_w: 0.0,
+            top: 2.0,
+            bottom: 2.0,
+            stem_up: true,
+            stem_end: None,
+            stem_from: 2.0,
+            left: x,
+            right: x,
+            centered: false,
+            is_rest: true,
+        },
+        entry: place.bar.entry_index,
+        id: None,
+        tied: Vec::new(),
+        ringing: Vec::new(),
+        pitches: Vec::new(),
     }
 }
 

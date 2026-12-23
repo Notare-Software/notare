@@ -23,6 +23,8 @@ mod gate_drums;
 #[cfg(test)]
 mod gate_marks;
 #[cfg(test)]
+mod gate_parts;
+#[cfg(test)]
 mod gate_popovers;
 #[cfg(test)]
 mod gate_ribbon;

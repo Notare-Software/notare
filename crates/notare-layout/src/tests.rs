@@ -298,3 +298,114 @@ fn chord_diagrams_where_they_are_turned_on() {
     }
     assert_eq!(diagrams(&score, &id, 0), off, "N.C. has none");
 }
+
+fn winter_roads() -> Score {
+    load(include_str!("../../../fixtures/winter-roads.notare.json"))
+}
+
+/// The multi-bar rests of a part, as (first bar number, how many bars).
+fn bar_rests_of(score: &Score, options: &Options) -> Vec<(u32, usize)> {
+    let order = notare_engine::performance_order(score);
+    let staves = prepare::target_staves(score, options);
+    prepare::plan(score, &order, &staves, options)
+        .iter()
+        .filter_map(|b| b.rest.filter(|r| r.index == 0).map(|r| (b, r)))
+        .map(|(b, r)| (b.perf.number, r.count))
+        .collect()
+}
+
+fn part(id: &str) -> Options {
+    Options {
+        target: Some(id.into()),
+        ..Options::default()
+    }
+}
+
+#[test]
+fn a_part_joins_its_empty_bars() {
+    let mut score = winter_roads();
+    let flute = part("i-fl");
+    // Split at every section name, Rehearsal Mark and new key.
+    let rests = [(1, 8), (9, 5), (17, 4), (21, 8), (29, 2)];
+    assert_eq!(bar_rests_of(&score, &flute), rests);
+    // The cello plays all the time.
+    assert_eq!(bar_rests_of(&score, &part("i-vc")), []);
+
+    // Not in the full score, nor in a view, nor when they are turned off.
+    score.views.push(notare_model::View {
+        id: "v".into(),
+        name: "Flute".into(),
+        instruments: vec!["i-fl".into()],
+        extra: Default::default(),
+    });
+    let off = Options {
+        multi_bar_rests: false,
+        ..part("i-fl")
+    };
+    for options in [Options::default(), part("v"), off] {
+        assert_eq!(bar_rests_of(&score, &options), []);
+    }
+}
+
+#[test]
+fn what_splits_a_long_rest() {
+    let f = notare_model::Fraction::new;
+    let rests = |change: &dyn Fn(&mut notare_model::Section)| {
+        let mut score = winter_roads();
+        change(score.sections.get_mut("sec-intro").unwrap());
+        let mut rests = bar_rests_of(&score, &part("i-fl"));
+        rests.retain(|r| r.0 < 9);
+        rests
+    };
+    let text = |json: &str| serde_json::from_str::<notare_model::Text>(json).unwrap();
+    // These start a new rest, or the bar with them stands alone.
+    let split = rests(&|s| {
+        s.barlines.push(notare_model::Barline {
+            at: f(3, 1),
+            barline_type: notare_model::BarlineType::Double,
+            extra: Default::default(),
+        })
+    });
+    assert_eq!(split, [(1, 3), (4, 5)]);
+    let system = r#"{"id":"t","type":"plain","text":"Solo","system":true,"at":[2,1]}"#;
+    let split = rests(&|s| s.texts.push(text(system)));
+    assert_eq!(split, [(1, 2), (3, 6)]);
+    let own = r#"{"id":"t","type":"technique","text":"mute","staff":"s-fl","at":[2,1]}"#;
+    let split = rests(&|s| s.texts.push(text(own)));
+    assert_eq!(split, [(1, 2), (4, 5)]);
+    // A text on another staff is not in this part.
+    let other = own.replace("s-fl", "s-vc");
+    let split = rests(&|s| s.texts.push(text(&other)));
+    assert_eq!(split, [(1, 8)]);
+}
+
+#[test]
+fn playback_counts_through_a_long_rest() {
+    let score = winter_roads();
+    for layout_mode in [LayoutMode::Panorama, LayoutMode::Wrapped] {
+        let options = Options {
+            layout: layout_mode,
+            viewport: Some(Viewport {
+                width: 390.0,
+                height: 844.0,
+            }),
+            ..part("i-fl")
+        };
+        let t = layout(&score, &options).timeline;
+        let numbers: Vec<_> = t.bars.iter().map(|b| b.number).collect();
+        assert_eq!(numbers, (1..=32).collect::<Vec<_>>());
+        // The first rest: every bar takes the same time and the same way.
+        let first: Vec<_> = t
+            .points
+            .iter()
+            .filter(|p| (2..=8).contains(&p.bar))
+            .collect();
+        assert_eq!(first.len(), 7);
+        for w in first.windows(3) {
+            assert_eq!(w[0].line, w[2].line);
+            assert!(w[1].x > w[0].x);
+            assert!(((w[2].x - w[1].x) - (w[1].x - w[0].x)).abs() < 0.01);
+            assert!(((w[2].ms - w[1].ms) - (w[1].ms - w[0].ms)).abs() < 0.01);
+        }
+    }
+}

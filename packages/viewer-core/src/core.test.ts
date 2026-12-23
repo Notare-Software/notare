@@ -11,18 +11,22 @@ describe('the WebAssembly core', () => {
     expect(coreInfo().schemaVersion).toBe(1);
   });
 
-  const devices = (
-    JSON.parse(readFileSync(new URL('fixtures/goldens/devices.json', root), 'utf8')) as {
-      devices: { name: string; viewport: { width: number; height: number } }[];
-    }
-  ).devices;
-  const cases = fixtures.flatMap((file) => devices.map((device) => [file, device.name, device.viewport] as const));
+  const { devices, parts } = JSON.parse(readFileSync(new URL('fixtures/goldens/devices.json', root), 'utf8')) as {
+    devices: { name: string; viewport: { width: number; height: number } }[];
+    parts: { fixture: string; target: string }[];
+  };
+  const targets = [
+    ...fixtures.map((file) => ({ fixture: file.replace('.notare.json', ''), target: undefined })),
+    ...parts,
+  ];
+  const cases = targets.flatMap(({ fixture, target }) =>
+    devices.map((device) => [target ? `${fixture}-${target}` : fixture, device.name, fixture, target, device.viewport] as const),
+  );
 
-  it.each(cases)('lays out %s for %s exactly like the native core', async (file, device, viewport) => {
-    const score = readFileSync(new URL(`fixtures/${file}`, root), 'utf8');
-    const name = file.replace('.notare.json', '');
+  it.each(cases)('lays out %s for %s exactly like the native core', async (name, device, fixture, target, viewport) => {
+    const score = readFileSync(new URL(`fixtures/${fixture}.notare.json`, root), 'utf8');
     const snapshot = readFileSync(new URL(`fixtures/display-lists/${name}-${device}.json`, root), 'utf8');
-    expect(await layoutScore(score, { viewport })).toEqual(JSON.parse(snapshot));
+    expect(await layoutScore(score, { viewport, ...(target ? { target } : {}) })).toEqual(JSON.parse(snapshot));
   });
 
   it('reads score bytes and reports score info', async () => {
