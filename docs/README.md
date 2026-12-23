@@ -23,6 +23,8 @@
   with Dorico's number-row durations and caret, and popovers for typing
   markings in every key map. The [Dorico cheat sheet](dorico-keys.md) lists
   its keys.
+- [Phase 3](phase-3.md): planned. Interchange and playback, in six steps taken
+  one at a time.
 - [Backlog](backlog.md): ideas held for later evaluation, not yet in a
   phase.
 - [Design system](design.md): the logo, brand colors, app icons, and how the
