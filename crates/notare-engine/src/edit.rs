@@ -24,6 +24,7 @@ use notare_model::{Fraction, Score};
 mod chords;
 mod command;
 mod document;
+mod drums;
 mod endings;
 mod fretted;
 mod lookup;
@@ -44,6 +45,7 @@ pub use command::{
     Command, EntryMode, InfoField, InsertScope, Loc, LyricTarget, NoteChange, Passage,
 };
 pub use document::{Document, UNDO_LIMIT};
+pub use drums::{DRUM_POSITIONS, drums_in_use};
 pub(crate) use fretted::tuning_in;
 pub use fretted::{TabView, fret_pitch, tuning_of};
 pub use lookup::{find_event, section_label, slug};
@@ -232,13 +234,32 @@ fn run(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
             kind,
             to_staff,
         } => notes::set_arpeggio(score, section, events, kind, to_staff),
+        PlaceDrums {
+            loc,
+            at,
+            dur,
+            drums,
+            mode,
+        } => drums::place_drums(score, loc, at, dur, &drums, mode),
+        AddDrum {
+            section,
+            events,
+            drum,
+        } => drums::add_drum(score, section, events, &drum),
+        SetDrum {
+            section,
+            event,
+            note,
+            drum,
+        } => drums::set_drum(score, section, event, note, &drum),
+        SetDrumMap { staff, drums } => drums::set_drum_map(score, &staff, drums),
         AddGrace {
             section,
             event,
-            pitch,
+            note,
             dur,
             kind,
-        } => notes::add_grace(score, section, event, pitch, dur, kind),
+        } => notes::add_grace(score, section, event, note, dur, kind),
         SetChordSymbol { section, at, chord } => {
             markings::set_chord_symbol(score, section, at, chord)
         }

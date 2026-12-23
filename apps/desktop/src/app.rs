@@ -3,6 +3,7 @@
 
 mod access;
 mod camera;
+mod drums;
 mod file;
 mod find;
 mod keys;
@@ -33,9 +34,10 @@ use crate::popovers::TextEntry;
 use crate::prefs::Preferences;
 use crate::shell::Shell;
 
+pub use drums::DrumMapDraft;
 pub use message::{
-    DragTarget, EntryAction, FileMessage, InputMessage, Message, OverlayMessage, PopoverMessage,
-    PreviewMessage, ScoreMessage, SectionMessage, WindowMessage, ZoomMessage,
+    DragTarget, DrumMessage, EntryAction, FileMessage, InputMessage, Message, OverlayMessage,
+    PopoverMessage, PreviewMessage, ScoreMessage, SectionMessage, WindowMessage, ZoomMessage,
 };
 pub use preview::PreviewState;
 
@@ -288,6 +290,7 @@ impl Editor {
             Message::Input(message) => return self.input_message(message),
             Message::Section(message) => return self.section_message(message),
             Message::Score(message) => return self.score_message(message),
+            Message::Drums(message) => return self.drum_message(message),
             Message::Preview(message) => return self.preview_message(message),
             Message::Popover(message) => return self.popover_message(message),
             Message::Overlay(message) => return self.overlay_message(message),

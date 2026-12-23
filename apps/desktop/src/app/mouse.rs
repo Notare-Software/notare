@@ -183,46 +183,8 @@ impl Editor {
             self.click_string(at, &shown.staff, string);
             return;
         }
-        // Mouse entry in note input. Like a typed letter, the note takes
-        // the Keypad's accidental if one is chosen, else the one in force.
         if self.input.active && block.editable() {
-            if let (Some(event), true) = (hit.event.as_ref().or(hit.column.as_ref()), shift) {
-                // Shift-click adds the pitch to the chord under the pointer.
-                if let Some((_, _, _, caret, pitch, _)) = self.mouse_target(at) {
-                    let pitch = self.spelled(&caret, pitch);
-                    let stored = self
-                        .input
-                        .to_stored(self.doc.score(), &caret.loc.staff, pitch);
-                    self.apply(Command::AddPitch {
-                        section: block.section.clone(),
-                        event: event.clone(),
-                        pitch: stored,
-                    });
-                }
-                return;
-            }
-            if let Some((_, _, _, caret, pitch, _)) = self.mouse_target(at) {
-                self.input
-                    .enter_staff(self.doc.score(), &caret.loc.staff, None);
-                let pitch = self.spelled(&caret, pitch);
-                let stored = self
-                    .input
-                    .to_stored(self.doc.score(), &caret.loc.staff, pitch);
-                let dur = self.input.value();
-                if let Some(out) = self.apply(Command::PlaceEvent {
-                    loc: caret.loc.clone(),
-                    at: caret.at,
-                    dur,
-                    pitches: vec![stored],
-                    mode: self.input.mode,
-                }) {
-                    self.input.cursor.caret = Some(Caret {
-                        at: out.next_at.unwrap_or(caret.at),
-                        ..caret
-                    });
-                    self.input.cursor.selected = out.event;
-                }
-            }
+            self.click_note(at, &hit, &block.section, shift);
             return;
         }
         // Otherwise select the event, or place the caret for note input.
@@ -309,6 +271,72 @@ impl Editor {
             pitch: None,
             ..caret
         });
+    }
+
+    /// Mouse entry in note input: a click places a note or drum, and a
+    /// Shift-click adds one to the chord under the pointer.
+    fn click_note(&mut self, at: Point, hit: &crate::board::Hit, section: &str, shift: bool) {
+        if let Some((_, _, _, caret, drum)) = self.drum_target(at) {
+            let event = hit.event.as_ref().or(hit.column.as_ref()).filter(|_| shift);
+            self.click_drum(&caret, event.map(String::as_str), &drum);
+            return;
+        }
+        // Like a typed letter, the note takes the Keypad's accidental if one
+        // is chosen, else the one in force.
+        if let (Some(event), true) = (hit.event.as_ref().or(hit.column.as_ref()), shift) {
+            // Shift-click adds the pitch to the chord under the pointer.
+            if let Some((_, _, _, caret, pitch, _)) = self.mouse_target(at) {
+                let pitch = self.spelled(&caret, pitch);
+                let stored = self
+                    .input
+                    .to_stored(self.doc.score(), &caret.loc.staff, pitch);
+                self.apply(Command::AddPitch {
+                    section: section.to_owned(),
+                    event: event.clone(),
+                    pitch: stored,
+                });
+            }
+            return;
+        }
+        if let Some((_, _, _, caret, pitch, _)) = self.mouse_target(at) {
+            self.input
+                .enter_staff(self.doc.score(), &caret.loc.staff, None);
+            let pitch = self.spelled(&caret, pitch);
+            let stored = self
+                .input
+                .to_stored(self.doc.score(), &caret.loc.staff, pitch);
+            let dur = self.input.value();
+            if let Some(out) = self.apply(Command::PlaceEvent {
+                loc: caret.loc.clone(),
+                at: caret.at,
+                dur,
+                pitches: vec![stored],
+                mode: self.input.mode,
+            }) {
+                self.input.cursor.caret = Some(Caret {
+                    at: out.next_at.unwrap_or(caret.at),
+                    ..caret
+                });
+                self.input.cursor.selected = out.event;
+            }
+        }
+    }
+
+    /// Enters a drum at a place, or with an event adds it to that.
+    fn click_drum(&mut self, caret: &Caret, event: Option<&str>, drum: &str) {
+        if self.refuses_edits() {
+            return;
+        }
+        let effect = if let Some(event) = event {
+            let section = &caret.loc.section;
+            self.input.add_drum(&mut self.doc, section, event, drum)
+        } else {
+            self.input
+                .enter_staff(self.doc.score(), &caret.loc.staff, None);
+            self.input.cursor.caret = Some(caret.clone());
+            self.input.enter_drum(&mut self.doc, drum)
+        };
+        let _ = self.effect(effect);
     }
 
     /// True when a hit falls inside the selected bars.

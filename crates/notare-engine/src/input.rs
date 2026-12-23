@@ -9,14 +9,14 @@
 //! all of its keys, so changing one never moves a key in another. What a key map must
 //! answer besides that is in `profile.rs`. The other files hold what the key
 //! maps share: `lines.rs`, `note_marks.rs`, `tuplets.rs`, `graces.rs`, `passage.rs`,
-//! `gallery.rs`, `popover.rs`, `tab.rs` and, for typing and changing notes, this one.
+//! `gallery.rs`, `popover.rs`, `tab.rs`, `drums.rs` and, for typing and changing notes, this one.
 //!
 //! Pitches are typed as the player reads them. When the editor shows
 //! instrument pitch, a note typed on a B-flat trumpet staff is stored a major
 //! second lower, at concert pitch, like every other note in the file.
 
 use notare_model::{
-    Articulation, Clef, Fraction, Grace, Line, LineKind, Pitch, STEPS, Score, Section, Step,
+    Articulation, Clef, Fraction, Grace, Line, LineKind, Note, Pitch, STEPS, Score, Section, Step,
     Transposition, key_alter,
 };
 
@@ -28,6 +28,7 @@ mod accidentals;
 mod action;
 mod chords;
 mod dorico;
+mod drums;
 mod finale;
 mod gallery;
 mod graces;
@@ -45,6 +46,7 @@ mod tests;
 mod tuplets;
 
 pub use action::Action;
+pub use drums::{DrumState, drum_near, written_drums};
 pub use finale::ArticulationKey;
 pub use gallery::{Gallery, gallery_items};
 pub use note_marks::NoteMark;
@@ -179,6 +181,8 @@ pub struct NoteInput {
     pub dorico: DoricoState,
     /// Typing on tab staves.
     pub tab: TabState,
+    /// Typing on percussion staves.
+    pub drums: DrumState,
     /// True while note input is on (Sibelius: after N; Finale: the caret is shown).
     pub active: bool,
     /// Overwrite or Insert.
@@ -203,6 +207,7 @@ impl Default for NoteInput {
             next: NextNote::default(),
             dorico: DoricoState::default(),
             tab: TabState::default(),
+            drums: DrumState::default(),
             active: false,
             mode: EntryMode::Overwrite,
             articulation_key: None,
@@ -521,6 +526,11 @@ impl NoteInput {
                 return effect;
             }
         }
+        if self.prefs.profile == Profile::Dorico
+            && let Some(effect) = self.dorico_drums(doc, key)
+        {
+            return effect;
+        }
         match self.prefs.profile {
             Profile::Sibelius => self.sibelius(doc, key),
             Profile::FinaleSimple | Profile::FinaleLaptop => self.finale(doc, key),
@@ -577,6 +587,9 @@ impl NoteInput {
     }
 
     fn type_letter(&mut self, doc: &mut Document, letter: char) -> Result<Effect, EditError> {
+        if self.kit(doc.score()).is_some() {
+            return self.drum_letter(doc, letter);
+        }
         if self.active && self.reinput {
             return self.reinput_letter(doc, letter);
         }
@@ -620,21 +633,29 @@ impl NoteInput {
             doc.apply(command)?
         };
         self.next.last = shown.last().copied();
-        self.after_entry(&caret, &out);
+        if slash && let Some((section, event)) = &out.event {
+            self.after_entry(&caret, &out);
+            doc.apply_amend(Command::SetSlash {
+                section: section.clone(),
+                events: self.pieces_of(doc.score(), section, event),
+                slash: true,
+            })?;
+        }
+        self.wrote(doc, &caret, &out)?;
+        Ok(Effect::Edited(out))
+    }
+
+    /// After a note is written at the caret: moves on, and gives the note
+    /// what was waiting for it.
+    fn wrote(&mut self, doc: &mut Document, caret: &Caret, out: &Outcome) -> Result<(), EditError> {
+        self.after_entry(caret, out);
         if let Some((section, event)) = &out.event {
-            if slash {
-                doc.apply_amend(Command::SetSlash {
-                    section: section.clone(),
-                    events: self.pieces_of(doc.score(), section, event),
-                    slash: true,
-                })?;
-            }
             self.flush_graces(doc, section, event)?;
             self.extend_lines(doc, section, event)?;
             self.stick_articulations(doc, section, event)?;
             self.write_waiting(doc)?;
         }
-        Ok(Effect::Edited(out))
+        Ok(())
     }
 
     /// Whether a voice holds slashes: one made for them, or one with nothing
@@ -798,6 +819,9 @@ impl NoteInput {
     }
 
     fn accidental(&mut self, doc: &mut Document, alter: i8) -> Result<Effect, EditError> {
+        if self.kit(doc.score()).is_some() {
+            return Ok(no_pitch());
+        }
         if self.active && self.prefs.profile.marks_next_note() {
             // Choose the accidental, then type the note.
             self.next.accidental = if self.next.accidental == Some(alter) {
@@ -829,6 +853,9 @@ impl NoteInput {
         steps: i32,
         chromatic: bool,
     ) -> Result<Effect, EditError> {
+        if self.kit(doc.score()).is_some() {
+            return self.move_drum(doc, steps);
+        }
         if chromatic {
             return self.chromatic(doc, steps.signum() as i8);
         }
@@ -851,6 +878,9 @@ impl NoteInput {
         f: impl Fn(Pitch, i8) -> Pitch,
     ) -> Result<Effect, EditError> {
         let score = doc.score();
+        if self.kit(score).is_some() {
+            return Ok(no_pitch());
+        }
         let passage = self.cursor.range.is_some() && !self.active;
         let (section, events) = if passage {
             self.chosen(score).expect("a range")
@@ -953,6 +983,9 @@ impl NoteInput {
     }
 
     fn add_letter(&mut self, doc: &mut Document, letter: char) -> Result<Effect, EditError> {
+        if self.kit(doc.score()).is_some() {
+            return self.add_drum_letter(doc, letter);
+        }
         let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(Effect::Unhandled);
         };
@@ -984,6 +1017,9 @@ impl NoteInput {
         number: u8,
         above: bool,
     ) -> Result<Effect, EditError> {
+        if self.kit(doc.score()).is_some() {
+            return self.drum_interval(doc, number, above);
+        }
         let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(Effect::Unhandled);
         };
@@ -1463,6 +1499,10 @@ fn respell(p: Pitch) -> Pitch {
         }
     }
     p
+}
+
+fn no_pitch() -> Effect {
+    Effect::Status("A drum has no pitch".into())
 }
 
 /// Every staff with music of its own, top to bottom: not the tab staves that

@@ -131,6 +131,20 @@ above: Space moves on.
 | A longer duration | `=` |
 | A shorter duration | `-` |
 
+## On a percussion staff
+
+These keys work with the drums of the drum map there. The others work as
+above, but a drum has no pitch and no accidentals. Kick and hi-hat pedal go
+into voice 2 by themselves.
+
+| | Keys |
+| --- | --- |
+| Choose the next drum up or down, then go to the next staff | `Up`, `Down` |
+| Enter the chosen drum | `Y` |
+| Enter the drum on that line, read in the treble clef | `A` to `G` |
+| Chord mode: drums go on the same beat until it is off | `Q` |
+| Change the last note to the next drum up or down | `Alt+Up`, `Alt+Down` |
+
 ## Window
 
 | | Keys |

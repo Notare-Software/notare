@@ -214,6 +214,28 @@ impl NoteInput {
         }
     }
 
+    /// The keys that work differently on a percussion staff during input: Up
+    /// and Down go through the drums before they leave the staff, and Y types
+    /// the chosen one.
+    pub(super) fn dorico_drums(
+        &mut self,
+        doc: &mut Document,
+        key: KeyPress,
+    ) -> Option<Result<Effect, EditError>> {
+        use KeyCode::*;
+        let drum = self.drum(doc.score())?;
+        if key.mods != Mods::default() || !self.active {
+            return None;
+        }
+        match key.code {
+            Letter('y') if !self.dorico.rest_mode => Some(self.type_drum(doc, &drum)),
+            Up | Down => self
+                .step_drum(doc.score(), key.code == Up)
+                .then_some(Ok(Effect::State)),
+            _ => None,
+        }
+    }
+
     /// Shift+N and Return: note input on or off, starting at the selection.
     fn toggle_input(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
         if self.active {
@@ -279,6 +301,9 @@ impl NoteInput {
             return self.type_rest(doc);
         }
         self.next.octave = octave;
+        if self.kit(doc.score()).is_some() {
+            return self.drum_letter(doc, letter);
+        }
         if self.reinput {
             return self.reinput_letter(doc, letter);
         }

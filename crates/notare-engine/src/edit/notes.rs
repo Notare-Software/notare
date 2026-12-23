@@ -7,6 +7,7 @@ use notare_model::{
 };
 
 use super::command::{EntryMode, InsertScope, Loc, NoteChange};
+use super::drums::check_notes_fit;
 use super::lookup::{
     check_own_music, check_pitched, check_staff, event_mut, find_event, section_mut, unique_in,
 };
@@ -476,7 +477,7 @@ pub(super) fn add_grace(
     score: &mut Score,
     section: String,
     event: String,
-    pitch: Pitch,
+    note: Note,
     dur: Fraction,
     kind: Grace,
 ) -> Result<Outcome, EditError> {
@@ -488,9 +489,11 @@ pub(super) fn add_grace(
     let content = s.staves.get_mut(&staff).expect("found");
     let at = content.voices[voice][index].at;
     let mut grace = rest_event(id.clone(), at, dur);
-    grace.notes.push(note(pitch));
+    grace.notes.push(note);
     grace.grace = Some(kind);
     content.voices[voice].insert(index, grace);
+    let staff = staff.clone();
+    check_notes_fit(score, &section, &staff)?;
     out.event = Some((section, id));
     Ok(out)
 }

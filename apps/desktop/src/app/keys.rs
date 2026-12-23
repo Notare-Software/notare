@@ -4,7 +4,7 @@ use iced::Task;
 use notare_engine::edit::EntryMode;
 use notare_engine::input::{Action, Effect, KeyCode, KeyPress, KeyUse, PadKey, Popover, Profile};
 
-use super::{Editor, InputMessage, Message, Mode, OverlayMessage};
+use super::{DrumMessage, Editor, InputMessage, Message, Mode, OverlayMessage};
 use crate::commands::Cmd;
 use crate::keymaps;
 use crate::shell::{ListKind, ListOverlay};
@@ -99,6 +99,16 @@ impl Editor {
                 KeyCode::Down => self.update(Message::Overlay(OverlayMessage::ListMove(1))),
                 KeyCode::Enter | KeyCode::Pad(PadKey::Enter) => {
                     self.update(Message::Overlay(OverlayMessage::ListSubmit))
+                }
+                _ => Task::none(),
+            };
+        }
+        // A dialog keeps its keys from the music.
+        if self.shell.drum_map.is_some() {
+            return match key.code {
+                KeyCode::Escape => self.update(Message::Drums(DrumMessage::Cancel)),
+                KeyCode::Enter | KeyCode::Pad(PadKey::Enter) => {
+                    self.update(Message::Drums(DrumMessage::Save))
                 }
                 _ => Task::none(),
             };

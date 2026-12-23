@@ -4,6 +4,7 @@
 use notare_model::{Fraction, IrregularBar, Score, Section};
 
 use super::command::{Loc, Passage};
+use super::drums::check_notes_fit;
 use super::lookup::{check_own_music, check_staff, follows, section_mut};
 use super::place::{place, shift_after};
 use super::{EditError, Outcome, passage};
@@ -131,6 +132,7 @@ pub(super) fn move_to_staff(
     check_own_music(score, &staff)?;
     let s = section_mut(score, &section)?;
     passage::move_to_staff(s, &section, &events, &staff)?;
+    check_notes_fit(score, &section, &staff)?;
     out.event = events.first().map(|e| (section.clone(), e.clone()));
     Ok(out)
 }
@@ -154,6 +156,9 @@ pub(super) fn copy_passage(
     }
     let source = section_mut(score, &passage.section)?.clone();
     let first = passage::copy(score, &source, &passage, &to_section, &to_staves, at)?;
+    for staff in &to_staves {
+        check_notes_fit(score, &to_section, staff)?;
+    }
     out.event = first.map(|id| (to_section.clone(), id));
     out.next_at = Some(at + (passage.to - passage.from));
     Ok(out)
@@ -178,6 +183,9 @@ pub(super) fn paste_passage(
         check_staff(score, staff)?;
     }
     let first = passage::copy(score, &source, &passage, &to_section, &to_staves, at)?;
+    for staff in &to_staves {
+        check_notes_fit(score, &to_section, staff)?;
+    }
     out.event = first.map(|id| (to_section.clone(), id));
     out.next_at = Some(at + (passage.to - passage.from));
     Ok(out)

@@ -666,6 +666,14 @@ impl Note {
         }
     }
 
+    /// A plain note of a drum, by its id in the staff's drum map.
+    pub fn drum(id: &str) -> Note {
+        Note {
+            drum: Some(id.to_owned()),
+            ..Default::default()
+        }
+    }
+
     /// The pitch, unless the note is a drum.
     pub fn pitch(&self) -> Option<Pitch> {
         self.pitch.as_ref().map(|p| p.value)

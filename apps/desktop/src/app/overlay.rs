@@ -108,6 +108,7 @@ impl Editor {
             OverlayMessage::About(on) => self.about = on,
             OverlayMessage::Dismiss => {
                 if self.shell.list.take().is_none()
+                    && self.shell.drum_map.take().is_none()
                     && self.shell.find.take().is_none()
                     && self.shell.context.take().is_none()
                     && self.shell.palette.take().is_none()
@@ -120,7 +121,10 @@ impl Editor {
             OverlayMessage::FieldEscape => {
                 if self.text_entry.is_some() {
                     self.text_entry = None;
-                } else if self.shell.palette.is_some() || self.shell.find.is_some() {
+                } else if self.shell.palette.is_some()
+                    || self.shell.find.is_some()
+                    || self.shell.drum_map.is_some()
+                {
                     return self.update(Message::Overlay(OverlayMessage::Dismiss));
                 }
             }

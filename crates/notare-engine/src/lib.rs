@@ -7,7 +7,7 @@
 pub mod bars;
 pub mod edit;
 pub mod input;
-mod percussion;
+pub mod percussion;
 pub mod templates;
 pub mod tempo;
 pub mod transpose;

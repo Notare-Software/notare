@@ -25,6 +25,8 @@ pub enum Icon {
     Copy,
     /// Lucide `copy-plus`.
     CopyPlus,
+    /// Lucide `drum`.
+    Drum,
     /// Lucide `eye`.
     Eye,
     /// Lucide `file-input`.
@@ -156,6 +158,7 @@ impl Icon {
             Icon::ClipboardPaste => include_bytes!("../icons/lucide/clipboard-paste.svg"),
             Icon::Copy => include_bytes!("../icons/lucide/copy.svg"),
             Icon::CopyPlus => include_bytes!("../icons/lucide/copy-plus.svg"),
+            Icon::Drum => include_bytes!("../icons/lucide/drum.svg"),
             Icon::Eye => include_bytes!("../icons/lucide/eye.svg"),
             Icon::FileInput => include_bytes!("../icons/lucide/file-input.svg"),
             Icon::FileOutput => include_bytes!("../icons/lucide/file-output.svg"),

@@ -31,6 +31,17 @@ impl NoteInput {
     ) -> Result<Effect, EditError> {
         let pitch = self.to_stored(doc.score(), &caret.loc.staff, shown);
         self.next.last = Some(shown);
+        self.grace_note(doc, caret, Note::new(pitch), kind)
+    }
+
+    /// Writes a stored note as a grace note at the caret.
+    pub(super) fn grace_note(
+        &mut self,
+        doc: &mut Document,
+        caret: &Caret,
+        note: Note,
+        kind: Grace,
+    ) -> Result<Effect, EditError> {
         let target = doc
             .score()
             .sections
@@ -45,13 +56,13 @@ impl NoteInput {
             })
             .map(|e| e.id.clone());
         let Some(event) = target else {
-            self.next.pending_graces.push((pitch, kind));
+            self.next.pending_graces.push((note, kind));
             return Ok(Effect::State);
         };
         let out = doc.apply(Command::AddGrace {
             section: caret.loc.section.clone(),
             event,
-            pitch,
+            note,
             dur: Fraction::new(1, 8),
             kind,
         })?;
@@ -65,11 +76,11 @@ impl NoteInput {
         section: &str,
         event: &str,
     ) -> Result<(), EditError> {
-        for (pitch, kind) in std::mem::take(&mut self.next.pending_graces) {
+        for (note, kind) in std::mem::take(&mut self.next.pending_graces) {
             doc.apply_amend(Command::AddGrace {
                 section: section.to_owned(),
                 event: event.to_owned(),
-                pitch,
+                note,
                 dur: Fraction::new(1, 8),
                 kind,
             })?;
@@ -91,16 +102,23 @@ impl NoteInput {
         let score = doc.score();
         let (loc, at) = locate(score, &section, &event)?;
         let e = event_ref(score, &section, &event)?;
-        let Some(top) = e.pitches().next_back() else {
+        let Some(top) = e.notes.last() else {
             return Ok(Effect::Status("A grace note leads into a note".into()));
         };
-        let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
-        let shown = diatonic_shift(self.to_shown(score, &loc.staff, top), 1, fifths);
-        let pitch = self.to_stored(score, &loc.staff, shown);
+        let note = match (top.pitch(), &top.drum) {
+            // A flam: the drum itself.
+            (None, Some(drum)) => Note::drum(drum),
+            (None, None) => return Ok(Effect::Unhandled),
+            (Some(top), _) => {
+                let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
+                let shown = diatonic_shift(self.to_shown(score, &loc.staff, top), 1, fifths);
+                Note::new(self.to_stored(score, &loc.staff, shown))
+            }
+        };
         let out = doc.apply(Command::AddGrace {
             section,
             event,
-            pitch,
+            note,
             dur: Fraction::new(1, 8),
             kind,
         })?;

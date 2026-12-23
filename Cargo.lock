@@ -2664,6 +2664,7 @@ dependencies = [
 name = "notare-engine"
 version = "0.0.0"
 dependencies = [
+ "indexmap",
  "notare-model",
  "serde_json",
  "thiserror 2.0.21",

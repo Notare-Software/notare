@@ -1,10 +1,11 @@
 //! The commands themselves: every edit the score can take, and the names
 //! Undo shows for them.
 
+use indexmap::IndexMap;
 use notare_model::{
-    AccidentalDisplay, ArpeggioKind, Articulation, BarlineType, BeamMode, ChordSymbol, Clef,
-    Fraction, Grace, Instrument, Key, Notehead, Pitch, Placement, Section, StemDirection, Syllabic,
-    Tempo, TextType, TimeSignature, TremoloKind, Tuning,
+    AccidentalDisplay, ArpeggioKind, Articulation, BarlineType, BeamMode, ChordSymbol, Clef, Drum,
+    Fraction, Grace, Instrument, Key, Note, Notehead, Pitch, Placement, Section, StemDirection,
+    Syllabic, Tempo, TextType, TimeSignature, TremoloKind, Tuning,
 };
 
 use super::fretted::TabView;
@@ -476,14 +477,56 @@ pub enum Command {
         /// of an instrument.
         to_staff: Option<String>,
     },
+    /// Writes drums on a percussion staff, as [`Command::PlaceEvent`] does
+    /// pitches.
+    PlaceDrums {
+        /// Staff and voice.
+        loc: Loc,
+        /// Position in the section.
+        at: Fraction,
+        /// Duration.
+        dur: Fraction,
+        /// The drums, by their ids in the staff's drum map.
+        drums: Vec<String>,
+        /// Overwrite or Insert.
+        mode: EntryMode,
+    },
+    /// Adds a drum to notes, chords and rests: the pieces of one note.
+    AddDrum {
+        /// Section id.
+        section: String,
+        /// Event ids.
+        events: Vec<String>,
+        /// The drum.
+        drum: String,
+    },
+    /// Changes one note to another drum.
+    SetDrum {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+        /// Index of the note in the event.
+        note: usize,
+        /// The drum.
+        drum: String,
+    },
+    /// Replaces the drum map of a percussion staff. Drums that the music uses
+    /// must stay in it.
+    SetDrumMap {
+        /// Staff id.
+        staff: String,
+        /// The drums by id, in the order they are listed.
+        drums: IndexMap<String, Drum>,
+    },
     /// Adds a grace note before an event.
     AddGrace {
         /// Section id.
         section: String,
         /// The event it leads into.
         event: String,
-        /// Pitch.
-        pitch: Pitch,
+        /// The note: a pitch or a drum.
+        note: Note,
         /// Written value (an eighth is usual).
         dur: Fraction,
         /// Slashed (acciaccatura) or not.
@@ -848,6 +891,10 @@ impl Command {
                 NoteChange::LetRing(_) => "Let ring",
                 NoteChange::String(_) => "String",
             },
+            PlaceDrums { .. } => "Drum",
+            AddDrum { .. } => "Add drum",
+            SetDrum { .. } => "Change drum",
+            SetDrumMap { .. } => "Drum map",
             SetFret { .. } => "Fret",
             SetTabView { .. } => "Tab staff",
             SetTuning { .. } => "Tuning",
