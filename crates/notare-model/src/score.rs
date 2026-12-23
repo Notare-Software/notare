@@ -7,7 +7,11 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::Fraction;
+use crate::{
+    AccidentalDisplay, ArpeggioKind, Articulation, BarlineType, BeamMode, BracketType, Clef, Feel,
+    Fraction, Grace, Kept, KeyMode, Notehead, StaffType, TextType, TimeSymbol, TremoloKind,
+    TupletBracket, TupletNumber,
+};
 
 /// Unknown fields kept on load and written back on save.
 pub type Extra = Map<String, Value>;
@@ -57,6 +61,10 @@ pub struct Score {
     /// always get a brace, so only groups of instruments are listed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub brackets: Vec<Bracket>,
+    /// Fret positions for the chords of the song. A Chord Symbol uses the
+    /// first one of its name, unless it names another.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chord_diagrams: Vec<ChordDiagram>,
     /// Third-party data, keyed by reverse domain name (`com.example.tool`).
     #[serde(default, skip_serializing_if = "is_empty_map")]
     pub extensions: Extra,
@@ -115,7 +123,7 @@ pub struct Instrument {
     pub short_name: Option<String>,
     /// Written pitch relative to sounding pitch; absent for concert-pitch instruments.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transposition: Option<Transposition>,
+    pub transposition: Option<Kept<Transposition>>,
     /// Staves top to bottom.
     pub staves: Vec<Staff>,
     /// Whether this instrument shows the section's chord track.
@@ -124,6 +132,10 @@ pub struct Instrument {
     /// Playback settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playback: Option<Playback>,
+    /// Whether the Chord Symbols this instrument shows come with their Chord
+    /// Diagrams.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub show_chord_diagrams: bool,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
@@ -140,11 +152,20 @@ pub struct Transposition {
 }
 
 /// Playback settings for an instrument.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Playback {
     /// General MIDI program number, 0 to 127.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<u8>,
+    /// Loudness in percent, 0 to 100; absent for the usual loudness.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<u8>,
+    /// Place between left (-100) and right (100); absent for the middle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pan: Option<i8>,
+    /// True when the instrument is silent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mute: bool,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
@@ -161,42 +182,32 @@ pub struct Staff {
     pub staff_type: StaffType,
     /// Starting clef.
     pub clef: Clef,
+    /// Number of staff lines, when it is not the usual one: five, or a line
+    /// for each string of a tab staff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<u8>,
+    /// The strings of a fretted instrument.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tuning: Option<Tuning>,
+    /// The drums of a percussion staff, by the id its notes use.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub drums: IndexMap<String, Drum>,
+    /// The staff of the same instrument whose music this one shows, such as
+    /// the notation staff above a tab staff. This staff then holds no music of
+    /// its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<String>,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
-}
-
-/// Staff type.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(missing_docs)]
-pub enum StaffType {
-    #[default]
-    Standard,
-    Tab,
-    Percussion,
-}
-
-/// Clef.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(missing_docs)]
-pub enum Clef {
-    Treble,
-    /// Treble clef an octave down (tenor voice, guitar).
-    Treble8vb,
-    Bass,
-    Alto,
-    Tenor,
-    Percussion,
-    Tab,
 }
 
 /// A named excerpt of the song with its own key, time signature and tempo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Section {
-    /// Display name, for example `"Verse"`.
+    /// Display name, for example `"Verse"`. Empty for a section without a name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
     /// Length of the pick-up bar, if the section does not start on beat 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -204,7 +215,7 @@ pub struct Section {
     /// Key signature at the start of the section.
     pub key: Key,
     /// Time signature at the start of the section.
-    pub time: TimeSignature,
+    pub time: Kept<TimeSignature>,
     /// Tempo at the start of the section. Without one, the tempo carries on
     /// from the section before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -218,6 +229,10 @@ pub struct Section {
     /// Tempo text and metronome marks inside the section.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tempo_changes: Vec<TempoChange>,
+    /// Bars shorter or longer than the time signature says, which shows no
+    /// change of time signature.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub irregular_bars: Vec<IrregularBar>,
     /// Barline styles at bar ends. Bars themselves are computed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub barlines: Vec<Barline>,
@@ -230,6 +245,9 @@ pub struct Section {
     /// Instrument ids shrunk to a slim line because they are unused here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_instruments: Vec<String>,
+    /// Changes of instrument (a flute player picking up a piccolo).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instrument_changes: Vec<InstrumentChange>,
     /// Music per staff id.
     #[serde(default)]
     pub staves: IndexMap<String, StaffContent>,
@@ -258,7 +276,14 @@ pub struct Section {
 pub struct Key {
     /// -7 to 7.
     pub fifths: i8,
-    /// Unknown fields (for example a future `mode`).
+    /// Major or minor, when it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<KeyMode>,
+    /// An open key: no key signature, whatever the instrument or the
+    /// transposition. `fifths` is then 0.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open: bool,
+    /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -267,17 +292,140 @@ pub struct Key {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TimeSignature {
-    /// Top number.
+    /// Top number. With `groups`, their sum.
     pub beats: u32,
     /// Bottom number.
     pub beat_type: u32,
+    /// How the beats are grouped, as in 2+3/8. Empty for the usual grouping.
+    #[serde(default, skip_serializing_if = "BeatGroups::is_empty")]
+    pub groups: BeatGroups,
+    /// Written as a sign instead of numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<TimeSymbol>,
 }
 
 impl TimeSignature {
+    /// A time signature written with its two numbers.
+    pub const fn new(beats: u32, beat_type: u32) -> TimeSignature {
+        TimeSignature {
+            beats,
+            beat_type,
+            groups: BeatGroups::NONE,
+            symbol: None,
+        }
+    }
+
+    /// True when the groups, if there are any, add up to the beats.
+    pub fn has_whole_groups(&self) -> bool {
+        let groups = self.groups.as_slice();
+        groups.is_empty()
+            || !groups.contains(&0)
+                && groups.iter().map(|g| u32::from(*g)).sum::<u32>() == self.beats
+    }
+
     /// Length of one full bar in whole notes.
     pub fn bar_length(self) -> Fraction {
         Fraction::new(i64::from(self.beats), i64::from(self.beat_type))
     }
+}
+
+/// The groups of a time signature such as 2+3/8: how many beats are in each.
+/// Held in place, so a [`TimeSignature`] stays easy to copy.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Vec<u8>", into = "Vec<u8>")]
+pub struct BeatGroups {
+    len: u8,
+    beats: [u8; BeatGroups::MAX],
+}
+
+impl BeatGroups {
+    /// The most groups a time signature may have.
+    pub const MAX: usize = 16;
+    /// The usual grouping.
+    pub const NONE: BeatGroups = BeatGroups {
+        len: 0,
+        beats: [0; BeatGroups::MAX],
+    };
+
+    /// The groups, or `None` when there are more than [`BeatGroups::MAX`].
+    pub fn new(groups: &[u8]) -> Option<BeatGroups> {
+        let mut beats = [0; BeatGroups::MAX];
+        beats.get_mut(..groups.len())?.copy_from_slice(groups);
+        Some(BeatGroups {
+            len: groups.len() as u8,
+            beats,
+        })
+    }
+
+    /// The number of beats in each group, in order.
+    pub fn as_slice(&self) -> &[u8] {
+        &self.beats[..usize::from(self.len)]
+    }
+
+    /// True for the usual grouping.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+impl std::fmt::Debug for BeatGroups {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_slice().fmt(f)
+    }
+}
+
+impl TryFrom<Vec<u8>> for BeatGroups {
+    type Error = String;
+    fn try_from(groups: Vec<u8>) -> Result<Self, String> {
+        BeatGroups::new(&groups)
+            .ok_or_else(|| format!("a time signature has at most {} groups", BeatGroups::MAX))
+    }
+}
+
+impl From<BeatGroups> for Vec<u8> {
+    fn from(groups: BeatGroups) -> Self {
+        groups.as_slice().to_vec()
+    }
+}
+
+/// A bar that is shorter or longer than its time signature says.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IrregularBar {
+    /// Where the bar starts.
+    pub at: Fraction,
+    /// How long it is.
+    pub length: Fraction,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A player taking up another instrument, until the section ends or the next
+/// change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstrumentChange {
+    /// Position in the section.
+    pub at: Fraction,
+    /// The instrument, by id, whose player changes.
+    pub instrument: String,
+    /// Type of the new instrument, for example `"piccolo"`.
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub instrument_type: Option<String>,
+    /// Name of the new instrument.
+    pub name: String,
+    /// Its abbreviated name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_name: Option<String>,
+    /// Its transposition; absent for concert pitch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transposition: Option<Kept<Transposition>>,
+    /// Its sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback: Option<Playback>,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// Tempo text with an optional metronome mark.
@@ -299,9 +447,24 @@ pub struct Tempo {
     /// Straight or swing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feel: Option<Feel>,
+    /// How the swing goes; absent for triplet eighths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swing: Option<Swing>,
     /// Nudge from the computed position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub offset: Option<Offset>,
+    pub offset: Option<Kept<Offset>>,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// Which notes swing, and by how much.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Swing {
+    /// The notes that swing: `[1, 8]` for eighths, `[1, 16]` for sixteenths.
+    pub unit: Fraction,
+    /// `[long, short]`: `[2, 1]` is a triplet feel.
+    pub ratio: [u32; 2],
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
@@ -319,13 +482,40 @@ pub struct StaffContent {
     /// Tuplets over events of one voice.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tuplets: Vec<Tuplet>,
+    /// Cue notes: music of another staff, shown small to this player.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cues: Vec<Cue>,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// Music of another staff shown small where this one rests, so its player
+/// knows when to come in. It is only shown when this instrument is read on its
+/// own, and it is not played.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Cue {
+    /// Stable id.
+    pub id: String,
+    /// Position in the section.
+    pub at: Fraction,
+    /// How much of the music is shown.
+    pub dur: Fraction,
+    /// The staff the music is on.
+    pub from: String,
+    /// One voice of it, from 0; absent for every voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<u8>,
+    /// What to write over it; absent for the short name of its instrument.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
 }
 
 /// A note, chord or rest. An event with no notes is a rest.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Event {
     /// Stable id.
     pub id: String,
@@ -353,6 +543,16 @@ pub struct Event {
     /// written value, and it takes no time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grace: Option<Grace>,
+    /// Tremolo strokes or a buzz roll.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tremolo: Option<Tremolo>,
+    /// A sign to spread the notes of the chord.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arpeggio: Option<Arpeggio>,
+    /// A small note that is not played: a cue whose music is on no staff of
+    /// this score, as an import may bring.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cue: bool,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
@@ -363,22 +563,125 @@ impl Event {
     pub fn is_rest(&self) -> bool {
         self.notes.is_empty()
     }
+
+    /// The pitches of its notes, from low to high. Drums have none.
+    pub fn pitches(&self) -> impl DoubleEndedIterator<Item = Pitch> + '_ {
+        self.notes.iter().filter_map(Note::pitch)
+    }
+
+    /// Puts the notes in order, from low to high, and keeps one of each. Drums
+    /// stay in the order they are in.
+    pub fn sort_notes(&mut self) {
+        self.notes.sort_by_key(|n| n.pitch().map(Pitch::midi));
+        let mut i = 1;
+        while i < self.notes.len() {
+            let (before, note) = (&self.notes[..i], &self.notes[i]);
+            if before.iter().any(|n| n.sounds_like(note)) {
+                self.notes.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
 }
 
-/// One notehead.
+/// Tremolo on an event.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Note {
-    /// Sounding (concert) pitch with its spelling.
-    pub pitch: Pitch,
-    /// Tied to the same pitch in the next event of the voice.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub tie: bool,
-    /// Accidental display; `None` means automatic.
+pub struct Tremolo {
+    /// On one note, between two, or a buzz roll.
+    pub kind: TremoloKind,
+    /// Number of strokes, 1 to 5; absent for three. A buzz roll has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub accidental: Option<AccidentalDisplay>,
+    pub strokes: Option<u8>,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+/// An arpeggio sign before a chord.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Arpeggio {
+    /// The kind of sign.
+    pub kind: ArpeggioKind,
+    /// The last staff the sign runs down to, when it spreads chords on several
+    /// staves of the instrument.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_staff: Option<String>,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One notehead: a pitch, or a drum of a percussion staff.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    /// Stable id, given only to a note that something points at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Sounding (concert) pitch with its spelling. Absent for a drum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pitch: Option<Kept<Pitch>>,
+    /// The drum, by its id in the drum map of the staff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drum: Option<String>,
+    /// Tied to the same pitch in the next event of the voice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tie: bool,
+    /// A tie that leads to no note: let it ring.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub let_ring: bool,
+    /// The side the tie curves to; `None` means automatic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tie_side: Option<Placement>,
+    /// Accidental display; `None` means automatic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accidental: Option<AccidentalDisplay>,
+    /// The shape of the notehead; `None` for the usual one, or the one the
+    /// drum map gives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<Notehead>,
+    /// The notehead is in brackets (a ghost note).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ghost: bool,
+    /// Fingering, for example `"3"`, `"1-3"` or `"p"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingering: Option<String>,
+    /// The string to play it on, from 1 for the highest. The fret follows from
+    /// the pitch and the staff's tuning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub string: Option<u8>,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Note {
+    /// A plain note of a pitch.
+    pub fn new(pitch: Pitch) -> Note {
+        Note {
+            pitch: Some(pitch.into()),
+            ..Default::default()
+        }
+    }
+
+    /// The pitch, unless the note is a drum.
+    pub fn pitch(&self) -> Option<Pitch> {
+        self.pitch.as_ref().map(|p| p.value)
+    }
+
+    /// Gives the note another pitch. A drum has none and stays as it is.
+    pub fn set_pitch(&mut self, pitch: Pitch) {
+        if let Some(p) = &mut self.pitch {
+            p.value = pitch;
+        }
+    }
+
+    /// True when both notes are the same pitch or the same drum.
+    pub fn sounds_like(&self, other: &Note) -> bool {
+        self.pitch() == other.pitch() && self.drum == other.drum
+    }
 }
 
 /// A spelled concert pitch.
@@ -432,12 +735,19 @@ impl Step {
 
 /// A Chord Symbol on the section's chord track.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChordSymbol {
     /// Position in the section.
     pub at: Fraction,
+    /// No chord is played from here on (N.C.). The symbol then has no root and
+    /// no quality.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_chord: bool,
     /// Root, for example `"F"` or `"Bb"`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub root: String,
     /// Quality, for example `"maj"`, `"min"`, `"dom7"`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub quality: String,
     /// Extensions and alterations, for example `["9", "#11"]`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -445,9 +755,13 @@ pub struct ChordSymbol {
     /// Slash bass, for example `"A"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bass: Option<String>,
+    /// The id of the Chord Diagram to show, when it is not the first one of
+    /// this chord's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagram: Option<String>,
     /// Nudge from the computed position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub offset: Option<Offset>,
+    pub offset: Option<Kept<Offset>>,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
@@ -455,6 +769,7 @@ pub struct ChordSymbol {
 
 /// A spanner from one event to another.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Line {
     /// Stable id.
     pub id: String,
@@ -467,6 +782,31 @@ pub struct Line {
     pub from: String,
     /// End event id.
     pub to: String,
+    /// The note of the start event it starts at, by its id, when that matters
+    /// (a glissando from one note of a chord).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_note: Option<String>,
+    /// The note of the end event it ends at, by its id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_note: Option<String>,
+    /// How long after the start of the start event it starts, when it starts
+    /// partway through it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_after: Option<Fraction>,
+    /// How long after the start of the end event it ends, when it ends partway
+    /// through it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_after: Option<Fraction>,
+    /// The line comes from the section before: it starts at the section's
+    /// left edge, and joins a line of its kind that goes on into this section.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_previous: bool,
+    /// The line goes on into the next section.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub into_next: bool,
+    /// For rit. and accel.: the tempo it arrives at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_tempo: Option<TargetTempo>,
     /// For hairpins: start (cresc.) or end (dim.) at niente.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub niente: bool,
@@ -475,7 +815,21 @@ pub struct Line {
     pub placement: Option<Placement>,
     /// Nudge from the computed position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub offset: Option<Offset>,
+    pub offset: Option<Kept<Offset>>,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The tempo a rit. or accel. arrives at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetTempo {
+    /// The beat it counts, for example `[1, 4]` for a quarter.
+    pub beat_unit: Fraction,
+    /// Beats per minute.
+    #[serde(serialize_with = "whole_as_integer")]
+    pub bpm: f64,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
@@ -496,7 +850,7 @@ pub struct Lyric {
     pub extend: bool,
     /// Nudge from the computed position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub offset: Option<Offset>,
+    pub offset: Option<Kept<Offset>>,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
@@ -556,15 +910,6 @@ pub struct Bracket {
     pub extra: Extra,
 }
 
-/// The shape joining a group of staves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(missing_docs)]
-pub enum BracketType {
-    Bracket,
-    Brace,
-}
-
 /// A small nudge from the computed position, in staff spaces (x right, y down).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Offset {
@@ -592,7 +937,7 @@ pub struct TimeChange {
     /// Position in the section.
     pub at: Fraction,
     /// The new time signature.
-    pub time: TimeSignature,
+    pub time: Kept<TimeSignature>,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
@@ -608,15 +953,6 @@ pub struct TempoChange {
     pub tempo: Tempo,
 }
 
-/// Straight or swing feel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(missing_docs)]
-pub enum Feel {
-    Straight,
-    Swing,
-}
-
 /// A barline style at a bar end.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Barline {
@@ -630,18 +966,6 @@ pub struct Barline {
     pub extra: Extra,
 }
 
-/// Barline styles.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(missing_docs)]
-pub enum BarlineType {
-    #[default]
-    Single,
-    Double,
-    Final,
-    Dashed,
-}
-
 /// A Rehearsal Mark: a boxed letter or number above the top staff, and a jump target.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RehearsalMark {
@@ -653,7 +977,7 @@ pub struct RehearsalMark {
     pub text: String,
     /// Nudge from the computed position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub offset: Option<Offset>,
+    pub offset: Option<Kept<Offset>>,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
@@ -686,20 +1010,10 @@ pub struct Text {
     pub placement: Option<Placement>,
     /// Nudge from the computed position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub offset: Option<Offset>,
+    pub offset: Option<Kept<Offset>>,
     /// Unknown fields.
     #[serde(flatten)]
     pub extra: Extra,
-}
-
-/// The kind of a [`Text`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(missing_docs)]
-pub enum TextType {
-    Expression,
-    Technique,
-    Plain,
 }
 
 /// Above or below the staff.
@@ -745,32 +1059,6 @@ pub struct Tuplet {
     pub extra: Extra,
 }
 
-/// Whether a tuplet shows a bracket.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum TupletBracket {
-    /// Only when the notes are not beamed together.
-    #[default]
-    Auto,
-    /// Always.
-    Show,
-    /// Never.
-    Hide,
-}
-
-/// The number shown on a tuplet.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum TupletNumber {
-    /// `3`.
-    #[default]
-    Actual,
-    /// `3:2`.
-    Ratio,
-    /// No number.
-    None,
-}
-
 /// Stem direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -778,56 +1066,122 @@ pub enum TupletNumber {
 pub enum StemDirection {
     Up,
     Down,
-}
-
-/// Beam override, as on Sibelius Keypad layout 3.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum BeamMode {
-    /// Begin a new beam at this note.
-    Start,
-    /// Join the beam from the previous note.
-    Middle,
-    /// No beam.
+    /// No stem.
     None,
 }
 
-/// A mark on an event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[allow(missing_docs)]
-pub enum Articulation {
-    Staccato,
-    Staccatissimo,
-    Accent,
-    Tenuto,
-    Marcato,
-    Fermata,
-    BreathMark,
-    Caesura,
+/// The strings of a fretted instrument.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Tuning {
+    /// The sounding pitch of each open string, from string 1, the highest.
+    pub strings: Vec<Kept<Pitch>>,
+    /// The fret the capo is on. Frets are counted from it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub capo: u8,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
-/// The kind of a grace note.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Grace {
-    /// Slashed.
-    Acciaccatura,
-    /// Unslashed.
-    Appoggiatura,
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
-/// How a note's accidental is shown.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+impl Tuning {
+    /// The fret that gives a pitch on a string (from 1, the highest), counted
+    /// from the capo. `None` when the string cannot play it.
+    pub fn fret(&self, string: u8, pitch: Pitch) -> Option<u8> {
+        let open = self.strings.get(usize::from(string).checked_sub(1)?)?;
+        u8::try_from(pitch.midi() - open.midi() - i32::from(self.capo)).ok()
+    }
+}
+
+/// One drum of a drum map: how it is written and how it sounds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum AccidentalDisplay {
-    /// Follow the key signature and earlier notes in the bar.
-    #[default]
-    Auto,
-    /// Always show it.
-    Show,
-    /// Never show it.
-    Hide,
-    /// Show it in parentheses.
-    Courtesy,
+pub struct Drum {
+    /// Name, for example `"Snare"`.
+    pub name: String,
+    /// Where it is written, in half spaces above the bottom line: 0 is that
+    /// line, 1 the space above it.
+    pub position: i8,
+    /// The shape of its notehead; absent for the usual one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<Notehead>,
+    /// The way its stem points; absent for automatic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stem: Option<StemDirection>,
+    /// The General MIDI drum note it plays, 0 to 127.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub midi: Option<u8>,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// Fret positions for a chord.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChordDiagram {
+    /// Stable id.
+    pub id: String,
+    /// The chord it is for, as in a [`ChordSymbol`].
+    pub root: String,
+    /// The chord's quality.
+    pub quality: String,
+    /// The chord's extensions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extensions: Vec<String>,
+    /// The chord's slash bass.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bass: Option<String>,
+    /// The fret on each string, from string 1, the highest: 0 is the open
+    /// string, and `None` a string that is not played.
+    pub frets: Vec<Option<u8>>,
+    /// The finger on each string, when they are shown.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fingers: Vec<Option<String>>,
+    /// Fingers laid across several strings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub barres: Vec<Barre>,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl ChordDiagram {
+    /// True when the diagram is for the chord of a symbol.
+    pub fn is_for(&self, chord: &ChordSymbol) -> bool {
+        !chord.no_chord
+            && self.root == chord.root
+            && self.quality == chord.quality
+            && self.extensions == chord.extensions
+            && self.bass == chord.bass
+    }
+}
+
+impl Score {
+    /// The Chord Diagram of a Chord Symbol: the one it names, or else the
+    /// first one for its chord.
+    pub fn chord_diagram(&self, chord: &ChordSymbol) -> Option<&ChordDiagram> {
+        let named = chord
+            .diagram
+            .as_ref()
+            .and_then(|id| self.chord_diagrams.iter().find(|d| d.id == *id));
+        named.or_else(|| self.chord_diagrams.iter().find(|d| d.is_for(chord)))
+    }
+}
+
+/// One finger across several strings of a Chord Diagram.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Barre {
+    /// The fret.
+    pub fret: u8,
+    /// The first string, from 1 for the highest.
+    pub from: u8,
+    /// The last string.
+    pub to: u8,
+    /// Unknown fields.
+    #[serde(flatten)]
+    pub extra: Extra,
 }

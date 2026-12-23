@@ -11,7 +11,7 @@ use notare_engine::transpose::{
     transposed_key, written_interval,
 };
 use notare_model::{
-    AccidentalDisplay, BarlineType, Clef, Event, Fraction, Instrument, LineKind, Pitch, Score,
+    AccidentalDisplay, BarlineType, Clef, Event, Fraction, Instrument, Key, LineKind, Pitch, Score,
     Section, Staff, TimeSignature, Transposition, key_alter,
 };
 
@@ -172,7 +172,7 @@ pub(crate) fn display_interval(
 ) -> Transposition {
     let mut interval = interval_from_semitones(options.transpose);
     if options.instrument_pitch
-        && let Some(t) = inst.transposition
+        && let Some(t) = inst.transposition.as_deref().copied()
     {
         interval = add_intervals(interval, written_interval(t));
     }
@@ -180,6 +180,15 @@ pub(crate) fn display_interval(
         return interval;
     }
     respell_for_key(section.key.fifths, interval)
+}
+
+/// A key as shown on a staff, in fifths. An open key stays open.
+pub(crate) fn shown_key(key: &Key, interval: Transposition) -> i8 {
+    if key.open {
+        0
+    } else {
+        transposed_key(key.fifths, interval)
+    }
 }
 
 /// The viewer-transposed (concert) interval for Chord Symbols on a staff.
@@ -283,7 +292,10 @@ pub(crate) fn plan<'a>(
             .collect::<Vec<_>>();
         let staff_keys = staves
             .iter()
-            .map(|st| transposed_key(key, display_interval(section, st.inst, options)))
+            .map(|st| {
+                let key = section.whole_key_at(pb.bar.start);
+                shown_key(key, display_interval(section, st.inst, options))
+            })
             .collect::<Vec<_>>();
 
         let mut bar = BarPlan {
@@ -439,7 +451,7 @@ impl Builder<'_> {
         grace: bool,
     ) -> Ev<'a> {
         let clef = section.clef_at(&staff.id, staff.clef, event.at);
-        let key = transposed_key(section.key_at(event.at), interval);
+        let key = shown_key(section.whole_key_at(event.at), interval);
         let octave_shift: i32 = ottavas
             .iter()
             .filter(|o| event.at >= o.0 && event.at < o.1)
@@ -456,7 +468,20 @@ impl Builder<'_> {
         let mut tied_out = Vec::new();
         if !event.slash {
             for note in &event.notes {
-                let pitch = transpose_pitch(note.pitch, interval);
+                let Some(pitch) = note.pitch() else {
+                    // A drum stands where its staff's drum map puts it.
+                    let drum = note.drum.as_ref().and_then(|d| staff.drums.get(d));
+                    let pos = drum.map_or(4, |d| i32::from(d.position));
+                    let line = clef.bottom_line().diatonic_index();
+                    notes.push(DNote {
+                        pos,
+                        pitch: Pitch::from_diatonic_index(line + pos),
+                        accidental: None,
+                        tie: note.tie,
+                    });
+                    continue;
+                };
+                let pitch = transpose_pitch(pitch, interval);
                 let shown = Pitch {
                     octave: (i32::from(pitch.octave) + octave_shift) as i8,
                     ..pitch
@@ -473,8 +498,8 @@ impl Builder<'_> {
                     AccidentalDisplay::Hide => None,
                     AccidentalDisplay::Show => Some((pitch.alter, false)),
                     AccidentalDisplay::Courtesy => Some((pitch.alter, true)),
-                    AccidentalDisplay::Auto if continuing => None,
-                    AccidentalDisplay::Auto => {
+                    _ if continuing => None,
+                    AccidentalDisplay::Auto | AccidentalDisplay::Other(_) => {
                         (pitch.alter != in_force).then_some((pitch.alter, false))
                     }
                 };
@@ -612,7 +637,11 @@ fn space_bar(
     for staff in staves {
         if let Some(content) = section.staves.get(&staff.staff.id) {
             for change in &content.clef_changes {
-                if change.at >= start && change.at < end && !change.at.is_zero() {
+                if change.at >= start
+                    && change.at < end
+                    && !change.at.is_zero()
+                    && !matches!(change.clef, Clef::Other(_))
+                {
                     onsets.push(change.at);
                     let e = extra.entry(change.at).or_default();
                     *e = e.max(3.0);
@@ -708,7 +737,7 @@ fn space_bar(
                 continue;
             };
             let w = crate::rows::expression_width(&t.text);
-            let dx = t.offset.map_or(0.0, |o| o.x as f32);
+            let dx = t.offset.as_ref().map_or(0.0, |o| o.x as f32);
             let left = if crate::rows::is_dynamic(&t.text) {
                 head / 2.0 - w / 2.0
             } else {
@@ -743,7 +772,7 @@ fn space_bar(
                 .iter()
                 .filter(|c| c.at >= start && c.at < end)
                 .map(|c| {
-                    let mid = NOTEHEAD / 2.0 + c.offset.map_or(0.0, |o| o.x as f32);
+                    let mid = NOTEHEAD / 2.0 + c.offset.as_ref().map_or(0.0, |o| o.x as f32);
                     let w = chord_width(c, options, section, staff.inst);
                     Extent {
                         at: c.at,
@@ -851,6 +880,9 @@ pub(crate) fn chord_label(
 ) -> String {
     use notare_engine::transpose::transpose_note_name;
     let interval = chord_interval(section, inst, options);
+    if chord.no_chord {
+        return "N.C.".into();
+    }
     let mut label = transpose_note_name(&chord.root, interval);
     label.push_str(crate::smufl::chord_quality(&chord.quality));
     label.push_str(&chord.extensions.concat());

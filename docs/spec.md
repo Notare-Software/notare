@@ -90,7 +90,7 @@ Version 1 covers everything a lead sheet, choir score, worship chart or small-ba
 
 | Area | In scope | Phase |
 | --- | --- | --- |
-| Staff basics | Staves, barlines (single, double, final, dashed), clefs and mid-bar clef changes, key and time signatures, brackets and braces **added** | 1 |
+| Staff basics | Staves, barlines (single, double, final, dashed, dotted, short, tick, hidden), clefs and mid-bar clef changes, key and time signatures, brackets and braces **added** | 1 |
 | Rhythm | Notes, rests, chords, rhythm dots, ties, tuplets of any ratio **added**, beaming with manual override **added**, whole-bar rests | 1 |
 | Pitch | Accidentals with courtesy accidentals **added**, enharmonic spelling preserved on transpose **added**, ottava lines **added** | 1 |
 | Voices | Up to 4 voices per staff **added** | 2 |
@@ -102,7 +102,7 @@ Version 1 covers everything a lead sheet, choir score, worship chart or small-ba
 | Lyrics | Verses as linked repeats with lyric overrides **added**, hyphens and extender lines | 1 (overrides 2) |
 | Structure | Repeats as linked sections, alternate endings as their own sections **added**, Rehearsal Marks **added** | 2 |
 | Staff types | Guitar and bass Tab with tunings, Percussion staff with drum map **added** | 3 |
-| Parts reading | Multi-bar rests, bar repeat (simile) signs, cue notes **added** | 3 |
+| Parts reading | Multi-bar rests, cue notes **added** | 3 |
 | Instruments | Transposing instruments, Instrument Pitch and Concert Pitch view toggle, instrument changes (doubling) **added** | 1 (changes 3) |
 | Score Info | Title, subtitle, composer, arranger, lyricist, copyright, dedication, opus, organ registration, custom fields, CCLI number **added** | 1 |
 | Playing | Swing and straight feel **added**, rit. and accel. lines **added**, pedal lines | 2 |
@@ -307,11 +307,11 @@ Recommended extension: **.notare**. It matches the product name, so files are re
 
 ### Versioning
 
-- `schemaVersion` is a whole number that goes up on every change to the format. The published JSON Schema for each version lives in the repo under `schema/`.
+- `schemaVersion` is a whole number that goes up on every change to the format after the first public release. Until then version 1 grows in place, since no scores outside this repository exist. The published JSON Schema for each version lives in the repo under `schema/`.
 - The core ships a chain of migrations (v1 to v2, v2 to v3 and so on). Opening an old file migrates it in memory; saving writes the current version.
 - A file newer than the app opens read-only in the viewer when `minReaderVersion` allows it, and otherwise shows a clear "update Notare" message.
-- Unknown fields are kept on load and written back on save, so older editors never strip newer data. Third-party data goes under an `extensions` key named by reverse domain (`com.example.tool`).
-- Every fixture file in the test suite is migrated and round-tripped in CI on each change.
+- Unknown fields and unknown names (of a clef, an articulation and so on) are kept on load and written back on save, so older editors never strip newer data. Third-party data goes under an `extensions` key named by reverse domain (`com.example.tool`).
+- Every fixture file in the test suite is loaded and round-tripped in CI on each change.
 
 ## Architecture
 
@@ -320,7 +320,7 @@ One Rust core does all the music work: model, editing commands, transposition, l
 | Phase | Focus | Work | Gate |
 | --- | --- | --- | --- |
 | 0 | Foundations | Monorepo, CI, schema draft, Bravura font, fixture scores. Spike: one score drawn in Iced, Angular and Flutter from one core | The same display list paints matching images on all three platforms |
-| 1 | Core and viewers | Model, transposition, Panorama and Wrapped layout. Angular and Flutter viewers: orientation, transpose, views. Play, pause and jump with tempo-driven auto-scroll | **Schema v1 frozen**; fixture lead sheets pass golden tests on phone, tablet, desktop |
+| 1 | Core and viewers | Model, transposition, Panorama and Wrapped layout. Angular and Flutter viewers: orientation, transpose, views. Play, pause and jump with tempo-driven auto-scroll | Schema v1 complete; fixture lead sheets pass golden tests on phone, tablet, desktop |
 | 2 | Editor MVP | Iced canvas: sections, arrangement, linked repeats, views, Preview. Sibelius and Finale Simple keyboard entry, mouse entry, undo. Voices, grace notes, alternate endings, Rehearsal Marks. CPU rendering fallback (tiny-skia for the UI, `vello_cpu` for the canvas) and a Force CPU rendering setting | A lead sheet and a 4-part choir score can be entered end to end in Notare alone, including on a machine with no GPU |
 | 2.5 | Look and feel | The [design system](design.md): shared color, type and spacing tokens for Rust, Dart and CSS; logo and app icons; editor ribbon, menu bar, panels, Keypad, Command palette and dark theme; viewers themed from the same tokens | The Phase 2 lead sheet and choir score are entered using only the new ribbon; the editor and both viewers are shown side by side in light and dark |
 | 2.6 | Sibelius experience | Close the gaps a Sibelius user hits first, as planned in [Phase 2.6](phase-2.6.md): R repeat, Ctrl+2 to 9 tuplets, slurs, hairpins and lines started during entry, Return to respell, Keypad layouts F7, F8 and F10, Q, K, T and I mid-entry, bar keys, X flip, Shift+V, re-input pitches, selection extension, an undo history, a laptop key set; fix keys that mean something else in Sibelius (Space, F9, F10, Ctrl+G, palette on comma, Mac keypad row) | A Sibelius user enters the Phase 2 lead sheet and choir score using only Sibelius default keys, with no key doing something other than what Sibelius does |
@@ -409,7 +409,7 @@ The viewers come first because they prove the shared core and the file format on
 | Phase | Focus | Work | Gate |
 | --- | --- | --- | --- |
 | 0 | Foundations | Monorepo, CI, schema draft, Bravura font, fixture scores. Spike: one score drawn in Iced, Angular and Flutter from one core | The same display list paints matching images on all three platforms |
-| 1 | Core and viewers | Model, transposition, Panorama and Wrapped layout. Angular and Flutter viewers: orientation, transpose, views. Play, pause and jump with tempo-driven auto-scroll | **Schema v1 frozen**; fixture lead sheets pass golden tests on phone, tablet, desktop |
+| 1 | Core and viewers | Model, transposition, Panorama and Wrapped layout. Angular and Flutter viewers: orientation, transpose, views. Play, pause and jump with tempo-driven auto-scroll | Schema v1 complete; fixture lead sheets pass golden tests on phone, tablet, desktop |
 | 2 | Editor MVP | Iced canvas: sections, arrangement, linked repeats, views, Preview. Sibelius and Finale Simple keyboard entry, mouse entry, undo. Voices, grace notes, alternate endings, Rehearsal Marks. CPU rendering fallback (tiny-skia for the UI, `vello_cpu` for the canvas) and a Force CPU rendering setting | A lead sheet and a 4-part choir score can be entered end to end in Notare alone, including on a machine with no GPU |
 | 2.5 | Look and feel | The [design system](design.md): shared color, type and spacing tokens for Rust, Dart and CSS; logo and app icons; editor ribbon, menu bar, panels, Keypad, Command palette and dark theme; viewers themed from the same tokens | The Phase 2 lead sheet and choir score are entered using only the new ribbon; the editor and both viewers are shown side by side in light and dark |
 | 2.6 | Sibelius experience | Close the gaps a Sibelius user hits first, as planned in [Phase 2.6](phase-2.6.md): R repeat, Ctrl+2 to 9 tuplets, slurs, hairpins and lines started during entry, Return to respell, Keypad layouts F7, F8 and F10, Q, K, T and I mid-entry, bar keys, X flip, Shift+V, re-input pitches, selection extension, an undo history, a laptop key set; fix keys that mean something else in Sibelius (Space, F9, F10, Ctrl+G, palette on comma, Mac keypad row) | A Sibelius user enters the Phase 2 lead sheet and choir score using only Sibelius default keys, with no key doing something other than what Sibelius does |
@@ -418,11 +418,11 @@ The viewers come first because they prove the shared core and the file format on
 | 3 | Interchange and playback | MusicXML import and export, MIDI file export. MIDI playback with each key map's playback keys (Sibelius: Space plays or stops, P plays from the selection, Y moves the playback line), MIDI step-time input in every key map (held keys plus a duration, the Finale Speedy Entry way of working). Tab and percussion staves, multi-bar rests, cue notes | Real Sibelius and Finale MusicXML exports import with no lost notes |
 | 4 | Print and beyond | Page view layer and PDF: line breaks, repeat markings, print. Real-time input, sound in the viewers, React and Vue packages | |
 
-The Phase 1 gate matters most: after it, every file change needs a migration, so open decisions 1 to 7 must be settled by then.
+The file format, schema version 1, is frozen at the first public release: after that, every change to it needs a new version and a migration. Until then version 1 grows in place.
 
 ## Open decisions for Anthony
 
-Each row has a recommendation that this spec already assumes. Mark a row Agreed, or Changed with a comment, and the spec will be updated. Rows 1 to 7 shape the file format, so they should be settled before schema version 1 is frozen at the end of Phase 1.
+Each row has a recommendation that this spec already assumes. Mark a row Agreed, or Changed with a comment, and the spec will be updated. Rows 1 to 7 shape the file format, so they should be settled before schema version 1 is frozen.
 
 | # | Decision | Recommendation | Status |
 | --- | --- | --- | --- |

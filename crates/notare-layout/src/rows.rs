@@ -165,7 +165,7 @@ impl StaffRows<'_> {
                 } else {
                     continue;
                 };
-                let x = x + t.offset.map_or(0.0, |o| o.x as f32);
+                let x = x + t.offset.as_ref().map_or(0.0, |o| o.x as f32);
                 let expression = t.text_type == TextType::Expression;
                 let below = match t.placement {
                     Some(notare_model::Placement::Below) => true,
@@ -179,7 +179,7 @@ impl StaffRows<'_> {
                     style: match t.text_type {
                         TextType::Expression => TextStyle::Expression,
                         TextType::Technique => TextStyle::Technique,
-                        TextType::Plain => TextStyle::Plain,
+                        TextType::Plain | TextType::Other(_) => TextStyle::Plain,
                     },
                     key: key.filter(|_| expression),
                     entry,
@@ -353,7 +353,7 @@ impl StaffRows<'_> {
                     // Centered on the beat's notehead (rule H6).
                     let x = self.line.x(self.engraver.bars, b, chord.at)
                         + metrics::NOTEHEAD_BLACK.advance / 2.0
-                        + chord.offset.map_or(0.0, |o| o.x as f32);
+                        + chord.offset.as_ref().map_or(0.0, |o| o.x as f32);
                     chords.add(MarkKind::ChordSymbol, |o| {
                         o.selectable(bar.entry_index, MarkRef::Chord(chord.at), |o| {
                             o.text(

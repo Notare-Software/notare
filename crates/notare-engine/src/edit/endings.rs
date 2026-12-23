@@ -80,6 +80,16 @@ pub(super) fn endings_from_bars(
             c.at = c.at - from;
             ending.chord_symbols.push(c);
         }
+        for b in base.irregular_bars.iter().filter(|b| b.at >= from) {
+            let mut b = b.clone();
+            b.at = b.at - from;
+            ending.irregular_bars.push(b);
+        }
+        for c in base.instrument_changes.iter().filter(|c| c.at >= from) {
+            let mut c = c.clone();
+            c.at = c.at - from;
+            ending.instrument_changes.push(c);
+        }
         first.get_or_insert((id, added.entry));
     }
     let s = section_mut(score, &section)?;
@@ -243,6 +253,16 @@ fn merge_ending(score: &mut Score, base: &str, ending: &str) -> Result<(), EditE
         let mut c = c.clone();
         c.at = c.at + at;
         target.chord_symbols.push(c);
+    }
+    for b in &source.irregular_bars {
+        let mut b = b.clone();
+        b.at = b.at + at;
+        target.irregular_bars.push(b);
+    }
+    for c in &source.instrument_changes {
+        let mut c = c.clone();
+        c.at = c.at + at;
+        target.instrument_changes.push(c);
     }
     remove_ending_entries(score, base, ending);
     score.sections.shift_remove(ending);

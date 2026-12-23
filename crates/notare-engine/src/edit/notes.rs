@@ -7,10 +7,10 @@ use notare_model::{
 };
 
 use super::command::{EntryMode, InsertScope, Loc};
-use super::lookup::{check_staff, event_mut, find_event, section_mut, unique_in};
+use super::lookup::{check_own_music, event_mut, find_event, section_mut, unique_in};
 use super::place::{
     Attached, bar_at, clear_range, ensure_voice, forget_events, insert_sorted, next_event_number,
-    note, place, rest_event, shift_after, tuplet_of,
+    note, notes, place, rest_event, shift_after, tuplet_of,
 };
 use super::{EditError, Outcome, passage, time};
 
@@ -23,7 +23,7 @@ pub(super) fn place_event(
     mode: EntryMode,
 ) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
-    check_staff(score, &loc.staff)?;
+    check_own_music(score, &loc.staff)?;
     if loc.voice > 3 {
         return Err(EditError::Invalid("there are four voices"));
     }
@@ -34,7 +34,7 @@ pub(super) fn place_event(
     if mode == EntryMode::Insert {
         shift_after(section, at, dur);
     }
-    let (id, end) = place(section, &loc, at, dur, pitches);
+    let (id, end) = place(section, &loc, at, dur, notes(pitches));
     out.event = Some((loc.section.clone(), id));
     out.next_at = Some(end);
     Ok(out)
@@ -50,7 +50,7 @@ pub(super) fn insert_event(
     until: Option<Fraction>,
 ) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
-    check_staff(score, &loc.staff)?;
+    check_own_music(score, &loc.staff)?;
     if loc.voice > 3 {
         return Err(EditError::Invalid("there are four voices"));
     }
@@ -78,7 +78,7 @@ pub(super) fn insert_event(
             .collect();
         time::open_gap(section, &locs, at, dur, until)?;
     }
-    let (id, end) = place(section, &loc, at, dur, pitches);
+    let (id, end) = place(section, &loc, at, dur, notes(pitches));
     out.event = Some((loc.section.clone(), id));
     out.next_at = Some(end);
     Ok(out)
@@ -92,7 +92,7 @@ pub(super) fn place_tuplet(
     ratio: [u32; 2],
 ) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
-    check_staff(score, &loc.staff)?;
+    check_own_music(score, &loc.staff)?;
     if ratio[0] < 2 || ratio[1] < 1 || unit <= Fraction::ZERO {
         return Err(EditError::Invalid("not a tuplet"));
     }
@@ -144,9 +144,9 @@ pub(super) fn add_pitch(
 ) -> Result<Outcome, EditError> {
     let mut out = Outcome::default();
     let ev = event_mut(score, &section, &event)?;
-    if !ev.notes.iter().any(|n| n.pitch == pitch) {
+    if !ev.notes.iter().any(|n| n.pitch() == Some(pitch)) {
         ev.notes.push(note(pitch));
-        ev.notes.sort_by_key(|n| n.pitch.midi());
+        ev.sort_notes();
     }
     out.event = Some((section, event));
     Ok(out)
@@ -165,10 +165,12 @@ pub(super) fn set_pitch(
         .notes
         .get_mut(note)
         .ok_or(EditError::Invalid("no such note in the chord"))?;
-    n.pitch = pitch;
+    if n.pitch().is_none() {
+        return Err(EditError::Invalid("a drum has no pitch"));
+    }
+    n.set_pitch(pitch);
     n.accidental = None;
-    ev.notes.sort_by_key(|n| n.pitch.midi());
-    ev.notes.dedup_by_key(|n| n.pitch);
+    ev.sort_notes();
     out.event = Some((section, event));
     Ok(out)
 }
@@ -184,14 +186,16 @@ pub(super) fn set_pitches(
     if pitches.len() != ev.notes.len() {
         return Err(EditError::Invalid("one pitch per note"));
     }
+    if ev.notes.iter().any(|n| n.pitch().is_none()) {
+        return Err(EditError::Invalid("a drum has no pitch"));
+    }
     for (n, pitch) in ev.notes.iter_mut().zip(pitches) {
-        if n.pitch != pitch {
-            n.pitch = pitch;
+        if n.pitch() != Some(pitch) {
+            n.set_pitch(pitch);
             n.accidental = None;
         }
     }
-    ev.notes.sort_by_key(|n| n.pitch.midi());
-    ev.notes.dedup_by_key(|n| n.pitch);
+    ev.sort_notes();
     out.event = Some((section, event));
     Ok(out)
 }
@@ -207,11 +211,11 @@ pub(super) fn add_pitches(
         let ev = event_mut(score, &section, event)?;
         let tie = !ev.notes.is_empty() && ev.notes.iter().all(|n| n.tie);
         for p in &pitches {
-            if !ev.notes.iter().any(|n| n.pitch == *p) {
+            if !ev.notes.iter().any(|n| n.pitch() == Some(*p)) {
                 ev.notes.push(Note { tie, ..note(*p) });
             }
         }
-        ev.notes.sort_by_key(|n| n.pitch.midi());
+        ev.sort_notes();
     }
     out.event = events.into_iter().next().map(|e| (section, e));
     Ok(out)
@@ -265,6 +269,8 @@ pub(super) fn delete_event(
     if in_tuplet && ev.grace.is_none() {
         ev.notes.clear();
         ev.articulations.clear();
+        ev.tremolo = None;
+        ev.arpeggio = None;
     } else {
         content.voices[voice].remove(index);
         forget_events(s, std::slice::from_ref(&event));
@@ -292,15 +298,15 @@ pub(super) fn set_duration(
         ev.dur = dur;
     } else {
         let at = ev.at;
-        let pitches: Vec<Pitch> = ev.notes.iter().map(|n| n.pitch).collect();
+        let notes = ev.notes.clone();
         let loc = Loc {
             section: section.clone(),
             staff,
             voice,
         };
         let marks = Attached::of(s, &loc, index);
-        let (id, end) = place(s, &loc, at, dur, pitches);
-        marks.restore(s, &loc, &id, end);
+        let (id, end) = place(s, &loc, at, dur, notes);
+        marks.restore(s, &loc, &id);
         out.event = Some((section, id));
         out.next_at = Some(end);
     }
@@ -319,6 +325,7 @@ pub(super) fn toggle_tie(
     let tie = !ev.notes.iter().all(|n| n.tie);
     for n in &mut ev.notes {
         n.tie = tie;
+        n.let_ring &= !tie;
     }
     Ok(Outcome::default())
 }

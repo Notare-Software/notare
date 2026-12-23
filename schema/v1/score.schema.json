@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Notare-Software/notare/schema/v1/score.schema.json",
   "title": "Notare score, schema version 1",
-  "description": "The score.json inside a .notare file, and the whole of a .notare.json file. Version 1 is frozen: any change to the format is a new schemaVersion with a migration. Unknown fields are allowed everywhere so that newer files stay readable; readers keep them and write them back.",
+  "description": "The score.json inside a .notare file, and the whole of a .notare.json file. Version 1 can still grow until Notare's first public release, when it is frozen; after that any change to the format is a new schemaVersion with a migration. Unknown fields are allowed everywhere so that newer files stay readable, and the lists of names (clefs, barlines, articulations and so on) are open in the same way; readers keep what they don't know and write it back.",
   "type": "object",
   "required": [
     "format",
@@ -69,6 +69,13 @@
         "$ref": "#/$defs/bracket"
       },
       "description": "Brackets and braces joining instruments at the left of each line. An instrument with more than one staff always gets a brace, so list only groups of instruments here."
+    },
+    "chordDiagrams": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/chordDiagram"
+      },
+      "description": "Fret positions for the chords of the song. A Chord Symbol uses the first one for its chord, unless it names another."
     }
   },
   "$defs": {
@@ -78,6 +85,12 @@
       "maxLength": 64,
       "pattern": "^[A-Za-z0-9_-]+$",
       "description": "A short stable id."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "A name from an open list. A reader that does not know it keeps it, and draws the plain kind or nothing."
     },
     "fraction": {
       "description": "Whole notes as [numerator, denominator]; [3, 8] is a dotted quarter.",
@@ -186,18 +199,16 @@
           "default": false
         },
         "playback": {
-          "type": "object",
-          "properties": {
-            "program": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 127
-            }
-          }
+          "$ref": "#/$defs/playback"
         },
         "shortName": {
           "type": "string",
           "description": "Abbreviated name, for example Tpt."
+        },
+        "showChordDiagrams": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show Chord Diagrams with the Chord Symbols of this instrument."
         }
       }
     },
@@ -228,28 +239,59 @@
           "$ref": "#/$defs/id"
         },
         "staffType": {
-          "enum": [
-            "standard",
-            "tab",
-            "percussion"
+          "anyOf": [
+            {
+              "enum": [
+                "standard",
+                "tab",
+                "percussion"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
           ],
-          "default": "standard"
+          "default": "standard",
+          "description": "An unknown type is shown as a standard staff."
         },
         "clef": {
           "$ref": "#/$defs/clef"
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12,
+          "description": "Number of staff lines, when it is not five (or, on a tab staff, one for each string)."
+        },
+        "tuning": {
+          "$ref": "#/$defs/tuning"
+        },
+        "drums": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/drum"
+          },
+          "description": "The drum map of a percussion staff: its drums, by the id that notes use."
+        },
+        "follows": {
+          "$ref": "#/$defs/id",
+          "description": "A staff of the same instrument whose music this one shows, such as the notation staff above a tab staff. This staff then holds no voices of its own."
         }
       }
     },
     "section": {
       "type": "object",
       "required": [
-        "name",
         "key",
         "time"
       ],
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Absent for a section without a name."
         },
         "pickup": {
           "$ref": "#/$defs/positiveFraction"
@@ -362,12 +404,24 @@
                 "$ref": "#/$defs/fraction"
               },
               "type": {
-                "enum": [
-                  "single",
-                  "double",
-                  "final",
-                  "dashed"
-                ]
+                "anyOf": [
+                  {
+                    "enum": [
+                      "single",
+                      "double",
+                      "final",
+                      "dashed",
+                      "dotted",
+                      "short",
+                      "tick",
+                      "hidden"
+                    ]
+                  },
+                  {
+                    "$ref": "#/$defs/name"
+                  }
+                ],
+                "description": "hidden draws nothing. An unknown type is drawn as a single barline."
               }
             }
           },
@@ -384,6 +438,33 @@
           "items": {
             "$ref": "#/$defs/text"
           }
+        },
+        "irregularBars": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "at",
+              "length"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/fraction",
+                "description": "Where the bar starts."
+              },
+              "length": {
+                "$ref": "#/$defs/positiveFraction"
+              }
+            }
+          },
+          "description": "Bars shorter or longer than the time signature says, with no change of time signature. Each starts a new bar."
+        },
+        "instrumentChanges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/instrumentChange"
+          },
+          "description": "A player taking up another instrument, until the section ends or the next change."
         }
       }
     },
@@ -405,9 +486,16 @@
           "exclusiveMinimum": 0
         },
         "feel": {
-          "enum": [
-            "straight",
-            "swing"
+          "anyOf": [
+            {
+              "enum": [
+                "straight",
+                "swing"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
           ],
           "default": "straight"
         },
@@ -418,6 +506,36 @@
           "type": "boolean",
           "default": true,
           "description": "Show the metronome mark (beat unit = bpm) after the text. The bpm still drives auto-scroll when it is hidden."
+        },
+        "swing": {
+          "type": "object",
+          "required": [
+            "unit",
+            "ratio"
+          ],
+          "description": "How the swing goes. Absent for a triplet feel on eighths.",
+          "properties": {
+            "unit": {
+              "$ref": "#/$defs/positiveFraction",
+              "description": "The notes that swing: [1, 8] for eighths, [1, 16] for sixteenths."
+            },
+            "ratio": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "[long, short]: [2, 1] is a triplet feel."
+            }
+          }
         }
       }
     },
@@ -448,15 +566,23 @@
         "stem": {
           "enum": [
             "up",
-            "down"
+            "down",
+            "none"
           ],
-          "description": "Stem direction override."
+          "description": "Stem direction override. none draws no stem."
         },
         "beam": {
-          "enum": [
-            "start",
-            "middle",
-            "none"
+          "anyOf": [
+            {
+              "enum": [
+                "start",
+                "middle",
+                "none"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
           ],
           "description": "Beam override (Sibelius Keypad layout 3): start begins a new beam here, middle joins the beam from the previous note, none leaves the note unbeamed. Omit for automatic beaming by beat."
         },
@@ -464,18 +590,37 @@
           "type": "array",
           "uniqueItems": true,
           "items": {
-            "enum": [
-              "staccato",
-              "staccatissimo",
-              "accent",
-              "tenuto",
-              "marcato",
-              "fermata",
-              "breathMark",
-              "caesura"
+            "anyOf": [
+              {
+                "enum": [
+                  "staccato",
+                  "staccatissimo",
+                  "accent",
+                  "tenuto",
+                  "marcato",
+                  "fermata",
+                  "breathMark",
+                  "caesura",
+                  "stress",
+                  "unstress",
+                  "scoop",
+                  "plop",
+                  "fall",
+                  "doit",
+                  "upBow",
+                  "downBow",
+                  "open",
+                  "stopped",
+                  "harmonic",
+                  "snapPizzicato"
+                ]
+              },
+              {
+                "$ref": "#/$defs/name"
+              }
             ]
           },
-          "description": "Marks on the event. breathMark and caesura sit after it."
+          "description": "Marks on the event. breathMark and caesura sit after it. stopped is a plus sign: a stopped horn, a closed hi-hat or left-hand pizzicato. An unknown one is not drawn."
         },
         "slash": {
           "type": "boolean",
@@ -483,36 +628,169 @@
           "description": "Rhythm slash for comping: drawn as a slash on the middle line, notes are ignored."
         },
         "grace": {
-          "enum": [
-            "acciaccatura",
-            "appoggiatura"
+          "anyOf": [
+            {
+              "enum": [
+                "acciaccatura",
+                "appoggiatura"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
           ],
           "description": "A grace note before the event at the same position. dur is its written value; it takes no time."
+        },
+        "tremolo": {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "withNext",
+                    "buzz"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/name"
+                }
+              ],
+              "description": "single: strokes through the stem. withNext: strokes between this event and the next one of the voice; the two have the same dur, and each is written as if it lasted for both. buzz: a buzz roll."
+            },
+            "strokes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5,
+              "default": 3,
+              "description": "Number of strokes. A buzz roll has none."
+            }
+          }
+        },
+        "arpeggio": {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "plain",
+                    "up",
+                    "down",
+                    "bracket"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/name"
+                }
+              ],
+              "description": "A wavy line, one with an arrow up or down, or a bracket (the notes are not spread)."
+            },
+            "toStaff": {
+              "$ref": "#/$defs/id",
+              "description": "The last staff of the instrument the sign runs down to, when it goes across staves."
+            }
+          }
+        },
+        "cue": {
+          "type": "boolean",
+          "default": false,
+          "description": "A small note that is not played, for cue notes whose source is not in the score. Other cue notes are in the cues of the staff."
         }
       }
     },
     "note": {
       "type": "object",
-      "required": [
-        "pitch"
+      "description": "One notehead: either a pitch or a drum.",
+      "oneOf": [
+        {
+          "properties": {
+            "pitch": true
+          },
+          "required": [
+            "pitch"
+          ]
+        },
+        {
+          "properties": {
+            "drum": true
+          },
+          "required": [
+            "drum"
+          ]
+        }
       ],
       "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "Given only to a note that a line points at. Unique in its event."
+        },
         "pitch": {
           "$ref": "#/$defs/pitch"
+        },
+        "drum": {
+          "$ref": "#/$defs/id",
+          "description": "A drum of the staff's drum map."
         },
         "tie": {
           "type": "boolean",
           "description": "Tied to the same pitch in the next event of the voice."
         },
-        "accidental": {
+        "letRing": {
+          "type": "boolean",
+          "default": false,
+          "description": "A tie that leads to no note."
+        },
+        "tieSide": {
           "enum": [
-            "auto",
-            "show",
-            "hide",
-            "courtesy"
+            "above",
+            "below"
+          ],
+          "description": "The side the tie curves to. Absent for automatic."
+        },
+        "accidental": {
+          "anyOf": [
+            {
+              "enum": [
+                "auto",
+                "show",
+                "hide",
+                "courtesy"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
           ],
           "default": "auto",
           "description": "auto follows the key and the bar; courtesy shows it in parentheses."
+        },
+        "head": {
+          "$ref": "#/$defs/notehead"
+        },
+        "ghost": {
+          "type": "boolean",
+          "default": false,
+          "description": "The notehead is in brackets."
+        },
+        "fingering": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "For example 3, 1-3 or p."
+        },
+        "string": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12,
+          "description": "The string to play it on, from 1 for the highest. The fret follows from the pitch and the staff's tuning."
         }
       }
     },
@@ -551,9 +829,7 @@
     "chordSymbol": {
       "type": "object",
       "required": [
-        "at",
-        "root",
-        "quality"
+        "at"
       ],
       "properties": {
         "at": {
@@ -578,8 +854,44 @@
         },
         "offset": {
           "$ref": "#/$defs/offset"
+        },
+        "noChord": {
+          "type": "boolean",
+          "default": false,
+          "description": "No chord is played from here on (N.C.)."
+        },
+        "diagram": {
+          "$ref": "#/$defs/id",
+          "description": "The Chord Diagram to show, when it is not the first one for this chord."
         }
-      }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "noChord": {
+              "const": false
+            },
+            "root": true,
+            "quality": true
+          },
+          "required": [
+            "root",
+            "quality"
+          ]
+        },
+        {
+          "properties": {
+            "noChord": {
+              "const": true
+            },
+            "root": false,
+            "quality": false
+          },
+          "required": [
+            "noChord"
+          ]
+        }
+      ]
     },
     "line": {
       "type": "object",
@@ -594,21 +906,28 @@
           "$ref": "#/$defs/id"
         },
         "type": {
-          "enum": [
-            "slur",
-            "hairpin.cresc",
-            "hairpin.dim",
-            "ottava.8va",
-            "ottava.8vb",
-            "ottava.15ma",
-            "ottava.15mb",
-            "pedal",
-            "rit",
-            "accel",
-            "trill",
-            "glissando"
+          "anyOf": [
+            {
+              "enum": [
+                "slur",
+                "hairpin.cresc",
+                "hairpin.dim",
+                "ottava.8va",
+                "ottava.8vb",
+                "ottava.15ma",
+                "ottava.15mb",
+                "pedal",
+                "rit",
+                "accel",
+                "trill",
+                "glissando"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
           ],
-          "description": "Hairpins, ottavas and slurs are drawn from Phase 1. Ottavas move the written notes by octaves; notes keep their sounding pitch."
+          "description": "Ottavas move the written notes by octaves; notes keep their sounding pitch. An unknown type is not drawn."
         },
         "from": {
           "$ref": "#/$defs/id"
@@ -629,6 +948,49 @@
         },
         "offset": {
           "$ref": "#/$defs/offset"
+        },
+        "fromNote": {
+          "$ref": "#/$defs/id",
+          "description": "The note of the from event it starts at."
+        },
+        "toNote": {
+          "$ref": "#/$defs/id",
+          "description": "The note of the to event it ends at."
+        },
+        "fromAfter": {
+          "$ref": "#/$defs/fraction",
+          "description": "How long after the start of the from event it starts."
+        },
+        "toAfter": {
+          "$ref": "#/$defs/fraction",
+          "description": "How long after the start of the to event it ends."
+        },
+        "fromPrevious": {
+          "type": "boolean",
+          "default": false,
+          "description": "The line comes from the section before and joins the line of its type that goes on into this section."
+        },
+        "intoNext": {
+          "type": "boolean",
+          "default": false,
+          "description": "The line goes on into the next section."
+        },
+        "targetTempo": {
+          "type": "object",
+          "required": [
+            "beatUnit",
+            "bpm"
+          ],
+          "description": "For rit and accel: the tempo it arrives at. Absent for 75 % (rit) or 125 % (accel) of the tempo where it starts.",
+          "properties": {
+            "beatUnit": {
+              "$ref": "#/$defs/positiveFraction"
+            },
+            "bpm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
         }
       }
     },
@@ -715,10 +1077,18 @@
       ],
       "properties": {
         "type": {
-          "enum": [
-            "bracket",
-            "brace"
-          ]
+          "anyOf": [
+            {
+              "enum": [
+                "bracket",
+                "brace"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
+          ],
+          "description": "An unknown type is not drawn."
         },
         "instruments": {
           "type": "array",
@@ -757,6 +1127,25 @@
           "minimum": -7,
           "maximum": 7,
           "description": "Sharps (positive) or flats (negative)."
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "major",
+                "minor"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
+          ],
+          "description": "Absent when it is not known."
+        },
+        "open": {
+          "type": "boolean",
+          "default": false,
+          "description": "An open key: no key signature in any transposition. fifths is then 0."
         }
       }
     },
@@ -782,19 +1171,58 @@
             32,
             64
           ]
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "description": "The beats in groups, as in 2+3/8. They add up to beats."
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "enum": [
+                "common",
+                "cut"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
+          ],
+          "description": "Written as C (4/4) or as C with a line through it (2/2) instead of numbers."
         }
       }
     },
     "clef": {
-      "enum": [
-        "treble",
-        "treble8vb",
-        "bass",
-        "alto",
-        "tenor",
-        "percussion",
-        "tab"
-      ]
+      "anyOf": [
+        {
+          "enum": [
+            "treble",
+            "treble8va",
+            "treble8vb",
+            "bass",
+            "bass8va",
+            "bass8vb",
+            "soprano",
+            "mezzoSoprano",
+            "alto",
+            "tenor",
+            "baritone",
+            "percussion",
+            "tab"
+          ]
+        },
+        {
+          "$ref": "#/$defs/name"
+        }
+      ],
+      "description": "An unknown clef at the start of a staff is read as treble, and an unknown clef change is skipped."
     },
     "tempoChange": {
       "allOf": [
@@ -849,11 +1277,19 @@
           "$ref": "#/$defs/id"
         },
         "type": {
-          "enum": [
-            "expression",
-            "technique",
-            "plain"
-          ]
+          "anyOf": [
+            {
+              "enum": [
+                "expression",
+                "technique",
+                "plain"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
+          ],
+          "description": "An unknown type is shown as plain text."
         },
         "text": {
           "type": "string",
@@ -924,6 +1360,12 @@
           "items": {
             "$ref": "#/$defs/tuplet"
           }
+        },
+        "cues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cue"
+          }
         }
       }
     },
@@ -962,20 +1404,296 @@
           "maxItems": 2
         },
         "bracket": {
-          "enum": [
-            "auto",
-            "show",
-            "hide"
+          "anyOf": [
+            {
+              "enum": [
+                "auto",
+                "show",
+                "hide"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
           ],
           "default": "auto"
         },
         "number": {
-          "enum": [
-            "actual",
-            "ratio",
-            "none"
+          "anyOf": [
+            {
+              "enum": [
+                "actual",
+                "ratio",
+                "none"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
           ],
           "default": "actual"
+        }
+      }
+    },
+    "playback": {
+      "type": "object",
+      "properties": {
+        "program": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "volume": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Loudness in percent. Absent for the usual loudness."
+        },
+        "pan": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "From left (-100) to right (100). Absent for the middle."
+        },
+        "mute": {
+          "type": "boolean",
+          "default": false,
+          "description": "The instrument is silent."
+        }
+      }
+    },
+    "tuning": {
+      "type": "object",
+      "required": [
+        "strings"
+      ],
+      "description": "The strings of a fretted instrument.",
+      "properties": {
+        "strings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pitch"
+          },
+          "minItems": 1,
+          "maxItems": 12,
+          "description": "The sounding pitch of each open string without the capo. String 1, the highest, comes first."
+        },
+        "capo": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24,
+          "default": 0,
+          "description": "The fret the capo is on. Frets are counted from it."
+        }
+      }
+    },
+    "drum": {
+      "type": "object",
+      "required": [
+        "name",
+        "position"
+      ],
+      "description": "One drum of a drum map: how it is written and how it sounds.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": -20,
+          "maximum": 30,
+          "description": "Where it is written, in half spaces above the bottom line: 0 is that line, 1 the space above it."
+        },
+        "head": {
+          "$ref": "#/$defs/notehead"
+        },
+        "stem": {
+          "enum": [
+            "up",
+            "down",
+            "none"
+          ]
+        },
+        "midi": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "description": "The General MIDI drum note it plays."
+        }
+      }
+    },
+    "notehead": {
+      "anyOf": [
+        {
+          "enum": [
+            "normal",
+            "cross",
+            "circleCross",
+            "diamond",
+            "triangleUp",
+            "triangleDown",
+            "square",
+            "slash",
+            "none"
+          ]
+        },
+        {
+          "$ref": "#/$defs/name"
+        }
+      ],
+      "description": "The shape of a notehead. An unknown one is drawn as a normal notehead."
+    },
+    "instrumentChange": {
+      "type": "object",
+      "required": [
+        "at",
+        "instrument",
+        "name"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/fraction"
+        },
+        "instrument": {
+          "$ref": "#/$defs/id",
+          "description": "The instrument whose player changes."
+        },
+        "type": {
+          "type": "string",
+          "description": "Type of the new instrument."
+        },
+        "name": {
+          "type": "string"
+        },
+        "shortName": {
+          "type": "string"
+        },
+        "transposition": {
+          "$ref": "#/$defs/interval",
+          "description": "Absent for concert pitch."
+        },
+        "playback": {
+          "$ref": "#/$defs/playback"
+        }
+      }
+    },
+    "chordDiagram": {
+      "type": "object",
+      "required": [
+        "id",
+        "root",
+        "quality",
+        "frets"
+      ],
+      "description": "Fret positions for one chord.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "root": {
+          "type": "string",
+          "pattern": "^[A-G](b|bb|#|##)?$"
+        },
+        "quality": {
+          "type": "string"
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bass": {
+          "type": "string",
+          "pattern": "^[A-G](b|bb|#|##)?$"
+        },
+        "frets": {
+          "type": "array",
+          "items": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 30
+          },
+          "minItems": 1,
+          "maxItems": 12,
+          "description": "The fret on each string, from string 1, the highest: 0 is the open string and null a string that is not played."
+        },
+        "fingers": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": "The finger on each string."
+        },
+        "barres": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "fret",
+              "from",
+              "to"
+            ],
+            "properties": {
+              "fret": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "from": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The first string."
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The last string."
+              }
+            }
+          },
+          "description": "Fingers laid across several strings."
+        }
+      }
+    },
+    "cue": {
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "dur",
+        "from"
+      ],
+      "description": "Cue notes: music of another staff shown small, on this instrument's own part only, and not played.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "at": {
+          "$ref": "#/$defs/fraction"
+        },
+        "dur": {
+          "$ref": "#/$defs/positiveFraction"
+        },
+        "from": {
+          "$ref": "#/$defs/id",
+          "description": "The staff the music is on."
+        },
+        "voice": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "One voice of it, from 0. Absent for every voice."
+        },
+        "label": {
+          "type": "string",
+          "description": "What to write over it. Absent for the short name of its instrument."
         }
       }
     }

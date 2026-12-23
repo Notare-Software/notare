@@ -69,13 +69,8 @@ impl NoteInput {
                 .last()
                 .and_then(|id| event_ref(doc.score(), &section, id).ok())
                 .map(|x| x.at + x.dur)?;
-            (self.active && section == caret.loc.section && end == caret.at).then(|| {
-                (
-                    e.at,
-                    end - e.at,
-                    e.notes.iter().map(|n| n.pitch).collect::<Vec<_>>(),
-                )
-            })
+            (self.active && section == caret.loc.section && end == caret.at)
+                .then(|| (e.at, end - e.at, e.pitches().collect::<Vec<_>>()))
         });
         let (at, unit, pitches) = match just_typed {
             Some((at, dur, pitches)) => (at, dur, pitches),

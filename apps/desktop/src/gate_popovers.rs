@@ -343,14 +343,8 @@ fn the_list_under_the_field() {
     let last = choices.last().unwrap();
     assert_eq!(ed.text_entry.as_ref().unwrap().value, last.0);
     plain(&mut ed, KeyCode::Enter);
-    let t = ed.doc.score().sections[&section].time;
-    assert_eq!(
-        t,
-        TimeSignature {
-            beats: 7,
-            beat_type: 8
-        }
-    );
+    let t = &ed.doc.score().sections[&section].time;
+    assert_eq!(*t, TimeSignature::new(7, 8));
 }
 
 /// Every row of every list can be entered.
@@ -697,7 +691,7 @@ fn re_input_pitches_from_the_ribbon() {
             events
                 .iter()
                 .filter(|e| !e.notes.is_empty())
-                .map(|e| (e.id.clone(), e.notes[0].pitch.step, e.dur))
+                .map(|e| (e.id.clone(), e.notes[0].pitch().unwrap().step, e.dur))
                 .collect::<Vec<_>>()
         };
         let before = written(&ed);
@@ -898,7 +892,7 @@ fn accidentals_hold_to_the_end_of_the_bar() {
         letters(&mut ed, "c c c");
         let alters: Vec<_> = voice(ed.doc.score(), &section, "s-voice", 0)
             .iter()
-            .flat_map(|e| e.notes.iter().map(|n| n.pitch.alter))
+            .flat_map(|e| e.notes.iter().map(|n| n.pitch().unwrap().alter))
             .collect();
         assert_eq!(alters, [1, 1, 0, 1, 0, 0, -1, -1, 0], "{profile:?}");
     }
@@ -910,7 +904,12 @@ fn accidentals_hold_to_the_end_of_the_bar() {
     let _ = ed.update(Message::Run(Cmd::Sharp));
     letters(&mut ed, "c g c");
     let v = voice(ed.doc.score(), &section, "s-voice", 0);
-    let c = |i: usize| (v[i].notes[0].pitch.octave, v[i].notes[0].pitch.alter);
+    let c = |i: usize| {
+        (
+            v[i].notes[0].pitch().unwrap().octave,
+            v[i].notes[0].pitch().unwrap().alter,
+        )
+    };
     assert_eq!(c(0).1, 1);
     let same = c(2).0 == c(0).0;
     assert_eq!(c(2).1, i8::from(same));
@@ -927,7 +926,7 @@ fn accidental_buttons_follow_the_selected_note() {
             voice(ed.doc.score(), &section, "s-voice", 0)
                 .iter()
                 .filter(|e| e.at < Fraction::new(1, 1))
-                .map(|e| e.notes[0].pitch.alter)
+                .map(|e| e.notes[0].pitch().unwrap().alter)
                 .collect::<Vec<_>>()
         };
         let none = [false; 3];
@@ -981,7 +980,7 @@ fn retyping_a_letter_keeps_its_accidental() {
         };
         let first = |ed: &Editor, section: &str| {
             let n = &voice(ed.doc.score(), section, "s-voice", 0)[0].notes[0];
-            (n.pitch.step, n.pitch.alter)
+            (n.pitch().unwrap().step, n.pitch().unwrap().alter)
         };
         use notare_model::Step;
         let (mut ed, section, _) = sharp();

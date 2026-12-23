@@ -3,21 +3,26 @@
 //! The file stores music, not layout. See `schema/` at the repository root for the
 //! JSON Schema of each format version.
 //!
-//! Schema version 1 is frozen. A change to the format gets a new version and a
+//! Schema version 1 grows in place until the first public release, when it is
+//! frozen. From then on a change to the format gets a new version and a
 //! migration from the one before it (see `docs/file-format.md`).
 
 pub mod container;
 mod fraction;
+mod kept;
 mod line_kind;
 mod migrate;
+mod names;
 mod score;
 mod theory;
 mod validate;
 
 pub use container::{ContainerError, Meta, Package, load_bytes, read_package, write_package};
 pub use fraction::{BadDenominator, Fraction};
+pub use kept::Kept;
 pub use line_kind::LineKind;
 pub use migrate::{CURRENT_SCHEMA_VERSION, MIGRATIONS, Migration};
+pub use names::*;
 pub use score::*;
 pub use theory::{STEPS, key_alter};
 pub use validate::{Issue, validate};

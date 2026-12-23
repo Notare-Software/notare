@@ -814,7 +814,7 @@ fn the_sheets_list_exactly_the_keys_that_work() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The keys left unbound until file format v2 (see `docs/backlog.md`).
+/// The keys left unbound for now (see `docs/backlog.md`).
 #[test]
 fn keys_waiting_for_the_backlog_do_nothing() {
     for profile in [Profile::FinaleSimple, Profile::FinaleLaptop] {

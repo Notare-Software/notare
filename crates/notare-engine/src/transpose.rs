@@ -170,18 +170,26 @@ pub fn transpose_section(section: &mut Section, semitones: i32, flip: bool) {
         let other = transpose_fifths(section.key.fifths, interval);
         interval.diatonic += if other > 0 { 1 } else { -1 };
     }
-    section.key.fifths = transposed_key(section.key.fifths, interval);
-    for change in &mut section.key_changes {
-        change.key.fifths = transposed_key(change.key.fifths, interval);
+    let changes = section.key_changes.iter_mut().map(|c| &mut c.key);
+    // An open key has no signature in any transposition.
+    for key in std::iter::once(&mut section.key)
+        .chain(changes)
+        .filter(|k| !k.open)
+    {
+        key.fifths = transposed_key(key.fifths, interval);
     }
     for content in section.staves.values_mut() {
         for event in content.voices.iter_mut().flatten() {
             for note in &mut event.notes {
-                note.pitch = transpose_pitch(note.pitch, interval);
+                if let Some(pitch) = note.pitch() {
+                    note.set_pitch(transpose_pitch(pitch, interval));
+                }
             }
         }
     }
     for chord in &mut section.chord_symbols {
+        // The diagram was for the chord it was.
+        chord.diagram = None;
         chord.root = transpose_note_name(&chord.root, interval);
         if let Some(bass) = &mut chord.bass {
             *bass = transpose_note_name(bass, interval);

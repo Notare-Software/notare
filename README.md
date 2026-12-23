@@ -11,7 +11,7 @@ portrait.
 > sheets and choir scores with Sibelius or Finale Simple keys or the mouse, and
 > runs without a GPU. The web, Angular and Flutter viewers show scores and
 > scroll them at the written tempo. The file format, schema version 1, is
-> frozen: later changes get a new version and a migration.
+> frozen at the first public release; until then it grows in place.
 
 The product spec, architecture, roadmap and decisions are in
 [`docs/`](docs/README.md).

@@ -114,8 +114,8 @@ fn voice(doc: &Document, staff: usize, v: usize) -> String {
                 .map(|n| {
                     format!(
                         "{}{}",
-                        format_note_name(n.pitch.step, n.pitch.alter),
-                        n.pitch.octave
+                        format_note_name(n.pitch().unwrap().step, n.pitch().unwrap().alter),
+                        n.pitch().unwrap().octave
                     )
                 })
                 .collect();

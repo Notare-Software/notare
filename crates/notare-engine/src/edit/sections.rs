@@ -24,7 +24,12 @@ pub(super) fn add_section(
         .and_then(|i| score.arrangement.get(i))
         .and_then(|e| score.sections.get(&e.section_id));
     let mut section = empty_section(&name, template);
-    if let Some(staff) = score.instruments.iter().flat_map(|i| &i.staves).next() {
+    if let Some(staff) = score
+        .instruments
+        .iter()
+        .flat_map(|i| &i.staves)
+        .find(|s| s.follows.is_none())
+    {
         pad_bars(&mut section, &staff.id, NEW_SECTION_BARS);
     }
     let id = unique_section_id(score, &name);
@@ -91,7 +96,7 @@ pub(super) fn set_time(
     time: TimeSignature,
 ) -> Result<Outcome, EditError> {
     check_time(time)?;
-    section_mut(score, &section)?.time = time;
+    section_mut(score, &section)?.time = time.into();
     Ok(Outcome::default())
 }
 
@@ -328,17 +333,11 @@ pub fn empty_section(name: &str, template: Option<&Section>) -> Section {
                 .time_changes
                 .iter()
                 .max_by_key(|c| c.at)
-                .map_or(t.time, |c| c.time);
+                .map_or(&t.time, |c| &c.time)
+                .clone();
             (key, time, None)
         }
-        None => (
-            Key::default(),
-            TimeSignature {
-                beats: 4,
-                beat_type: 4,
-            },
-            None,
-        ),
+        None => (Key::default(), TimeSignature::new(4, 4).into(), None),
     };
     Section {
         name: name.to_owned(),
@@ -349,6 +348,8 @@ pub fn empty_section(name: &str, template: Option<&Section>) -> Section {
         key_changes: Vec::new(),
         time_changes: Vec::new(),
         tempo_changes: Vec::new(),
+        irregular_bars: Vec::new(),
+        instrument_changes: Vec::new(),
         barlines: Vec::new(),
         rehearsal_marks: Vec::new(),
         texts: Vec::new(),

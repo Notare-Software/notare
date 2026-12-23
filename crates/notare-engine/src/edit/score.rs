@@ -39,15 +39,25 @@ pub(super) fn add_instrument(
     };
     instrument.id = unique_id(score, &base, &[]);
     let mut taken = vec![instrument.id.clone()];
+    let mut renamed = Vec::new();
     for (n, staff) in instrument.staves.iter_mut().enumerate() {
         let base = format!("s-{}{}", slug(&instrument.name), staff_suffix(n));
-        staff.id = unique_id(score, &base, &taken);
-        taken.push(staff.id.clone());
+        let id = unique_id(score, &base, &taken);
+        renamed.push((std::mem::replace(&mut staff.id, id.clone()), id.clone()));
+        taken.push(id);
+    }
+    for staff in &mut instrument.staves {
+        if let Some(followed) = &mut staff.follows
+            && let Some((_, id)) = renamed.iter().find(|(old, _)| old == followed)
+        {
+            followed.clone_from(id);
+        }
     }
     out.id = Some(instrument.id.clone());
     // Sections with no music yet (a blank score's first section) get
     // their four empty bars on the new instrument's first staff.
-    if let Some(staff) = instrument.staves.first().map(|s| s.id.clone()) {
+    let staff = instrument.staves.iter().find(|s| s.follows.is_none());
+    if let Some(staff) = staff.map(|s| s.id.clone()) {
         for section in score.sections.values_mut() {
             let empty = section
                 .staves

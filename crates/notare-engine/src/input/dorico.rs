@@ -112,7 +112,7 @@ impl NoteInput {
             Symbol('/') if alt => {
                 self.dorico.grace_kind = match self.dorico.grace_kind {
                     Grace::Acciaccatura => Grace::Appoggiatura,
-                    Grace::Appoggiatura => Grace::Acciaccatura,
+                    _ => Grace::Acciaccatura,
                 };
                 self.next.grace = self.next.grace.map(|_| self.dorico.grace_kind);
                 Ok(Effect::State)
@@ -278,9 +278,8 @@ impl NoteInput {
             self.chord_here(score)
                 .and_then(|(s, e)| event_ref(score, &s, &e).ok())
                 .map(|e| {
-                    e.notes
-                        .iter()
-                        .map(|n| self.to_shown(score, &caret.loc.staff, n.pitch))
+                    e.pitches()
+                        .map(|p| self.to_shown(score, &caret.loc.staff, p))
                         .collect()
                 })
                 .unwrap_or_default()
@@ -355,7 +354,7 @@ impl NoteInput {
     pub(super) fn latch_articulations(
         &mut self,
         doc: &mut Document,
-        marks: &'static [Articulation],
+        marks: &[Articulation],
     ) -> Result<Effect, EditError> {
         if !self.active {
             return self.articulations(doc, marks);

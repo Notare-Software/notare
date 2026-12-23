@@ -58,11 +58,16 @@ A CI check fails on pull requests that contain commits without a sign-off.
 
 ## The file format
 
-Schema version 1 is frozen, so any change to the file format needs:
+Schema version 1 grows in place until Notare's first public release, when it is
+frozen. A change to the file format needs:
 
-- a new `schemaVersion` and a new folder under `schema/`,
-- a migration from the previous version in `crates/notare-model/src/migrate.rs`,
-- fixture coverage, since every fixture is migrated and round-tripped in CI.
+- the field in `schema/v1/score.schema.json` and in `crates/notare-model`, both
+  optional, so that scores saved before it still open,
+- a check in `crates/notare-model/src/validate/` if it can contradict another field,
+- fixture coverage, since every fixture is loaded and round-tripped in CI,
+- a line in the [file format](docs/file-format.md).
+
+After the freeze a change needs a new `schemaVersion` with a migration instead.
 
 Never drop unknown fields on load: older editors must not strip newer data.
 

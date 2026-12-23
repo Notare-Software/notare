@@ -30,6 +30,8 @@ if (freeze !== -1) {
   process.exit(0);
 }
 
+if (Object.keys(frozen.versions).length === 0) console.log('no schema version is frozen yet');
+
 let failed = false;
 for (const [version, expected] of Object.entries(frozen.versions)) {
   const actual = hashes(version);

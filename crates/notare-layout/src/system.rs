@@ -71,6 +71,9 @@ impl Engraver<'_, '_> {
             i = j + 1;
         }
         for bracket in &self.score.brackets {
+            if matches!(bracket.bracket_type, notare_model::BracketType::Other(_)) {
+                continue;
+            }
             let idx: Vec<usize> = tops
                 .iter()
                 .enumerate()
@@ -108,7 +111,14 @@ impl Engraver<'_, '_> {
                         out.line(x, y1, x, y2, 0.16);
                     }
                     notare_model::BarlineType::Dashed => out.dashed(x, y1, x, y2, 0.5, 0.25),
-                    notare_model::BarlineType::Single => out.line(x, y1, x, y2, 0.16),
+                    notare_model::BarlineType::Dotted => out.dashed(x, y1, x, y2, 0.16, 0.34),
+                    // These stay on each staff.
+                    notare_model::BarlineType::Short
+                    | notare_model::BarlineType::Tick
+                    | notare_model::BarlineType::Hidden => {}
+                    notare_model::BarlineType::Single | notare_model::BarlineType::Other(_) => {
+                        out.line(x, y1, x, y2, 0.16);
+                    }
                 }
             }
         }

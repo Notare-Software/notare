@@ -212,6 +212,7 @@ fn score_shell(score: &Score) -> Score {
         sections: Default::default(),
         arrangement: Vec::new(),
         views: Vec::new(),
+        chord_diagrams: score.chord_diagrams.clone(),
         brackets: Vec::new(),
         extensions: Default::default(),
         extra: Default::default(),

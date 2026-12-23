@@ -70,7 +70,7 @@ fn beam_before(section: &Section, event: &str) -> Option<(String, bool)> {
         Some(BeamMode::Start | BeamMode::None) => false,
         _ if prev.beam == Some(BeamMode::None) => false,
         Some(BeamMode::Middle) => true,
-        None => same_beat(section, start, prev.at, e.at),
+        None | Some(BeamMode::Other(_)) => same_beat(section, start, prev.at, e.at),
     };
     Some((prev.id.clone(), joined))
 }
@@ -481,7 +481,7 @@ impl NoteInput {
         let same = prev
             .notes
             .iter()
-            .any(|p| here.notes.iter().any(|n| n.pitch == p.pitch));
+            .any(|p| here.notes.iter().any(|n| n.sounds_like(p)));
         if !same || at + dur != here.at {
             return Ok(Effect::Status(
                 "A tie joins two notes of the same pitch".into(),
@@ -504,7 +504,7 @@ impl NoteInput {
         let score = doc.score();
         let (_, at) = locate(score, &section, &event)?;
         let e = event_ref(score, &section, &event)?;
-        let Some(pitch) = e.notes.last().map(|n| n.pitch) else {
+        let Some(pitch) = e.pitches().next_back() else {
             return Ok(Effect::Status("A rest can't be a grace note".into()));
         };
         if e.grace.is_some() {

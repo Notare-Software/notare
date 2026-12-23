@@ -59,7 +59,7 @@ impl Editor {
                 if let Some(section) = self.selected_section().map(str::to_owned) {
                     self.apply(Command::SetTime {
                         section,
-                        time: TimeSignature { beats, beat_type },
+                        time: TimeSignature::new(beats, beat_type),
                     });
                 }
             }
@@ -70,6 +70,12 @@ impl Editor {
                     let text =
                         Some(self.forms.tempo_text.trim().to_owned()).filter(|t| !t.is_empty());
                     let bpm: Option<f64> = self.forms.bpm.trim().parse().ok();
+                    let old = self
+                        .doc
+                        .score()
+                        .sections
+                        .get(&section)
+                        .and_then(|s| s.tempo.clone());
                     let tempo = match (bpm, &text) {
                         (None, None) => None,
                         _ => Some(Tempo {
@@ -77,7 +83,8 @@ impl Editor {
                             beat_unit: Fraction::new(1, 4),
                             bpm: bpm.unwrap_or(100.0),
                             metronome: Some(bpm.is_some()),
-                            feel: None,
+                            feel: old.as_ref().and_then(|t| t.feel),
+                            swing: old.and_then(|t| t.swing),
                             offset: None,
                             extra: Default::default(),
                         }),

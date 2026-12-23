@@ -4,7 +4,8 @@ import json, sys
 from fontTools.ttLib import TTFont
 root = sys.argv[1]
 G = {
- 'G_CLEF':('gClef',0xE050),'G_CLEF_8VB':('gClef8vb',0xE052),'C_CLEF':('cClef',0xE05C),'F_CLEF':('fClef',0xE062),
+ 'G_CLEF':('gClef',0xE050),'G_CLEF_8VA':('gClef8va',0xE053),'G_CLEF_8VB':('gClef8vb',0xE052),'C_CLEF':('cClef',0xE05C),'F_CLEF':('fClef',0xE062),
+ 'F_CLEF_8VA':('fClef8va',0xE065),'F_CLEF_8VB':('fClef8vb',0xE064),
  'PERCUSSION_CLEF':('unpitchedPercussionClef1',0xE069),
  **{f'TIME_SIG_{i}':(f'timeSig{i}',0xE080+i) for i in range(10)},
  'NOTEHEAD_BREVE':('noteheadDoubleWhole',0xE0A0),'NOTEHEAD_WHOLE':('noteheadWhole',0xE0A2),'NOTEHEAD_HALF':('noteheadHalf',0xE0A3),'NOTEHEAD_BLACK':('noteheadBlack',0xE0A4),

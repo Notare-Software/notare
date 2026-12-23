@@ -366,20 +366,12 @@ fn parse_time(text: &str) -> Result<(TimeSignature, Option<Fraction>), String> {
         return Err(unsupported("Open meters are"));
     }
     let time = match meter {
-        "C" | "c" => TimeSignature {
-            beats: 4,
-            beat_type: 4,
-        },
-        "C|" | "c|" | "¢" => TimeSignature {
-            beats: 2,
-            beat_type: 2,
-        },
+        "C" | "c" => TimeSignature::new(4, 4),
+        "C|" | "c|" | "¢" => TimeSignature::new(2, 2),
         _ => {
             let (a, b) = meter.split_once('/').ok_or_else(wrong)?;
-            TimeSignature {
-                beats: a.trim().parse().map_err(|_| wrong())?,
-                beat_type: b.trim().parse().map_err(|_| wrong())?,
-            }
+            let number = |t: &str| t.trim().parse().map_err(|_| wrong());
+            TimeSignature::new(number(a)?, number(b)?)
         }
     };
     if time.beats == 0
@@ -548,10 +540,16 @@ fn parse_clef(text: &str) -> Option<Clef> {
     let t = text.to_lowercase();
     Some(match t.trim_end_matches(" clef") {
         "treble" | "g" | "g2" => Clef::Treble,
+        "treble8va" | "treble 8va" | "g8va" | "g 8va" => Clef::Treble8va,
         "treble8vb" | "treble 8vb" | "g8vb" | "g 8vb" | "vocal tenor" => Clef::Treble8vb,
         "bass" | "f" | "f4" => Clef::Bass,
+        "bass8va" | "bass 8va" | "f8va" | "f 8va" => Clef::Bass8va,
+        "bass8vb" | "bass 8vb" | "f8vb" | "f 8vb" => Clef::Bass8vb,
+        "soprano" | "c1" => Clef::Soprano,
+        "mezzosoprano" | "mezzo-soprano" | "mezzo soprano" | "mezzo" | "c2" => Clef::MezzoSoprano,
         "alto" | "c" | "c3" => Clef::Alto,
         "tenor" | "c4" => Clef::Tenor,
+        "baritone" | "c5" => Clef::Baritone,
         "percussion" | "perc" | "neutral" | "unpitched" => Clef::Percussion,
         _ => return None,
     })
@@ -560,11 +558,17 @@ fn parse_clef(text: &str) -> Option<Clef> {
 /// The entry that makes a clef.
 fn clef_text(clef: Clef) -> &'static str {
     match clef {
-        Clef::Treble => "treble",
+        Clef::Treble | Clef::Other(_) => "treble",
+        Clef::Treble8va => "treble8va",
         Clef::Treble8vb => "treble8vb",
         Clef::Bass => "bass",
+        Clef::Bass8va => "bass8va",
+        Clef::Bass8vb => "bass8vb",
+        Clef::Soprano => "soprano",
+        Clef::MezzoSoprano => "mezzo-soprano",
         Clef::Alto => "alto",
         Clef::Tenor => "tenor",
+        Clef::Baritone => "baritone",
         Clef::Percussion | Clef::Tab => "percussion",
     }
 }
@@ -594,6 +598,10 @@ fn parse_bars(text: &str) -> Result<BarsEntry, String> {
         "||" | "double" => Some(BarlineType::Double),
         "|]" | "final" | "end" => Some(BarlineType::Final),
         "dashed" | "dash" => Some(BarlineType::Dashed),
+        "dotted" | "dot" => Some(BarlineType::Dotted),
+        "short" => Some(BarlineType::Short),
+        "tick" => Some(BarlineType::Tick),
+        "hidden" | "invisible" | "none" => Some(BarlineType::Hidden),
         _ => None,
     };
     if let Some(line) = line {
@@ -1177,6 +1185,9 @@ impl NoteInput {
             bpm,
             metronome: (!shown).then_some(false),
             feel,
+            swing: now
+                .filter(|_| feel == Some(Feel::Swing))
+                .and_then(|t| t.swing.clone()),
             offset: None,
             extra: Default::default(),
         };
@@ -1313,13 +1324,14 @@ impl NoteInput {
                 let mut commands = Vec::new();
                 for event in events {
                     let e = event_ref(score, &section, &event)?;
-                    let (Some(low), Some(high)) = (e.notes.first(), e.notes.last()) else {
+                    let (Some(low), Some(high)) = (e.pitches().next(), e.pitches().next_back())
+                    else {
                         continue;
                     };
                     let (loc, at) = locate(score, &section, &event)?;
                     let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
                     let pitches = intervals.iter().map(|(n, up)| {
-                        let from = if *up { high.pitch } else { low.pitch };
+                        let from = if *up { high } else { low };
                         let from = self.to_shown(score, &loc.staff, from);
                         let steps = i32::from(*n) - 1;
                         let to = diatonic_shift(from, if *up { steps } else { -steps }, fifths);
@@ -1650,7 +1662,7 @@ fn text_popover(t: &Text) -> Popover {
         _ if t.system => Popover::SystemText,
         TextType::Expression => Popover::Dynamics,
         TextType::Technique => Popover::Techniques,
-        TextType::Plain => Popover::StaffText,
+        TextType::Plain | TextType::Other(_) => Popover::StaffText,
     }
 }
 
@@ -1703,7 +1715,7 @@ mod tests {
 
     #[test]
     fn meters_are_read() {
-        let time = |beats, beat_type| TimeSignature { beats, beat_type };
+        let time = |beats, beat_type| TimeSignature::new(beats, beat_type);
         assert_eq!(parse_time("3/4"), Ok((time(3, 4), None)));
         assert_eq!(parse_time("C|"), Ok((time(2, 2), None)));
         assert_eq!(parse_time("4/4,1"), Ok((time(4, 4), Some(f(1, 4)))));

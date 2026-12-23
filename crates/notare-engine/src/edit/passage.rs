@@ -4,10 +4,11 @@
 use std::collections::HashMap;
 
 use notare_model::{
-    Clef, Event, Fraction, LineKind, Lyric, Placement, Score, Section, StemDirection, Text,
+    Clef, Cue, Event, Fraction, LineKind, Lyric, Note, Pitch, Placement, Score, Section,
+    StemDirection, Text,
 };
 
-use super::lookup::{find_event, section_mut, unique_in};
+use super::lookup::{find_event, follows, section_mut, unique_in};
 use super::place::{
     bar_at, bar_starts, clear_range, ensure_voice, insert_sorted, next_event_number, place,
     shift_after, tuplet_of,
@@ -46,9 +47,18 @@ pub(super) fn delete_bars(section: &mut Section, section_id: &str, from: Fractio
         }
         if let Some(content) = section.staves.get_mut(&staff) {
             content.clef_changes.retain(|c| c.at < from || c.at >= to);
+            content.cues.retain(|c| c.at < from || c.at >= to);
+            for cue in &mut content.cues {
+                let end = cue.at + cue.dur;
+                if cue.at < from && end > from {
+                    cue.dur = cue.dur - (end.min(to) - from);
+                }
+            }
         }
     }
     let inside = |at: Fraction| at >= from && at < to;
+    section.irregular_bars.retain(|c| !inside(c.at));
+    section.instrument_changes.retain(|c| !inside(c.at));
     section.chord_symbols.retain(|c| !inside(c.at));
     section.key_changes.retain(|c| !inside(c.at));
     section.time_changes.retain(|c| !inside(c.at));
@@ -85,8 +95,14 @@ fn default_stem(score: &Score, section: &Section, id: &str) -> Option<StemDirect
         .clef_at(&staff, start, e.at)
         .middle_line()
         .diatonic_index();
-    let high = e.notes.iter().map(|n| n.pitch.diatonic_index()).max()? - middle;
-    let low = middle - e.notes.iter().map(|n| n.pitch.diatonic_index()).min()?;
+    let on_staff = || {
+        e.notes
+            .iter()
+            .filter_map(Note::pitch)
+            .map(Pitch::diatonic_index)
+    };
+    let high = on_staff().max()? - middle;
+    let low = middle - on_staff().min()?;
     Some(if high >= low {
         StemDirection::Down
     } else {
@@ -98,6 +114,8 @@ fn other_stem(d: StemDirection) -> StemDirection {
     match d {
         StemDirection::Up => StemDirection::Down,
         StemDirection::Down => StemDirection::Up,
+        // Nothing to flip.
+        StemDirection::None => StemDirection::None,
     }
 }
 
@@ -251,12 +269,19 @@ pub(super) fn copy(
     to_staves: &[String],
     at: Fraction,
 ) -> Result<Option<String>, EditError> {
+    // A staff that follows another gets its music from there.
+    let pairs: Vec<(&String, &String)> = passage
+        .staves
+        .iter()
+        .zip(to_staves)
+        .filter(|(_, to)| !follows(score, to))
+        .collect();
     let target = section_mut(score, to_section)?;
     let shift = |x: Fraction| x - passage.from + at;
     let len = passage.to - passage.from;
     let mut ids: HashMap<String, String> = HashMap::new();
     let mut first: Option<(Fraction, String)> = None;
-    for (staff, to_staff) in passage.staves.iter().zip(to_staves) {
+    for &(staff, to_staff) in &pairs {
         let Some(content) = source.staves.get(staff) else {
             continue;
         };
@@ -317,6 +342,9 @@ pub(super) fn copy(
             }
         }
     }
+    if passage.voice.is_none() {
+        copy_cues(target, source, passage, &pairs, at);
+    }
     for line in &source.lines {
         if let (Some(a), Some(b)) = (ids.get(&line.from), ids.get(&line.to)) {
             let mut line = line.clone();
@@ -327,6 +355,8 @@ pub(super) fn copy(
             );
             line.from = a.clone();
             line.to = b.clone();
+            line.from_previous = false;
+            line.into_next = false;
             target.lines.push(line);
         }
     }
@@ -376,6 +406,43 @@ pub(super) fn copy(
             .unwrap_or((usize::MAX, 0, Fraction::ZERO))
     });
     Ok(first.map(|(_, id)| id))
+}
+
+/// Copies the cue notes that are wholly inside a passage.
+fn copy_cues(
+    target: &mut Section,
+    source: &Section,
+    passage: &Passage,
+    staves: &[(&String, &String)],
+    at: Fraction,
+) {
+    let end = at + (passage.to - passage.from);
+    for &(staff, to_staff) in staves {
+        let cues = source
+            .staves
+            .get(staff.as_str())
+            .map_or(&[][..], |c| &c.cues);
+        let inside = cues
+            .iter()
+            .filter(|c| c.at >= passage.from && c.at + c.dur <= passage.to);
+        let Some(dest) = target.staves.get_mut(to_staff.as_str()) else {
+            continue;
+        };
+        dest.cues.retain(|c| c.at >= end || c.at + c.dur <= at);
+        for cue in inside {
+            let id = unique_in(
+                dest.cues.iter().map(|c| c.id.as_str()),
+                "cue",
+                dest.cues.len() + 1,
+            );
+            dest.cues.push(Cue {
+                id,
+                at: cue.at - passage.from + at,
+                ..cue.clone()
+            });
+        }
+        dest.cues.sort_by_key(|c| c.at);
+    }
 }
 
 /// Clears a passage on its staves. The first voice is left with rests, a

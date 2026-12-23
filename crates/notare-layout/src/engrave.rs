@@ -102,11 +102,17 @@ pub(crate) struct Seq {
 pub(crate) fn clef_glyph(clef: Clef) -> (GlyphMetrics, i32) {
     // The second value is the staff line (from the bottom, from 0) the clef sits on.
     match clef {
-        Clef::Treble => (m::G_CLEF, 1),
+        Clef::Treble | Clef::Other(_) => (m::G_CLEF, 1),
+        Clef::Treble8va => (m::G_CLEF_8VA, 1),
         Clef::Treble8vb => (m::G_CLEF_8VB, 1),
         Clef::Bass => (m::F_CLEF, 3),
+        Clef::Bass8va => (m::F_CLEF_8VA, 3),
+        Clef::Bass8vb => (m::F_CLEF_8VB, 3),
+        Clef::Soprano => (m::C_CLEF, 0),
+        Clef::MezzoSoprano => (m::C_CLEF, 1),
         Clef::Alto => (m::C_CLEF, 2),
         Clef::Tenor => (m::C_CLEF, 3),
+        Clef::Baritone => (m::C_CLEF, 4),
         Clef::Percussion | Clef::Tab => (m::PERCUSSION_CLEF, 2),
     }
 }
@@ -121,12 +127,17 @@ pub(crate) fn draw_key(out: &mut Out, fifths: i8, clef: Clef, mut x: f32) -> f32
     // Treble clef positions (half spaces above the bottom line).
     const SHARPS: [i32; 7] = [8, 5, 9, 6, 3, 7, 4];
     const FLATS: [i32; 7] = [4, 7, 3, 6, 2, 5, 1];
-    let shift = match clef {
-        Clef::Bass => -2,
-        Clef::Alto => -1,
-        Clef::Tenor => 1,
-        Clef::Treble8vb => 0,
-        _ => 0,
+    // How far the clef moves them, and the highest place: anything above it
+    // goes an octave lower.
+    let (shift, highest) = match clef {
+        Clef::Bass | Clef::Bass8va | Clef::Bass8vb => (-2, 9),
+        Clef::Soprano => (2, 9),
+        Clef::MezzoSoprano if fifths > 0 => (-3, 9),
+        Clef::MezzoSoprano => (4, 8),
+        Clef::Alto => (-1, 9),
+        Clef::Tenor => (1, 8),
+        Clef::Baritone => (3, 8),
+        _ => (0, 9),
     };
     let (glyph, places) = if fifths >= 0 {
         (m::SHARP, &SHARPS)
@@ -135,7 +146,7 @@ pub(crate) fn draw_key(out: &mut Out, fifths: i8, clef: Clef, mut x: f32) -> f32
     };
     for &pos in places.iter().take(fifths.unsigned_abs() as usize) {
         let mut pos = pos + shift;
-        if clef == Clef::Tenor && fifths > 0 && pos > 8 {
+        if pos > highest {
             pos -= 7;
         }
         out.glyph(glyph, x, y_of(pos));
@@ -194,7 +205,7 @@ pub(crate) fn tuplet_digit(d: u32) -> GlyphMetrics {
 /// Draws a barline of a style at x, over one staff.
 pub(crate) fn draw_barline(out: &mut Out, kind: BarlineType, x: f32, top: f32, bottom: f32) {
     match kind {
-        BarlineType::Single => out.line(x, top, x, bottom, THIN),
+        BarlineType::Single | BarlineType::Other(_) => out.line(x, top, x, bottom, THIN),
         BarlineType::Double => {
             out.line(x - 0.55, top, x - 0.55, bottom, THIN);
             out.line(x, top, x, bottom, THIN);
@@ -204,6 +215,10 @@ pub(crate) fn draw_barline(out: &mut Out, kind: BarlineType, x: f32, top: f32, b
             out.line(x - 0.25, top, x - 0.25, bottom, THICK);
         }
         BarlineType::Dashed => out.dashed(x, top, x, bottom, 0.5, 0.25),
+        BarlineType::Dotted => out.dashed(x, top, x, bottom, THIN, 0.34),
+        BarlineType::Short => out.line(x, top + 1.0, x, bottom - 1.0, THIN),
+        BarlineType::Tick => out.line(x, top - 0.5, x, top + 0.5, THIN),
+        BarlineType::Hidden => {}
     }
 }
 
@@ -275,7 +290,11 @@ pub(crate) fn engrave_staff(
         // Clef and key changes inside the bar.
         if let Some(content) = bar.section.staves.get(&staff.staff.id) {
             for change in &content.clef_changes {
-                if change.at >= bar.start() && change.at < bar.end() && !change.at.is_zero() {
+                if change.at >= bar.start()
+                    && change.at < bar.end()
+                    && !change.at.is_zero()
+                    && !matches!(change.clef, Clef::Other(_))
+                {
                     let cx = line.x(bars, b, change.at) - 2.8;
                     out.selectable(bar.entry_index, MarkRef::Clef(change.at), |o| {
                         draw_clef(o, change.clef, cx, 0.75);
@@ -285,8 +304,8 @@ pub(crate) fn engrave_staff(
         }
         for change in &bar.section.key_changes {
             if change.at > bar.start() && change.at < bar.end() {
-                let k = notare_engine::transpose::transposed_key(
-                    change.key.fifths,
+                let k = crate::prepare::shown_key(
+                    &change.key,
                     crate::prepare::display_interval(bar.section, staff.inst, options),
                 );
                 let clef_here = staff.clef_at(bar.section, change.at);
@@ -410,7 +429,8 @@ fn group_stem_up(events: &[&Ev<'_>], group: &[usize], multi: bool, voice: usize)
     }
     if let Some(dir) = group
         .iter()
-        .find_map(|&i| events[i].src.and_then(|s| s.stem))
+        .filter_map(|&i| events[i].src.and_then(|s| s.stem))
+        .find(|dir| *dir != StemDirection::None)
     {
         return dir == StemDirection::Up;
     }
@@ -843,6 +863,8 @@ fn draw_after(out: &mut Out, ev: &Ev<'_>, g: &EvGeom) {
                 out.glyph(m::CAESURA, g.x + g.head_w + 0.9, 0.0);
                 continue;
             }
+            // Stored, but not drawn yet.
+            _ => continue,
         };
         if put_above_for(art, g) {
             // Keep marks out of staff lines: sit them in a space.
@@ -945,7 +967,7 @@ fn place_tuplets(
         let bracket = match tuplet.bracket.unwrap_or_default() {
             notare_model::TupletBracket::Show => true,
             notare_model::TupletBracket::Hide => false,
-            notare_model::TupletBracket::Auto => !all_beamed,
+            _ => !all_beamed,
         };
         let (x0, x1) = (ga.x - 0.2, gb.x + gb.head_w + 0.2);
         let edge = |g: &EvGeom| {
@@ -968,13 +990,13 @@ fn place_tuplets(
         }
         let number = match tuplet.number.unwrap_or_default() {
             notare_model::TupletNumber::None => Vec::new(),
-            notare_model::TupletNumber::Actual => digits(tuplet.ratio[0]),
             notare_model::TupletNumber::Ratio => {
                 let mut d = digits(tuplet.ratio[0]);
                 d.push(m::TUPLET_COLON);
                 d.extend(digits(tuplet.ratio[1]));
                 d
             }
+            _ => digits(tuplet.ratio[0]),
         };
         marks.push(TupletMark {
             line,
@@ -1035,10 +1057,7 @@ mod tests {
             eighth(Fraction::new(13, 24), third),
         ];
         let refs: Vec<&Ev<'_>> = evs.iter().collect();
-        let time = TimeSignature {
-            beats: 4,
-            beat_type: 4,
-        };
+        let time = TimeSignature::new(4, 4);
         assert_eq!(
             beam_groups(&refs, time, Fraction::new(1, 8)),
             vec![vec![0, 1, 2]]

@@ -159,13 +159,11 @@ fn examples() -> Vec<(Score, Command)> {
         bpm,
         metronome: Some(true),
         feel: None,
+        swing: None,
         offset: None,
         extra: Default::default(),
     };
-    let three_four = TimeSignature {
-        beats: 3,
-        beat_type: 4,
-    };
+    let three_four = TimeSignature::new(3, 4);
 
     let morning = [
         SetInfo {

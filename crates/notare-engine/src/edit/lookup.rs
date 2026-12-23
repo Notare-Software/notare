@@ -52,6 +52,25 @@ pub(super) fn check_staff(score: &Score, staff: &str) -> Result<(), EditError> {
     }
 }
 
+/// Checks that a staff can hold music. One that follows another staff shows
+/// that staff's music and holds none of its own.
+pub(super) fn check_own_music(score: &Score, staff: &str) -> Result<(), EditError> {
+    let (_, s) = score
+        .staff(staff)
+        .ok_or_else(|| EditError::NoStaff(staff.to_owned()))?;
+    if s.follows.is_some() {
+        return Err(EditError::Invalid(
+            "this staff shows the music of another staff; change it there",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a staff shows another staff's music instead of its own.
+pub(super) fn follows(score: &Score, staff: &str) -> bool {
+    score.staff(staff).is_some_and(|(_, s)| s.follows.is_some())
+}
+
 pub(super) fn check_fifths(fifths: i8) -> Result<(), EditError> {
     if (-7..=7).contains(&fifths) {
         Ok(())
@@ -65,6 +84,7 @@ pub(super) fn check_time(time: TimeSignature) -> Result<(), EditError> {
         || time.beats > 32
         || !time.beat_type.is_power_of_two()
         || time.beat_type > 64
+        || !time.has_whole_groups()
     {
         Err(EditError::Invalid("not a time signature"))
     } else {

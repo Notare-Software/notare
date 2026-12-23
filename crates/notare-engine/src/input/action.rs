@@ -106,9 +106,7 @@ impl NoteInput {
             Action::Tuplet(ratio) if next => self.make_tuplet(doc, ratio),
             Action::Tuplet(ratio) => self.start_tuplet(doc, ratio),
             Action::StickyTuplets => Ok(self.toggle_sticky_tuplets()),
-            Action::Articulation(a) if latches => {
-                self.latch_articulations(doc, articulation_slice(a))
-            }
+            Action::Articulation(a) if latches => self.latch_articulations(doc, &[a]),
             Action::Articulation(_) if self.cursor.selected.is_none() => {
                 Ok(Effect::Status("Select a note first".into()))
             }
@@ -137,19 +135,5 @@ impl NoteInput {
                 Ok(Effect::State)
             }
         }
-    }
-}
-
-/// One articulation as a list.
-fn articulation_slice(a: Articulation) -> &'static [Articulation] {
-    match a {
-        Articulation::Staccato => &[Articulation::Staccato],
-        Articulation::Staccatissimo => &[Articulation::Staccatissimo],
-        Articulation::Accent => &[Articulation::Accent],
-        Articulation::Tenuto => &[Articulation::Tenuto],
-        Articulation::Marcato => &[Articulation::Marcato],
-        Articulation::Fermata => &[Articulation::Fermata],
-        Articulation::BreathMark => &[Articulation::BreathMark],
-        Articulation::Caesura => &[Articulation::Caesura],
     }
 }

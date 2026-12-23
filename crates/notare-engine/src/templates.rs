@@ -125,24 +125,31 @@ pub fn instrument(name: &str) -> Option<Instrument> {
         instrument_type: Some(kind.to_owned()),
         name: name.to_owned(),
         short_name: Some(short.to_owned()),
-        transposition: transposition.map(|(diatonic, chromatic)| Transposition {
-            diatonic,
-            chromatic,
-        }),
+        transposition: transposition
+            .map(|(diatonic, chromatic)| Transposition {
+                diatonic,
+                chromatic,
+            })
+            .map(Into::into),
         staves: clefs
             .iter()
             .map(|&clef| Staff {
                 id: String::new(),
                 staff_type: StaffType::Standard,
                 clef,
+                lines: None,
+                tuning: None,
+                drums: Default::default(),
+                follows: None,
                 extra: Default::default(),
             })
             .collect(),
         show_chord_symbols: chords,
         playback: Some(Playback {
             program: Some(program),
-            extra: Default::default(),
+            ..Default::default()
         }),
+        show_chord_diagrams: false,
         extra: Default::default(),
     })
 }
@@ -163,6 +170,7 @@ pub fn new_score(template: Template, title: &str) -> Score {
         sections: Default::default(),
         arrangement: Vec::new(),
         views: Vec::new(),
+        chord_diagrams: Vec::new(),
         brackets: Vec::new(),
         extensions: Default::default(),
         extra: Default::default(),
@@ -194,16 +202,14 @@ pub fn new_score(template: Template, title: &str) -> Score {
     .expect("adds");
     let section = out.section.expect("new section");
     let s = score.sections.get_mut(&section).expect("exists");
-    s.time = TimeSignature {
-        beats: 4,
-        beat_type: 4,
-    };
+    s.time = TimeSignature::new(4, 4).into();
     s.tempo = Some(Tempo {
         text: None,
         beat_unit: notare_model::Fraction::new(1, 4),
         bpm: 100.0,
         metronome: Some(true),
         feel: None,
+        swing: None,
         offset: None,
         extra: Default::default(),
     });
