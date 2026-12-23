@@ -42,8 +42,9 @@ above the top staff in `system.rs` (`Engraver::system_rows`). The test
 | 4 | Ottava lines (8va, 15ma) | 0.6 |
 | 5 | Trills, rit. and accel. | 0.6 |
 | 6 | Chord Symbols | 1.0 |
-| 7 | Bar numbers, then section names (2 sp Inter Bold, top staff), always at least 3 sp above the staff | 0.5 / 0.8 |
-| 8 | Tempo marks, Rehearsal Marks, system text (top staff) | 1.0 |
+| 7 | Chord Diagrams, on the instruments that show them, each centered over its Chord Symbol | 0.5 |
+| 8 | Bar numbers, then section names (2 sp Inter Bold, top staff), always at least 3 sp above the staff | 0.5 / 0.8 |
+| 9 | Tempo marks, Rehearsal Marks, system text (top staff) | 1.0 |
 
 ## Below the staff (1 = closest)
 

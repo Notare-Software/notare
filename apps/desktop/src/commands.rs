@@ -92,6 +92,8 @@ pub enum Cmd {
     TabStaff,
     /// Show the selected guitar or bass on a tab staff alone.
     TabOnly,
+    /// Show Chord Diagrams on the selected guitar or ukulele.
+    ChordDiagrams,
     /// Edit the selected percussion instrument's drums.
     DrumMap,
 
@@ -271,6 +273,8 @@ pub enum Cmd {
     Lyrics,
     /// Chord Symbols.
     ChordSymbol,
+    /// Choose the selected Chord Symbol's diagram.
+    ChordDiagram,
     /// Expression text.
     Expression,
     /// Technique text.
@@ -557,6 +561,7 @@ impl Cmd {
             InstrumentDown,
             TabStaff,
             TabOnly,
+            ChordDiagrams,
             DrumMap,
             NoteInput,
             Insert,
@@ -653,6 +658,7 @@ impl Cmd {
             Dynamic,
             Lyrics,
             ChordSymbol,
+            ChordDiagram,
             Expression,
             Technique,
             RehearsalMark,

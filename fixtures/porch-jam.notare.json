@@ -124,6 +124,7 @@
         }
       ],
       "showChordSymbols": true,
+      "showChordDiagrams": true,
       "playback": {
         "program": 24
       }

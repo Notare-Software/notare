@@ -169,6 +169,7 @@ impl Cmd {
             InstrumentUp => Entry::new("Move instrument up", I(Icon::ArrowUp), When::Own).label("Up"),
             InstrumentDown => Entry::new("Move instrument down", I(Icon::ArrowDown), When::Own).label("Down"),
             TabStaff => Entry::new("Tab staff", T("TAB"), When::Own).toggle(),
+            ChordDiagrams => Entry::new("Show Chord Diagrams", I(Icon::ChordDiagram), When::Own).label("Chord Diagrams").toggle(),
             DrumMap => Entry::new("Edit drum map…", I(Icon::Drum), When::Own).label("Drum map"),
             TabOnly => Entry::new("Tab staff alone, without notation", T("TAB"), When::Own).label("Tab only").toggle(),
 
@@ -274,6 +275,7 @@ impl Cmd {
 
             // ---- Text
             Lyrics => Entry::new("Lyrics", I(Icon::MicVocal), When::Editing).popover(Popover::Lyrics),
+            ChordDiagram => Entry::new("Change Chord Diagram…", I(Icon::ChordDiagram), When::Own).label("Change diagram"),
             ChordSymbol => Entry::new("Chord Symbol", T("C7"), When::Editing).popover(Popover::Chords),
             Expression => Entry::new("Expression", I(Icon::Italic), When::Editing).popover(Popover::Dynamics),
             Technique => Entry::new("Technique", I(Icon::Hand), When::Editing).popover(Popover::Techniques),

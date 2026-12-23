@@ -55,6 +55,8 @@ pub enum Message {
     Section(SectionMessage),
     /// Score info, instruments and views.
     Score(ScoreMessage),
+    /// The Chord Diagram dialog.
+    Diagram(DiagramMessage),
     /// The list of drums and the Drum map dialog.
     Drums(DrumMessage),
     /// What Preview shows.
@@ -160,6 +162,8 @@ pub enum ScoreMessage {
     Capo(String, u8),
     /// The field for an instrument's strings changed.
     TuningText(String, String),
+    /// Show or hide an instrument's Chord Diagrams.
+    Diagrams(String, bool),
     /// The new view name field.
     NewViewName(String),
     /// Add a view with every instrument.
@@ -170,6 +174,31 @@ pub enum ScoreMessage {
     ToggleViewInstrument(String, String),
     /// Delete a view.
     RemoveView(String),
+}
+
+/// The Chord Diagram dialog. Strings are counted from 0 for string 1.
+#[derive(Debug, Clone)]
+pub enum DiagramMessage {
+    /// Open the dialog for the selected Chord Symbol.
+    Edit,
+    /// Make the shape for another instrument.
+    Instrument(String),
+    /// Pick one of the shapes offered.
+    Pick(usize),
+    /// Put a finger on a string at a fret, or take it off.
+    Fret(usize, u8),
+    /// Make a string open, or not played.
+    Nut(usize),
+    /// Move the fretboard up or down the neck.
+    Neck(i8),
+    /// Lay a finger across the lowest fret.
+    Barre(bool),
+    /// Use the shape for every symbol of the chord.
+    Everywhere(bool),
+    /// Save the shape and close the dialog.
+    Save,
+    /// Close the dialog and change nothing.
+    Cancel,
 }
 
 /// The list of drums beside the canvas and the Drum map dialog. The numbers

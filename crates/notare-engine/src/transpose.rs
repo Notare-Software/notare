@@ -118,6 +118,11 @@ pub fn transpose_note_name(name: &str, interval: Transposition) -> String {
     format_note_name(moved.step, moved.alter)
 }
 
+/// The pitch class of a note name such as `Bb`: 0 is C and 11 is B.
+pub fn pitch_class(name: &str) -> Option<u8> {
+    parse_note_name(name).map(|p| p.midi().rem_euclid(12) as u8)
+}
+
 fn parse_note_name(name: &str) -> Option<Pitch> {
     let mut chars = name.chars();
     let step = match chars.next()? {

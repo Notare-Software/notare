@@ -9,6 +9,7 @@ use notare_model::{
 };
 
 use super::fretted::TabView;
+use crate::diagrams::Shape;
 
 /// Where in a section a command works: a staff and a voice (0 to 3).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -446,6 +447,28 @@ pub enum Command {
         instrument: String,
         /// The staves it gets.
         view: TabView,
+    },
+    /// Shows or hides Chord Diagrams on an instrument with strings. Showing
+    /// them shows its Chord Symbols too.
+    SetChordDiagrams {
+        /// Instrument id.
+        instrument: String,
+        /// Whether they are shown.
+        on: bool,
+    },
+    /// Chooses the Chord Diagram of a Chord Symbol.
+    SetChordDiagram {
+        /// Section id.
+        section: String,
+        /// Where the Chord Symbol is.
+        at: Fraction,
+        /// The instrument the shape is for.
+        instrument: String,
+        /// The shape, or `None` for the usual one.
+        shape: Option<Shape>,
+        /// For every Chord Symbol of this chord in the score, not only this
+        /// one.
+        everywhere: bool,
     },
     /// Changes the open strings and the capo of a fretted instrument. The
     /// notes keep their pitch.
@@ -898,6 +921,8 @@ impl Command {
             SetFret { .. } => "Fret",
             SetTabView { .. } => "Tab staff",
             SetTuning { .. } => "Tuning",
+            SetChordDiagrams { .. } => "Chord Diagrams",
+            SetChordDiagram { .. } => "Chord Diagram",
             SetTremolo { .. } => "Tremolo",
             SetArpeggio { .. } => "Arpeggio",
             AddGrace { .. } => "Grace note",

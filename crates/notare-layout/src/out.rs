@@ -63,6 +63,7 @@ pub(crate) enum MarkKind {
     Expression,
     Technique,
     ChordSymbol,
+    ChordDiagram,
     Ottava,
     Trill,
     TempoLine,
@@ -77,7 +78,11 @@ impl MarkKind {
     pub fn keeps_off_barlines(self) -> bool {
         matches!(
             self,
-            MarkKind::Lyric | MarkKind::Dynamic | MarkKind::Expression | MarkKind::ChordSymbol
+            MarkKind::Lyric
+                | MarkKind::Dynamic
+                | MarkKind::Expression
+                | MarkKind::ChordSymbol
+                | MarkKind::ChordDiagram
         )
     }
 }
@@ -373,6 +378,16 @@ impl Out {
 
     /// A small open circle (hairpin niente).
     pub fn circle(&mut self, cx: f32, cy: f32, r: f32, thickness: f32) {
+        self.round(cx, cy, r, Some(thickness));
+    }
+
+    /// A filled circle.
+    pub fn disc(&mut self, cx: f32, cy: f32, r: f32) {
+        self.round(cx, cy, r, None);
+    }
+
+    /// A circle, filled without a thickness.
+    fn round(&mut self, cx: f32, cy: f32, r: f32, thickness: Option<f32>) {
         const K: f32 = 0.552_284_8;
         let k = r * K;
         self.path(
@@ -412,8 +427,8 @@ impl Out {
                 },
                 PathOp::Close,
             ],
-            false,
-            thickness,
+            thickness.is_none(),
+            thickness.unwrap_or(0.0),
         );
     }
 

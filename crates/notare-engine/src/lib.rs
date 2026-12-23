@@ -5,6 +5,7 @@
 //! key maps ([`input`]) and new-score templates ([`templates`]).
 
 pub mod bars;
+pub mod diagrams;
 pub mod edit;
 pub mod input;
 pub mod percussion;

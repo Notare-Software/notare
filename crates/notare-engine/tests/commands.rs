@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+use notare_engine::diagrams::Shape;
 use notare_engine::edit::{
     Command, Document, EntryMode, InfoField, InsertScope, Loc, LyricTarget, NoteChange, Passage,
     TabView, parse_chord,
@@ -84,6 +85,8 @@ commands!(
     SetFret,
     SetTabView,
     SetTuning,
+    SetChordDiagrams,
+    SetChordDiagram,
     SetTremolo,
     SetArpeggio,
     AddGrace,
@@ -185,6 +188,30 @@ fn tab_examples() -> Vec<Command> {
 }
 
 /// Drums and the drum map.
+fn diagram_examples() -> Vec<Command> {
+    use Command::*;
+    let uke = || "i-uke".to_owned();
+    let shape = |frets: [u8; 4]| Shape {
+        frets: frets.into_iter().map(Some).collect(),
+        ..Default::default()
+    };
+    let choose = |frets, everywhere| SetChordDiagram {
+        section: "sec-riff".into(),
+        at: f(0, 1),
+        instrument: uke(),
+        shape: Some(shape(frets)),
+        everywhere,
+    };
+    vec![
+        SetChordDiagrams {
+            instrument: uke(),
+            on: false,
+        },
+        choose([3, 3, 4, 5], false),
+        choose([3, 3, 4, 5], true),
+    ]
+}
+
 fn drum_examples() -> Vec<Command> {
     use Command::*;
     let riff = || "sec-riff".to_owned();
@@ -653,6 +680,7 @@ fn examples() -> Vec<(Score, Command)> {
         .map(|c| (morning_song(), c))
         .chain(endings.into_iter().map(|c| (two_endings(), c)))
         .chain(tab_examples().into_iter().map(|c| (porch_jam(), c)))
+        .chain(diagram_examples().into_iter().map(|c| (porch_jam(), c)))
         .chain(drum_examples().into_iter().map(|c| (porch_jam(), c)))
         .chain(harbor.into_iter().map(|c| (harbor_lights(), c)))
         .collect()

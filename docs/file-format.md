@@ -115,7 +115,7 @@ verse as a linked repeat with its own lyrics.
 then: a flute that changes to piccolo and has cue notes, a guitar with a tuning,
 a tab staff, Chord Diagrams and fingerings, a drum map, an irregular bar, grouped
 beats, an open key, a section without a name, and every new marking. Cue notes
-and Chord Diagrams are not drawn yet.
+are not drawn yet.
 
 `fixtures/porch-jam.notare.json` is for tab and percussion: an electric guitar
 with only a tab staff, a ukulele whose tab staff follows its notation without a

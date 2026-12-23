@@ -10,7 +10,7 @@ use crate::engrave::{EvGeom, GeomMap, LinePlan, Seq};
 use crate::out::{MarkKind, Out, Rect};
 use crate::placement::{Row, pad};
 use crate::prepare::{CHORD_SIZE, LYRIC_SIZE, StaffRef};
-use crate::{metrics, prepare, smufl, text};
+use crate::{diagram, metrics, prepare, smufl, text};
 
 /// A text on this staff, and where it goes.
 struct Placed {
@@ -136,6 +136,8 @@ impl StaffRows<'_> {
         self.dynamics_above(out, &texts.expressions_above);
         // 6. Chord Symbols.
         self.chord_symbols(out);
+        // 7. Chord Diagrams.
+        self.chord_diagrams(out);
 
         // ---- Below the staff ----
         // 3. Ottava lines below.
@@ -433,10 +435,7 @@ impl StaffRows<'_> {
                         bar.section,
                         self.staff.inst,
                     );
-                    // Centered on the beat's notehead (rule H6).
-                    let x = self.line.x(self.engraver.bars, b, chord.at)
-                        + metrics::NOTEHEAD_BLACK.advance / 2.0
-                        + chord.offset.as_ref().map_or(0.0, |o| o.x as f32);
+                    let x = self.chord_x(b, chord);
                     chords.add(MarkKind::ChordSymbol, |o| {
                         o.selectable(bar.entry_index, MarkRef::Chord(chord.at), |o| {
                             o.text(
@@ -453,6 +452,42 @@ impl StaffRows<'_> {
             }
         }
         chords.above(out, pad::CHORDS);
+    }
+
+    /// The middle of a Chord Symbol: that of the beat's notehead (rule H6).
+    fn chord_x(&self, bar: usize, chord: &notare_model::ChordSymbol) -> f32 {
+        self.line.x(self.engraver.bars, bar, chord.at)
+            + metrics::NOTEHEAD_BLACK.advance / 2.0
+            + chord.offset.as_ref().map_or(0.0, |o| o.x as f32)
+    }
+
+    /// Chord Diagrams, each above its Chord Symbol. A chord without a known
+    /// shape has its symbol alone.
+    fn chord_diagrams(&self, out: &mut Out) {
+        if self.staff.frets_only() {
+            return;
+        }
+        let mut diagrams = Row::default();
+        for b in self.line.from..self.line.to {
+            let bar = &self.engraver.bars[b];
+            for chord in &bar.section.chord_symbols {
+                if chord.at < bar.start() || chord.at >= bar.end() {
+                    continue;
+                }
+                let (options, inst) = (self.engraver.options, self.staff.inst);
+                let score = self.engraver.score;
+                let shape = prepare::chord_shape(score, chord, options, bar.section, inst);
+                if let Some(shape) = shape {
+                    let x = self.chord_x(b, chord);
+                    diagrams.add(MarkKind::ChordDiagram, |o| {
+                        o.selectable(bar.entry_index, MarkRef::Chord(chord.at), |o| {
+                            diagram::draw(o, &shape, x);
+                        });
+                    });
+                }
+            }
+        }
+        diagrams.above(out, pad::DIAGRAMS);
     }
 
     /// Lyrics with their hyphens and extender lines.

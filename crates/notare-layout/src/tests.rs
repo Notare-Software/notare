@@ -260,3 +260,41 @@ fn texts(list: &DisplayList) -> Vec<&str> {
         })
         .collect()
 }
+
+/// How many Chord Symbols and Chord Diagrams one instrument's view shows.
+fn diagrams(score: &Score, instrument: &str, transpose: i32) -> usize {
+    let options = Options {
+        target: Some(instrument.into()),
+        transpose,
+        ..Options::default()
+    };
+    let (_, map) = layout_for_editor(score, &options);
+    let marks = map.marks.iter();
+    marks
+        .filter(|m| matches!(m.what, MarkRef::Chord(_)))
+        .count()
+}
+
+/// Diagrams are above the Chord Symbols of the instruments that show them,
+/// and follow the viewer's transposition. A chord with no shape is alone.
+#[test]
+fn chord_diagrams_where_they_are_turned_on() {
+    let mut score = load(include_str!("../../../fixtures/porch-jam.notare.json"));
+    let i = score.instruments.iter().position(|i| i.show_chord_diagrams);
+    let i = i.expect("the ukulele");
+    let id = score.instruments[i].id.clone();
+    let on = diagrams(&score, &id, 0);
+    score.instruments[i].show_chord_diagrams = false;
+    let off = diagrams(&score, &id, 0);
+    assert_eq!(on, 2 * off, "one for each Chord Symbol");
+
+    score.instruments[i].show_chord_diagrams = true;
+    // Up a half step they are barre shapes, still one for each symbol.
+    assert_eq!(diagrams(&score, &id, 1), on);
+    for section in score.sections.values_mut() {
+        for chord in &mut section.chord_symbols {
+            chord.no_chord = true;
+        }
+    }
+    assert_eq!(diagrams(&score, &id, 0), off, "N.C. has none");
+}
