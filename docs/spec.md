@@ -214,7 +214,7 @@ The viewer joins all sections in arrangement order and draws one target (full sc
 
 ### Playback control and auto-scroll
 
-The viewer takes commands and emits events. In v1 these drive scrolling only; sound arrives with MIDI playback in Phase 3.
+The viewer takes commands and emits events. In v1 these drive scrolling only; sound arrives with MIDI playback in the editor in Phase 3.5 and in the viewers in Phase 4.
 
 ```typescript
 viewer.play();                       // start auto-scroll at the cursor
@@ -326,7 +326,12 @@ One Rust core does all the music work: model, editing commands, transposition, l
 | 2.6 | Sibelius experience | Close the gaps a Sibelius user hits first, as planned in [Phase 2.6](phase-2.6.md): R repeat, Ctrl+2 to 9 tuplets, slurs, hairpins and lines started during entry, Return to respell, Keypad layouts F7, F8 and F10, Q, K, T and I mid-entry, bar keys, X flip, Shift+V, re-input pitches, selection extension, an undo history, a laptop key set; fix keys that mean something else in Sibelius (Space, F9, F10, Ctrl+G, palette on comma, Mac keypad row) | A Sibelius user enters the Phase 2 lead sheet and choir score using only Sibelius default keys, with no key doing something other than what Sibelius does |
 | 2.7 | Finale experience | Close the gaps a Finale user hits first, as planned in [Phase 2.7](phase-2.7.md): fix numpad durations, Alt+1 to 8 duration changes (voices move to Shift+Alt+1 to 4) and Shift+T; split the Finale map into Finale's Full keyboard and Laptop sets; add enharmonic respell, double accidentals, stem flip, beam break, articulations, clef, key and time mid-entry, custom tuplets, 128th and double whole durations, bar and chord navigation; fold Speedy Entry in as a duration-commits option | A Finale user enters the Phase 2 lead sheet and choir score using only Finale's default Simple Entry keys, with each key set, and no key does something other than what Finale does |
 | 2.8 | Dorico experience | Add a Dorico key map, as planned in [Phase 2.8](phase-2.8.md): number-row durations, letters with forced octaves, latched accidentals, dots and articulations, a caret that Space advances and arrows move between staves, Q chords, I Insert, K pitch before duration, L lock duration, O force duration, `;` tuplets, `/` grace notes, V and Shift+V voices, S slurs, Shift-plus-letter popovers with their parsers (popovers are app-wide, on each key map's own keys), Alt-arrow edits, R repeat and F flip | A Dorico user enters the Phase 2 lead sheet and choir score using only Dorico default keys, with no key doing something other than what Dorico does |
-| 3 | Interchange and playback | MusicXML import and export, MIDI file export. MIDI playback with each key map's playback keys (Sibelius: Space plays or stops, P plays from the selection, Y moves the playback line), MIDI step-time input in every key map (held keys plus a duration, the Finale Speedy Entry way of working). Tab and percussion staves, multi-bar rests, cue notes | Real Sibelius and Finale MusicXML exports import with no lost notes |
+| 3.1 | Tab and percussion | Tab staves drawn from the notation staff's notes, with string and fret entry; Chord Diagrams; percussion staves whose noteheads and positions come from the drum map, with entry | A guitar part with tab and Chord Diagrams and a drum part are entered in Notare alone, and look the same in the editor and both viewers |
+| 3.2 | Parts | Cue notes; a player changing instruments; multi-bar rests in instrument parts | A part with a cue, an instrument change and long rests reads correctly in the editor's Preview and both viewers |
+| 3.3 | MusicXML import | Partwise and timewise files, plain or compressed; sections from Rehearsal Marks and double barlines; repeats, endings and jumps unrolled; a report of anything not mapped. Paste as a linked repeat, since import creates them too | Real Sibelius, Finale and Dorico exports import with no lost notes |
+| 3.4 | MusicXML export | One linear score in arrangement order; copying music to other apps | An exported score opens in Sibelius and Dorico and imports into Notare again with no lost notes |
+| 3.5 | Playback | Sound in the editor with swing, tempo changes and dynamics; the playback line; the Mixer; each key map's playback keys | A lead sheet and the choir score play from start to end in arrangement order, started and stopped with each key map's own keys |
+| 3.6 | MIDI | MIDI file export from the playback events; step-time input from a MIDI keyboard in every key map | An exported MIDI file plays back the same as the editor, and a melody with chords is entered from a MIDI keyboard |
 | 4 | Print and beyond | Page view layer and PDF: line breaks, repeat markings, print. Real-time input, sound in the viewers, React and Vue packages | |
 
 The layout crate is the shared renderer: the apps send commands and options down and get a display list back to paint.
@@ -339,7 +344,7 @@ The layout crate is the shared renderer: the apps send commands and options down
 | `notare-engine` | Editing commands with undo and redo, transposition and respelling, bar computation, performance order, tempo map |
 | `notare-layout` | Spacing, beaming, stems, accidentals, collision avoidance; Panorama and Wrapped modes from the same engine; returns the display list plus a time-to-position map for scrolling |
 | `notare-interchange` | MusicXML import and export, MIDI file export |
-| `notare-playback` | MIDI event sequencer and SoundFont synth (Phase 3) |
+| `notare-playback` | MIDI event sequencer and SoundFont synth (Phase 3.5) |
 | `notare-wasm` | WebAssembly bindings for the web viewer |
 | `notare-ffi` | Dart bindings through [flutter_rust_bridge](https://docs.rs/crate/flutter_rust_bridge/latest) (v2.13, supports Android, iOS, desktop and web) |
 
@@ -383,7 +388,7 @@ One public monorepo at github.com/Notare-Software/notare, licensed Apache-2.0: `
 
 ## MusicXML and MIDI
 
-MusicXML import is how Sibelius and Finale users bring their libraries over, so it ships in Phase 3 alongside playback.
+MusicXML import is how Sibelius and Finale users bring their libraries over, so it comes in Phase 3, before playback.
 
 **MusicXML import**
 
@@ -415,8 +420,15 @@ The viewers come first because they prove the shared core and the file format on
 | 2.6 | Sibelius experience | Close the gaps a Sibelius user hits first, as planned in [Phase 2.6](phase-2.6.md): R repeat, Ctrl+2 to 9 tuplets, slurs, hairpins and lines started during entry, Return to respell, Keypad layouts F7, F8 and F10, Q, K, T and I mid-entry, bar keys, X flip, Shift+V, re-input pitches, selection extension, an undo history, a laptop key set; fix keys that mean something else in Sibelius (Space, F9, F10, Ctrl+G, palette on comma, Mac keypad row) | A Sibelius user enters the Phase 2 lead sheet and choir score using only Sibelius default keys, with no key doing something other than what Sibelius does |
 | 2.7 | Finale experience | Close the gaps a Finale user hits first, as planned in [Phase 2.7](phase-2.7.md): fix numpad durations, Alt+1 to 8 duration changes (voices move to Shift+Alt+1 to 4) and Shift+T; split the Finale map into Finale's Full keyboard and Laptop sets; add enharmonic respell, double accidentals, stem flip, beam break, articulations, clef, key and time mid-entry, custom tuplets, 128th and double whole durations, bar and chord navigation; fold Speedy Entry in as a duration-commits option | A Finale user enters the Phase 2 lead sheet and choir score using only Finale's default Simple Entry keys, with each key set, and no key does something other than what Finale does |
 | 2.8 | Dorico experience | Add a Dorico key map, as planned in [Phase 2.8](phase-2.8.md): number-row durations, letters with forced octaves, latched accidentals, dots and articulations, a caret that Space advances and arrows move between staves, Q chords, I Insert, K pitch before duration, L lock duration, O force duration, `;` tuplets, `/` grace notes, V and Shift+V voices, S slurs, Shift-plus-letter popovers with their parsers (popovers are app-wide, on each key map's own keys), Alt-arrow edits, R repeat and F flip | A Dorico user enters the Phase 2 lead sheet and choir score using only Dorico default keys, with no key doing something other than what Dorico does |
-| 3 | Interchange and playback | MusicXML import and export, MIDI file export. MIDI playback with each key map's playback keys (Sibelius: Space plays or stops, P plays from the selection, Y moves the playback line), MIDI step-time input in every key map (held keys plus a duration, the Finale Speedy Entry way of working). Tab and percussion staves, multi-bar rests, cue notes | Real Sibelius and Finale MusicXML exports import with no lost notes |
+| 3.1 | Tab and percussion | Tab staves drawn from the notation staff's notes, with string and fret entry; Chord Diagrams; percussion staves whose noteheads and positions come from the drum map, with entry | A guitar part with tab and Chord Diagrams and a drum part are entered in Notare alone, and look the same in the editor and both viewers |
+| 3.2 | Parts | Cue notes; a player changing instruments; multi-bar rests in instrument parts | A part with a cue, an instrument change and long rests reads correctly in the editor's Preview and both viewers |
+| 3.3 | MusicXML import | Partwise and timewise files, plain or compressed; sections from Rehearsal Marks and double barlines; repeats, endings and jumps unrolled; a report of anything not mapped. Paste as a linked repeat, since import creates them too | Real Sibelius, Finale and Dorico exports import with no lost notes |
+| 3.4 | MusicXML export | One linear score in arrangement order; copying music to other apps | An exported score opens in Sibelius and Dorico and imports into Notare again with no lost notes |
+| 3.5 | Playback | Sound in the editor with swing, tempo changes and dynamics; the playback line; the Mixer; each key map's playback keys | A lead sheet and the choir score play from start to end in arrangement order, started and stopped with each key map's own keys |
+| 3.6 | MIDI | MIDI file export from the playback events; step-time input from a MIDI keyboard in every key map | An exported MIDI file plays back the same as the editor, and a melody with chords is entered from a MIDI keyboard |
 | 4 | Print and beyond | Page view layer and PDF: line breaks, repeat markings, print. Real-time input, sound in the viewers, React and Vue packages | |
+
+Phase 3 is split into steps 3.1 to 3.6, each planned, reviewed and merged before the next one starts; see [Phase 3](phase-3.md).
 
 The file format, schema version 1, is frozen at the first public release: after that, every change to it needs a new version and a migration. Until then version 1 grows in place.
 

@@ -8,6 +8,7 @@ means everyone.
 | For | Item | From | Why it waits | What it needs |
 | --- | --- | --- | --- | --- |
 | Sibelius | Keypad layout F12: quarter tones and other unusual accidentals | [Phase 2.6](phase-2.6.md) | Quarter tones and other microtonal accidentals aren't in the model yet | Microtonal accidentals in the model, layout, playback and MusicXML |
+| Sibelius | Confirm the digit positions on Keypad layouts F9 and F11 | Markings added before Phase 3 | The layouts work, but only 6 on F9 (buzz roll) was found in a reference; the other positions are a best guess | A check against Sibelius itself or its Keypad reference; then the digits in `input/sibelius.rs` and the on-screen Keypad |
 | Finale | Programmable transpositions (6 to 9 on a selection) | [Phase 2.7](phase-2.7.md) | Not needed to enter music; the arrows and the Inspector already transpose | Four stored transpositions in Preferences, Finale's defaults for them, and the Finale keys |
 | Finale | Paste several times (Ctrl+Alt+V) | [Phase 2.7](phase-2.7.md) | Not needed to enter music; Ctrl+V can be repeated | A prompt for the number of copies; the Finale key |
 | Finale | Paste through a filter (Ctrl+Shift+V) | [Phase 2.7](phase-2.7.md) | The clipboard pastes everything it holds | A dialog that picks what to paste (notes, articulations, lyrics, lines, text); the Finale key |
