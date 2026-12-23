@@ -299,6 +299,37 @@ fn chord_diagrams_where_they_are_turned_on() {
     assert_eq!(diagrams(&score, &id, 0), off, "N.C. has none");
 }
 
+/// Chord Symbols and Chord Diagrams go once above an instrument, however many
+/// staves it has.
+#[test]
+fn chords_are_shown_once_on_an_instrument_of_two_staves() {
+    let mut score = load(include_str!("../../../fixtures/harbor-lights.notare.json"));
+    let i = score.instruments.iter().position(|i| i.show_chord_symbols);
+    let inst = &mut score.instruments[i.expect("an instrument with chords")];
+    let id = inst.id.clone();
+    inst.show_chord_diagrams = true;
+    let top = inst.staves[0].id.clone();
+    let one_staff = diagrams(&score, &id, 0);
+    assert!(one_staff > 0);
+
+    let inst = score.instruments.iter_mut().find(|i| i.id == id).unwrap();
+    let mut lower = inst.staves[0].clone();
+    lower.id = "s-lower".into();
+    inst.staves.push(lower);
+    assert_eq!(diagrams(&score, &id, 0), one_staff);
+
+    let options = Options {
+        target: Some(id),
+        ..Options::default()
+    };
+    let (_, map) = layout_for_editor(&score, &options);
+    let mut chords = map
+        .marks
+        .iter()
+        .filter(|m| matches!(m.what, MarkRef::Chord(_)));
+    assert!(chords.all(|m| m.staff == top), "all over the top staff");
+}
+
 fn winter_roads_with_cues() -> Score {
     load(include_str!("../../../fixtures/winter-roads.notare.json"))
 }

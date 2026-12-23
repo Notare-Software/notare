@@ -24,6 +24,10 @@ use crate::instruments::{self, InstrumentName};
 use crate::tab::{self, Fret};
 use crate::text::text_width;
 
+fn is_frets_only(staff: &Staff) -> bool {
+    staff.staff_type == StaffType::Tab && staff.follows.is_some()
+}
+
 /// A staff being shown.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct StaffRef<'a> {
@@ -56,7 +60,15 @@ impl<'a> StaffRef<'a> {
     /// It only adds the frets to the notation staff it follows, which has the
     /// rhythm and every mark.
     pub fn frets_only(&self) -> bool {
-        self.is_tab() && self.staff.follows.is_some()
+        is_frets_only(self.staff)
+    }
+
+    /// It has the Chord Symbols of its instrument, with their Chord Diagrams:
+    /// they go once above the instrument, over its first staff that shows
+    /// more than frets, and not between the staves of a piano.
+    pub fn shows_chords(&self) -> bool {
+        let first = self.inst.staves.iter().find(|s| !is_frets_only(s));
+        self.inst.show_chord_symbols && first.is_some_and(|s| s.id == self.staff.id)
     }
 
     /// Its notes have pitches on its lines, so it has key signatures and
@@ -1154,7 +1166,7 @@ fn space_bar(
         rows.push(row);
 
         // H6: Chord Symbols, centered on the beat's notehead.
-        if staff.inst.show_chord_symbols {
+        if staff.shows_chords() {
             let mut row: Vec<Extent> = section
                 .chord_symbols
                 .iter()
