@@ -46,18 +46,22 @@ for testing and is not published.
 
 ```sh
 pnpm install
-pnpm build:wasm && pnpm build
 pnpm app:angular            # http://localhost:4200
 ```
+
+The first run builds the WebAssembly core, which needs Rust and
+`wasm-bindgen-cli`. Later runs keep it: after changing the Rust code, run
+`pnpm build:wasm` first. When neither a viewer nor a song has changed,
+`ng serve` in `apps/test-angular` (or `pnpm start` there) is enough.
 
 To open it on a phone in the same network, run
 `pnpm -C apps/test-angular start --host 0.0.0.0` and go to this computer's
 address on port 4200.
 
 The app does not link to the source of the viewers. `pnpm app:angular:prepare`,
-which `pnpm app:angular` runs first, packs both packages as they would be
-published and installs those, so the app also finds mistakes in the packaging.
-After changing a viewer, run `pnpm build` and `pnpm app:angular` again. The same
+which `pnpm app:angular` runs first, builds both packages, packs them as they
+would be published and installs those, so the app also finds mistakes in the packaging.
+After changing a viewer, stop the app and run `pnpm app:angular` again. The same
 step copies the songs, so a file added to `samples/` appears in the menu. The
 app has its own `pnpm-lock.yaml`; after changing its `package.json`, run
 `pnpm app:angular:prepare --no-frozen-lockfile` and commit the lockfile.
@@ -130,6 +134,7 @@ decide which jobs run:
 | `rust` | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fixtures/`, `schema/`, `fonts/`, `design/tokens.json` |
 | `desktop` (Linux, Windows) and `desktop-macos` | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fonts/` |
 | `web` | `packages/viewer-core/`, `packages/viewer-angular/`, `apps/test-angular/`, `samples/`, pnpm files, `crates/`, `fixtures/`, `schema/`, `fonts/`, its scripts |
+| `web-windows` | the same as `web`; sets up and builds the Angular test app on Windows |
 | `flutter` | `packages/viewer-flutter/`, `pubspec.yaml`, `crates/`, `fixtures/`, `schema/`, `fonts/` |
 | `schema` | `schema/`, `fixtures/`, `fonts/`, `design/tokens.json` (also checks the generated tokens) |
 | `dco` | every pull request |

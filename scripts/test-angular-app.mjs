@@ -4,7 +4,7 @@
 // server that is running when given its address:
 //   node scripts/test-angular-app.mjs http://localhost:4200
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
@@ -18,7 +18,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 let server;
 let base = process.argv[2]?.replace(/\/$/, '');
 if (!base) {
-  execFileSync('pnpm', ['build'], { cwd: app, stdio: 'inherit' });
+  execSync('pnpm build', { cwd: app, stdio: 'inherit' });
   const dist = join(app, 'dist/test-angular/browser');
   server = createServer((req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));

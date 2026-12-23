@@ -4,13 +4,21 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit' });
 
 const lock = readFileSync(join(root, 'Cargo.lock'), 'utf8');
 const wanted = lock.match(/name = "wasm-bindgen"\nversion = "([^"]+)"/)?.[1];
-const installed = execFileSync('wasm-bindgen', ['--version'], { encoding: 'utf8' }).trim().split(' ')[1];
+let installed;
+try {
+  installed = execFileSync('wasm-bindgen', ['--version'], { encoding: 'utf8' }).trim().split(' ')[1];
+} catch {
+  console.error('wasm-bindgen-cli is not installed.');
+  console.error(`Install it with: cargo install wasm-bindgen-cli --version ${wanted} --locked`);
+  process.exit(1);
+}
 if (wanted && installed !== wanted) {
   console.error(`wasm-bindgen-cli ${installed} does not match wasm-bindgen ${wanted} in Cargo.lock.`);
   console.error(`Install it with: cargo install wasm-bindgen-cli --version ${wanted} --locked`);

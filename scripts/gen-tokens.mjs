@@ -8,8 +8,9 @@
 // alpha), dimension (px), duration (ms), fontFamily and typography.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const source = 'design/tokens.json';
 const tokens = JSON.parse(readFileSync(join(root, source), 'utf8'));
 

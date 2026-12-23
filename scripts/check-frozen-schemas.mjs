@@ -7,8 +7,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const listPath = join(root, 'schema/frozen.json');
 const frozen = JSON.parse(readFileSync(listPath, 'utf8'));
 

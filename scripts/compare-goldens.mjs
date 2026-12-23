@@ -10,6 +10,7 @@
 // CELL x CELL square, which is what a missing, extra or moved symbol looks like.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 
 /** Largest share of ink pixels allowed to differ. */
@@ -23,7 +24,7 @@ const SHIFT = 1;
 /** Largest grey difference (0 to 255) that still counts as the same. */
 const TOLERANCE = 64;
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const goldens = join(root, 'fixtures/goldens');
 const folders = process.argv.slice(2);
 if (folders.length === 0) {

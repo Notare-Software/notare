@@ -202,6 +202,32 @@ jobs:
           name: goldens-web
           path: target/goldens
 
+  # Sets the Angular test app up on Windows, as docs/development.md describes.
+  web-windows:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Read the wasm-bindgen version from Cargo.lock
+        id: wasm-bindgen
+        shell: bash
+        run: echo "version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wasm-bindgen.outputs.version }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm app:angular:prepare --frozen-lockfile
+      - run: pnpm -C apps/test-angular build
+
   flutter:
     needs: changes
     if: needs.changes.outputs.flutter == 'true'
@@ -292,7 +318,7 @@ jobs:
   # `desktop-macos` is left out on purpose, so it never blocks a merge.
   ci-ok:
     if: always()
-    needs: [changes, rust, desktop, web, flutter, schema, dco]
+    needs: [changes, rust, desktop, web, web-windows, flutter, schema, dco]
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed or were skipped
