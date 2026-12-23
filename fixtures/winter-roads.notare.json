@@ -2369,7 +2369,7 @@
                     "pitch": {
                       "step": "G",
                       "alter": 0,
-                      "octave": 5
+                      "octave": 6
                     }
                   }
                 ]
@@ -2389,7 +2389,7 @@
                     "pitch": {
                       "step": "A",
                       "alter": 0,
-                      "octave": 5
+                      "octave": 6
                     }
                   }
                 ]
@@ -2409,7 +2409,7 @@
                     "pitch": {
                       "step": "F",
                       "alter": 1,
-                      "octave": 5
+                      "octave": 6
                     }
                   }
                 ]
@@ -2429,7 +2429,7 @@
                     "pitch": {
                       "step": "G",
                       "alter": 0,
-                      "octave": 5
+                      "octave": 6
                     }
                   }
                 ]
@@ -2818,6 +2818,25 @@
             1
           ],
           "text": "D"
+        }
+      ],
+      "instrumentChanges": [
+        {
+          "at": [
+            2,
+            1
+          ],
+          "instrument": "i-fl",
+          "type": "wind.piccolo",
+          "name": "Piccolo",
+          "shortName": "Picc.",
+          "transposition": {
+            "diatonic": 7,
+            "chromatic": 12
+          },
+          "playback": {
+            "program": 72
+          }
         }
       ]
     }

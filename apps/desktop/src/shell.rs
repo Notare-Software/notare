@@ -559,6 +559,10 @@ impl Editor {
             AddInstrument => {
                 return self.effect(notare_engine::input::Effect::Gallery(Gallery::Instruments));
             }
+            ChangeInstrument => {
+                let effect = self.input.instrument_changes(self.doc.score());
+                return self.effect(effect);
+            }
             RemoveInstrument => {
                 let Some(i) = self.current_instrument() else {
                     return Task::none();

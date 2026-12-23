@@ -46,6 +46,11 @@ fn window_keys() -> Vec<(KeyPress, Cmd)> {
             press(KeyCode::Letter('m'), true, true, false),
             MultiBarRests,
         ),
+        // Sibelius's Instrument Change.
+        (
+            press(KeyCode::Letter('i'), true, true, true),
+            ChangeInstrument,
+        ),
         // Sibelius leaves Alt+E free.
         (press(KeyCode::Letter('e'), false, false, true), MakeEndings),
     ]

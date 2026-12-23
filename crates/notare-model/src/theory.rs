@@ -3,7 +3,10 @@
 //!
 //! Every crate reads these from here, so a rule is written down once.
 
-use crate::{Clef, Fraction, Instrument, Key, Pitch, Score, Section, Staff, Step};
+use crate::{
+    Clef, Fraction, Instrument, InstrumentChange, Key, Pitch, Score, Section, Staff, Step,
+    Transposition,
+};
 
 /// The letters from C to B, in the order of [`Step::index`].
 pub const STEPS: [Step; 7] = [
@@ -81,7 +84,70 @@ pub fn key_alter(fifths: i8, step: Step) -> i8 {
     }
 }
 
+/// What a player has in hand: their own instrument, or the one of an
+/// instrument change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InstrumentInUse<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// Its abbreviated name.
+    pub short_name: Option<&'a str>,
+    /// Its transposition; `None` for concert pitch.
+    pub transposition: Option<Transposition>,
+}
+
+impl<'a> From<&'a Instrument> for InstrumentInUse<'a> {
+    fn from(i: &'a Instrument) -> Self {
+        InstrumentInUse {
+            name: &i.name,
+            short_name: i.short_name.as_deref(),
+            transposition: i.transposition.as_deref().copied(),
+        }
+    }
+}
+
+impl<'a> From<&'a InstrumentChange> for InstrumentInUse<'a> {
+    fn from(c: &'a InstrumentChange) -> Self {
+        InstrumentInUse {
+            name: &c.name,
+            short_name: c.short_name.as_deref(),
+            transposition: c.transposition.as_deref().copied(),
+        }
+    }
+}
+
+impl InstrumentChange {
+    /// A change at a position to an instrument, or back to it, for the player
+    /// of the instrument `player`.
+    pub fn to_instrument(at: Fraction, player: &str, to: &Instrument) -> InstrumentChange {
+        InstrumentChange {
+            at,
+            instrument: player.to_owned(),
+            instrument_type: to.instrument_type.clone(),
+            name: to.name.clone(),
+            short_name: to.short_name.clone(),
+            transposition: to.transposition.clone(),
+            playback: to.playback.clone(),
+            extra: Default::default(),
+        }
+    }
+}
+
 impl Section {
+    /// The instrument a player has at a position. Every section starts on
+    /// their own one, unless a change is at its start.
+    pub fn instrument_at<'a>(
+        &'a self,
+        player: &'a Instrument,
+        at: Fraction,
+    ) -> InstrumentInUse<'a> {
+        self.instrument_changes
+            .iter()
+            .filter(|c| c.instrument == player.id && c.at <= at)
+            .max_by_key(|c| c.at)
+            .map_or_else(|| player.into(), Into::into)
+    }
+
     /// The key in force at a position, in fifths, as stored (concert).
     pub fn key_at(&self, at: Fraction) -> i8 {
         self.whole_key_at(at).fifths

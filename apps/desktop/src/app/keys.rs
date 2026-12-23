@@ -216,7 +216,7 @@ impl Editor {
             Effect::Gallery(g) => {
                 self.shell.list = Some(ListOverlay {
                     kind: ListKind::Gallery(g),
-                    items: notare_engine::input::gallery_items(g),
+                    items: self.input.items(self.doc.score(), g),
                     selected: 0,
                 });
             }

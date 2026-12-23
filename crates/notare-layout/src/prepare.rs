@@ -12,13 +12,14 @@ use notare_engine::transpose::{
     transposed_key, written_interval,
 };
 use notare_model::{
-    AccidentalDisplay, Articulation, BarlineType, Clef, Event, Fraction, Instrument, Key, LineKind,
-    Notehead, Pitch, Score, Section, Staff, StaffType, StemDirection, TimeSignature, Transposition,
-    TremoloKind, key_alter,
+    AccidentalDisplay, Articulation, BarlineType, Clef, Event, Fraction, Instrument,
+    InstrumentInUse, Key, LineKind, Notehead, Pitch, Score, Section, Staff, StaffType,
+    StemDirection, TimeSignature, Transposition, TremoloKind, key_alter,
 };
 
 use crate::Options;
 use crate::bar_rests::{self, BarRest};
+use crate::instruments::{self, InstrumentName};
 use crate::tab::{self, Fret};
 use crate::text::text_width;
 
@@ -71,6 +72,67 @@ impl<'a> StaffRef<'a> {
         }
         section.clef_at(&self.staff.id, self.staff.clef, at)
     }
+
+    /// The key signature shown at a position in a section, in fifths.
+    fn key_at(&self, section: &Section, at: Fraction, options: &Options) -> i8 {
+        if !self.is_pitched() {
+            return 0;
+        }
+        let interval = display_interval(section, self.inst, options, at);
+        shown_key(section.whole_key_at(at), interval)
+    }
+
+    /// The key signatures inside a bar, after its start: where the key
+    /// changes, and where the player takes an instrument that reads another.
+    pub fn keys_inside(&self, bar: &BarPlan<'_>, options: &Options) -> Vec<(Fraction, i8)> {
+        if !self.is_pitched() {
+            return Vec::new();
+        }
+        let section = bar.section;
+        let inside = |at: Fraction| at > bar.start() && at < bar.end();
+        let key = |at| self.key_at(section, at, options);
+        let mut keys: Vec<(Fraction, i8)> = section
+            .key_changes
+            .iter()
+            .filter(|c| inside(c.at))
+            .map(|c| (c.at, key(c.at)))
+            .collect();
+        for change in &section.instrument_changes {
+            let at = change.at;
+            if change.instrument == self.inst.id
+                && inside(at)
+                && key(at) != key(just_before(at))
+                && keys.iter().all(|k| k.0 != at)
+            {
+                keys.push((at, key(at)));
+            }
+        }
+        keys
+    }
+
+    /// The clef changes drawn inside a bar. One at its start that comes with
+    /// a new key signature is drawn before that one instead.
+    pub fn clefs_inside(&self, bar: &BarPlan<'_>, staff_index: usize) -> Vec<(Fraction, Clef)> {
+        if self.is_tab() {
+            return Vec::new();
+        }
+        let content = bar.section.staves.get(&self.staff.id);
+        let changes = content.map_or(&[][..], |c| c.clef_changes.as_slice());
+        let from = bar.start();
+        changes
+            .iter()
+            .filter(|c| c.at >= from && c.at < bar.end() && !c.at.is_zero())
+            .filter(|c| !matches!(c.clef, Clef::Other(_)))
+            .filter(|c| c.at > from || bar.new_clefs[staff_index].is_none())
+            .map(|c| (c.at, c.clef))
+            .collect()
+    }
+}
+
+/// Just before a position: what is in force there is what a change at the
+/// position replaces.
+fn just_before(at: Fraction) -> Fraction {
+    at - Fraction::new(1, 1024)
 }
 
 /// One note as written.
@@ -209,6 +271,12 @@ pub(crate) struct BarPlan<'a> {
     pub content: f32,
     /// Displayed key per staff at the bar start (for the header).
     pub staff_keys: Vec<i8>,
+    /// The staves whose key signature is drawn at the start of the bar.
+    pub new_keys: Vec<bool>,
+    /// The instrument in use on each staff at the bar start.
+    pub in_use: Vec<InstrumentInUse<'a>>,
+    /// The names written where a player changes instrument.
+    pub names: Vec<InstrumentName>,
 }
 
 /// Room for one bracket of a notehead.
@@ -292,16 +360,17 @@ pub(crate) fn target_staves<'a>(score: &'a Score, options: &Options) -> Vec<Staf
 }
 
 /// The interval from concert pitch to what a staff shows in a section: the
-/// instrument's transposition (with Instrument Pitch on) plus the viewer's
-/// transpose, spelled for the section's key.
+/// transposition of the instrument in use (with Instrument Pitch on) plus the
+/// viewer's transpose, spelled for the section's key.
 pub(crate) fn display_interval(
     section: &Section,
     inst: &Instrument,
     options: &Options,
+    at: Fraction,
 ) -> Transposition {
     let mut interval = interval_from_semitones(options.transpose);
     if options.instrument_pitch
-        && let Some(t) = inst.transposition.as_deref().copied()
+        && let Some(t) = section.instrument_at(inst, at).transposition
     {
         interval = add_intervals(interval, written_interval(t));
     }
@@ -318,15 +387,6 @@ pub(crate) fn shown_key(key: &Key, interval: Transposition) -> i8 {
     } else {
         transposed_key(key.fifths, interval)
     }
-}
-
-/// The viewer-transposed (concert) interval for Chord Symbols on a staff.
-pub(crate) fn chord_interval(
-    section: &Section,
-    inst: &Instrument,
-    options: &Options,
-) -> Transposition {
-    display_interval(section, inst, options)
 }
 
 /// Spacing for a stretch of time, in staff spaces.
@@ -356,6 +416,10 @@ pub(crate) fn note_value(written: Fraction) -> (Fraction, u32) {
     // An unmarked tuplet note looks like the next longer plain value.
     (Fraction::new(v.num() * 2, v.den()).reduced(), 0)
 }
+
+/// The alteration in force for each (transposition, step, octave): the player
+/// of another instrument has not seen the accidentals before it.
+type Accidentals = HashMap<(i32, i32, i8), i8>;
 
 struct Builder<'o> {
     options: &'o Options,
@@ -422,23 +486,38 @@ pub(crate) fn plan<'a>(
             .collect::<Vec<_>>();
         let staff_keys = staves
             .iter()
-            .map(|st| {
-                if !st.is_pitched() {
-                    return 0;
-                }
-                let key = section.whole_key_at(pb.bar.start);
-                shown_key(key, display_interval(section, st.inst, options))
+            .map(|st| st.key_at(section, pb.bar.start, options))
+            .collect::<Vec<_>>();
+        // What each staff showed just before the barline.
+        let new_keys = staves
+            .iter()
+            .zip(&staff_keys)
+            .map(|(st, key)| {
+                let last = i.checked_sub(1).map(|i| &perf[i]);
+                let before = last.map(|p| {
+                    let section = order[p.entry].section;
+                    st.key_at(section, just_before(p.bar.end()), options)
+                });
+                show_key || before.is_some_and(|b| b != *key)
             })
             .collect::<Vec<_>>();
 
         let before = (section_start && i > 0).then(|| &perf[i - 1]);
         let new_clefs = staves
             .iter()
-            .map(|st| {
+            .zip(&new_keys)
+            .map(|(st, new_key)| {
+                let clef = st.clef_at(section, pb.bar.start);
+                let content = section.staves.get(&st.staff.id);
+                let changes = |c: &notare_model::StaffContent| {
+                    c.clef_changes.iter().any(|c| c.at == pb.bar.start)
+                };
+                if i > 0 && !section_start && *new_key && content.is_some_and(changes) {
+                    return (!st.is_tab()).then_some(clef);
+                }
                 let before = before?;
                 // Just before the barline: a change at the very end is never drawn.
-                let last = before.bar.end() - Fraction::new(1, 1024);
-                let clef = st.clef_at(section, pb.bar.start);
+                let last = just_before(before.bar.end());
                 (st.clef_at(order[before.entry].section, last) != clef).then_some(clef)
             })
             .collect::<Vec<_>>();
@@ -467,11 +546,19 @@ pub(crate) fn plan<'a>(
             lead: 0.0,
             content: 0.0,
             staff_keys,
+            new_keys,
+            in_use: staves
+                .iter()
+                .map(|st| section.instrument_at(st.inst, pb.bar.start))
+                .collect(),
+            names: Vec::new(),
         };
         space_bar(score, &mut bar, performed, staves, options);
         bars.push(bar);
     }
-    if bar_rests::shown(score, options) {
+    let own_part = bar_rests::own_part(score, options);
+    instruments::name(&mut bars, staves, own_part);
+    if own_part && options.multi_bar_rests {
         bar_rests::join(&mut bars, staves);
     }
     bars
@@ -487,7 +574,6 @@ impl Builder<'_> {
     ) -> Vec<Ev<'a>> {
         let section = performed.section;
         let (start, end) = (pb.bar.start, pb.bar.end());
-        let interval = display_interval(section, staff.inst, self.options);
         let content = section.staves.get(staff.music());
         let mut out: Vec<Ev<'a>> = Vec::new();
 
@@ -516,8 +602,8 @@ impl Builder<'_> {
         }
         let tuplet_scale = scale;
 
-        // Accidentals in force this bar: (step, octave) -> alter.
-        let mut state: HashMap<(i32, i8), i8> = HashMap::new();
+        // Accidentals in force this bar.
+        let mut state: Accidentals = HashMap::new();
         let voices: &[Vec<Event>] = content.map_or(&[], |c| c.voices.as_slice());
         for (v, voice) in voices.iter().enumerate() {
             let mut graces: Vec<&'a Event> = Vec::new();
@@ -535,7 +621,6 @@ impl Builder<'_> {
                     event,
                     section,
                     staff,
-                    interval,
                     &ottavas,
                     &tuplet_scale,
                     &mut state,
@@ -550,7 +635,6 @@ impl Builder<'_> {
                             g,
                             section,
                             staff,
-                            interval,
                             &ottavas,
                             &tuplet_scale,
                             &mut state,
@@ -616,14 +700,14 @@ impl Builder<'_> {
         event: &'a Event,
         section: &Section,
         staff_ref: &StaffRef<'_>,
-        interval: Transposition,
         ottavas: &[(Fraction, Fraction, i32)],
         tuplet_scale: &HashMap<&str, Fraction>,
-        state: &mut HashMap<(i32, i8), i8>,
+        state: &mut Accidentals,
         grace: bool,
     ) -> Ev<'a> {
         let staff = staff_ref.staff;
         let clef = section.clef_at(&staff.id, staff.clef, event.at);
+        let interval = display_interval(section, staff_ref.inst, self.options, event.at);
         let key = shown_key(section.whole_key_at(event.at), interval);
         let octave_shift: i32 = ottavas
             .iter()
@@ -677,7 +761,7 @@ impl Builder<'_> {
                     ..pitch
                 };
                 let pos = shown.diatonic_index() - clef.bottom_line().diatonic_index();
-                let slot = (pitch.step.index(), pitch.octave);
+                let slot = (interval.chromatic, pitch.step.index(), pitch.octave);
                 let in_force = state
                     .get(&slot)
                     .copied()
@@ -807,15 +891,13 @@ fn space_bar(
 
     // Header at the start of the bar.
     let mut lead = bar.clef_lead;
-    if bar.show_key {
-        let w = bar
-            .staff_keys
-            .iter()
-            .map(|k| key_width(*k))
-            .fold(0.0, f32::max);
-        if w > 0.0 {
-            lead += w + 0.8;
-        }
+    let new_keys = bar.staff_keys.iter().zip(&bar.new_keys);
+    let w = new_keys
+        .filter(|k| *k.1)
+        .map(|k| key_width(*k.0))
+        .fold(0.0, f32::max);
+    if w > 0.0 {
+        lead += w + 0.8;
     }
     if bar.show_time {
         lead += time_width(bar.time) + 0.8;
@@ -888,31 +970,19 @@ fn space_bar(
             onsets.push(chord.at);
         }
     }
-    for staff in staves.iter().filter(|s| !s.is_tab()) {
-        if let Some(content) = section.staves.get(&staff.staff.id) {
-            for change in &content.clef_changes {
-                if change.at >= start
-                    && change.at < end
-                    && !change.at.is_zero()
-                    && !matches!(change.clef, Clef::Other(_))
-                {
-                    onsets.push(change.at);
-                    let e = extra.entry(change.at).or_default();
-                    *e = e.max(3.0);
-                }
-            }
+    for (s, staff) in staves.iter().enumerate() {
+        let keys = staff.keys_inside(bar, options);
+        for (at, _) in staff.clefs_inside(bar, s) {
+            onsets.push(at);
+            // A clef stands before the key signature that comes with it.
+            let key = keys.iter().find(|k| k.0 == at);
+            let e = extra.entry(at).or_default();
+            *e = e.max(3.0 + key.map_or(0.0, |k| key_width(k.1) + 1.0));
         }
-    }
-    for change in &section.key_changes {
-        if change.at > start && change.at < end {
-            onsets.push(change.at);
-            let w = staves
-                .iter()
-                .filter(|s| s.is_pitched())
-                .map(|_| key_width(change.key.fifths))
-                .fold(0.0, f32::max);
-            let e = extra.entry(change.at).or_default();
-            *e = e.max(w + 1.0);
+        for (at, key) in keys {
+            onsets.push(at);
+            let e = extra.entry(at).or_default();
+            *e = e.max(key_width(key) + 1.0);
         }
     }
     onsets.sort();
@@ -1157,7 +1227,7 @@ pub(crate) fn chord_label(
     inst: &Instrument,
 ) -> String {
     use notare_engine::transpose::transpose_note_name;
-    let interval = chord_interval(section, inst, options);
+    let interval = display_interval(section, inst, options, chord.at);
     if chord.no_chord {
         return "N.C.".into();
     }

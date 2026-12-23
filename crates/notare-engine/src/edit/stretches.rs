@@ -7,7 +7,7 @@ use super::command::{Loc, Passage};
 use super::drums::check_notes_fit;
 use super::lookup::{check_own_music, check_staff, follows, section_mut};
 use super::place::{place, shift_after};
-use super::{EditError, Outcome, passage};
+use super::{EditError, Outcome, instruments, passage};
 use crate::bars;
 
 pub(super) fn add_bar(
@@ -93,8 +93,12 @@ pub(super) fn delete_bars(
     if to <= from {
         return Err(EditError::Invalid("nothing to delete"));
     }
+    let before = score.sections.get(&section);
+    let players = score.instruments.clone();
+    let back = before.map(|s| instruments::ways_back(&players, s, from, to));
     let s = section_mut(score, &section)?;
     passage::delete_bars(s, &section, from, to);
+    instruments::put_back(&players, s, from, back.unwrap_or_default());
     out.next_at = Some(from);
     Ok(out)
 }

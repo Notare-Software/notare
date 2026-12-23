@@ -165,6 +165,7 @@ impl Cmd {
 
             // ---- Instruments
             AddInstrument => Entry::new("Add instrument", I(Icon::ListPlus), When::Editing),
+            ChangeInstrument => Entry::new("Change instrument…", I(Icon::ArrowLeftRight), When::Place).label("Change"),
             RemoveInstrument => Entry::new("Remove instrument", I(Icon::ListMinus), When::Own).label("Remove"),
             InstrumentUp => Entry::new("Move instrument up", I(Icon::ArrowUp), When::Own).label("Up"),
             InstrumentDown => Entry::new("Move instrument down", I(Icon::ArrowDown), When::Own).label("Down"),

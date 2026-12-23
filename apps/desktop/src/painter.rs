@@ -504,12 +504,8 @@ impl Painter for BoardPainter {
             let left = px(block.x, 0.0).0.max(0.0) + pad;
             let right = px(block.x + block.width, 0.0).0;
             for staff in &strip.map.staves {
-                let name = self
-                    .board
-                    .names
-                    .get(&staff.instrument)
-                    .cloned()
-                    .unwrap_or_default();
+                let edge = (ox / s) as f32 - sx;
+                let name = strip.name_at(&staff.instrument, edge.max(0.0)).to_owned();
                 let wide = name.chars().count() as f64 * f64::from(small) * 0.56 + 2.0 * chip;
                 if left + wide > right {
                     continue;

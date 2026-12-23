@@ -18,7 +18,7 @@ use crate::keymaps::{self, Keypad};
 use crate::shell::ListKind;
 use crate::style::{self, Btn, text_size};
 use crate::widgets::{self, body, caption, heading, hint, title};
-use notare_engine::input::{PadLayout as Layout, Profile};
+use notare_engine::input::{Gallery, PadLayout as Layout, Profile};
 
 /// The palette's search field.
 pub const PALETTE_INPUT: &str = "command-palette";
@@ -163,6 +163,9 @@ pub fn list(editor: &Editor) -> Option<Element<'_, Message>> {
         );
     }
     let hint_text = match l.kind {
+        ListKind::Gallery(Gallery::InstrumentChange) => {
+            "To the end of the passage selected, or of the section"
+        }
         ListKind::Gallery(_) => "↑ ↓ to choose · Enter to add · Esc to close",
         ListKind::Undo => "Newest first · choosing an edit undoes back to it",
         ListKind::Redo => "Next first · choosing an edit redoes up to it",
@@ -171,9 +174,8 @@ pub fn list(editor: &Editor) -> Option<Element<'_, Message>> {
     let card = container(
         column![
             heading(title_text),
-            scrollable(rows)
-                .style(style::scrollbars(look))
-                .height(Length::Shrink),
+            // A long list leaves room for the hint under it.
+            container(scrollable(rows).style(style::scrollbars(look))).max_height(360),
             caption(look, hint_text),
         ]
         .spacing(8),

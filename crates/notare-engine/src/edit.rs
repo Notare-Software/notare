@@ -13,6 +13,7 @@
 //! | --- | --- |
 //! | `command.rs`, `document.rs` | The commands, and undo and redo |
 //! | `score.rs`, `sections.rs`, `endings.rs` | Instruments, views, sections and the arrangement |
+//! | `instruments.rs` | A player who changes instrument |
 //! | `notes.rs`, `time.rs` | Notes and rests, and moving them in time |
 //! | `fretted.rs` | Frets, tunings and tab staves |
 //! | `stretches.rs`, `passage.rs` | Bars and passages |
@@ -28,6 +29,7 @@ mod document;
 mod drums;
 mod endings;
 mod fretted;
+mod instruments;
 mod lookup;
 mod markings;
 mod notes;
@@ -49,6 +51,7 @@ pub use document::{Document, UNDO_LIMIT};
 pub use drums::{DRUM_POSITIONS, drums_in_use};
 pub(crate) use fretted::tuning_in;
 pub use fretted::{TabView, fret_pitch, tuning_of};
+pub use instruments::can_change;
 pub use lookup::{find_event, section_label, slug};
 pub use passage::tie_below;
 pub use place::{bar_at, bar_starts, fill_last_bar, is_plain, tied_chain};
@@ -107,6 +110,13 @@ fn run(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
         AddInstrument { instrument } => score::add_instrument(score, instrument),
         RemoveInstrument { id } => score::remove_instrument(score, id),
         MoveInstrument { from, to } => score::move_instrument(score, from, to),
+        ChangeInstrument {
+            section,
+            player,
+            at,
+            until,
+            to,
+        } => instruments::change_instrument(score, section, player, at, until, to),
         RenameInstrument {
             id,
             name,

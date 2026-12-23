@@ -29,7 +29,7 @@ impl NoteInput {
         shown: Pitch,
         kind: Grace,
     ) -> Result<Effect, EditError> {
-        let pitch = self.to_stored(doc.score(), &caret.loc.staff, shown);
+        let pitch = self.to_stored(doc.score(), &caret.loc, caret.at, shown);
         self.next.last = Some(shown);
         self.grace_note(doc, caret, Note::new(pitch), kind)
     }
@@ -110,9 +110,9 @@ impl NoteInput {
             (None, Some(drum)) => Note::drum(drum),
             (None, None) => return Ok(Effect::Unhandled),
             (Some(top), _) => {
-                let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
-                let shown = diatonic_shift(self.to_shown(score, &loc.staff, top), 1, fifths);
-                Note::new(self.to_stored(score, &loc.staff, shown))
+                let fifths = self.shown_key(score, &loc, at);
+                let shown = diatonic_shift(self.to_shown(score, &loc, at, top), 1, fifths);
+                Note::new(self.to_stored(score, &loc, at, shown))
             }
         };
         let out = doc.apply(Command::AddGrace {

@@ -16,6 +16,7 @@ mod draw;
 mod editor_map;
 mod engrave;
 mod info;
+mod instruments;
 mod line_breaks;
 mod marks;
 pub mod metrics;

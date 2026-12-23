@@ -458,7 +458,7 @@
                     "pitch": {
                       "step": "D",
                       "alter": 0,
-                      "octave": 6
+                      "octave": 7
                     }
                   }
                 ],
@@ -481,7 +481,7 @@
                     "pitch": {
                       "step": "A",
                       "alter": 0,
-                      "octave": 5
+                      "octave": 6
                     }
                   }
                 ],

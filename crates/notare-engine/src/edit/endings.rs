@@ -5,7 +5,7 @@ use notare_model::{Fraction, Score};
 use super::command::Passage;
 use super::lookup::{section_mut, unique_section_id};
 use super::sections::{empty_section, new_entry};
-use super::{EditError, Outcome, passage};
+use super::{EditError, Outcome, instruments, passage};
 use crate::bars;
 
 pub(super) fn add_alternate_ending(
@@ -63,6 +63,7 @@ pub(super) fn endings_from_bars(
         from,
         to: end,
     };
+    let players = score.instruments.clone();
     let mut first = None;
     for _ in 0..count {
         let added = add_ending(score, &section)?;
@@ -90,6 +91,7 @@ pub(super) fn endings_from_bars(
             c.at = c.at - from;
             ending.instrument_changes.push(c);
         }
+        instruments::carry(&players, &base, from, ending, Fraction::ZERO);
         first.get_or_insert((id, added.entry));
     }
     let s = section_mut(score, &section)?;
@@ -248,6 +250,7 @@ fn merge_ending(score: &mut Score, base: &str, ending: &str) -> Result<(), EditE
         };
         passage::copy(score, &source, &passage, base, &staves, at)?;
     }
+    let players = score.instruments.clone();
     let target = section_mut(score, base)?;
     for c in &source.chord_symbols {
         let mut c = c.clone();
@@ -264,6 +267,7 @@ fn merge_ending(score: &mut Score, base: &str, ending: &str) -> Result<(), EditE
         c.at = c.at + at;
         target.instrument_changes.push(c);
     }
+    instruments::carry(&players, &source, Fraction::ZERO, target, at);
     remove_ending_entries(score, base, ending);
     score.sections.shift_remove(ending);
     Ok(())

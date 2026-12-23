@@ -409,3 +409,148 @@ fn playback_counts_through_a_long_rest() {
         }
     }
 }
+
+/// The names written where the flute changes instrument, as (bar number,
+/// position in the section, text), and the staff's name on each line.
+fn names_of(score: &Score, options: &Options) -> Vec<(u32, notare_model::Fraction, String)> {
+    let order = notare_engine::performance_order(score);
+    let staves = prepare::target_staves(score, options);
+    let bars = prepare::plan(score, &order, &staves, options);
+    let names = bars.iter().flat_map(|b| {
+        let number = b.perf.number;
+        b.names.iter().map(move |n| (number, n.at, n.text.clone()))
+    });
+    names.collect()
+}
+
+fn change(at: notare_model::Fraction, name: &str) -> notare_model::InstrumentChange {
+    let to = notare_engine::templates::instrument(name).unwrap();
+    notare_model::InstrumentChange::to_instrument(at, "i-fl", &to)
+}
+
+#[test]
+fn a_change_of_instrument_is_announced_in_the_part() {
+    let f = notare_model::Fraction::new;
+    let mut score = winter_roads();
+    let names = |score: &Score, options: &Options| -> Vec<_> {
+        let names = names_of(score, options).into_iter();
+        names
+            .map(|(bar, at, text)| format!("{bar} {at:?} {text}"))
+            .collect::<Vec<_>>()
+    };
+    let at = |bar: u32, n, d, text: &str| format!("{bar} {:?} {text}", f(n, d));
+    // The flute's last note ends with bar 16, so the warning is over the
+    // long rest after it.
+    let part_names = [at(17, 0, 1, "To Piccolo"), at(31, 2, 1, "Piccolo")];
+    assert_eq!(names(&score, &part("i-fl")), part_names);
+    assert_eq!(names(&score, &Options::default()), part_names[1..]);
+    assert!(names(&score, &part("i-cl")).is_empty());
+
+    // The next section starts on the flute again, whatever comes before it.
+    let last = score.arrangement.pop().unwrap();
+    score.arrangement.insert(1, last);
+    let part_names = [
+        // Nothing is played before it: the warning is at the very start.
+        at(1, 0, 1, "To Piccolo"),
+        at(11, 2, 1, "Piccolo"),
+        at(13, 0, 1, "Flute"),
+    ];
+    assert_eq!(names(&score, &part("i-fl")), part_names);
+
+    // The flute is silent in the Bridge, so it need not be taken up there.
+    let mut score = winter_roads();
+    let verse = score.sections.get_mut("sec-verse").unwrap();
+    verse.instrument_changes.push(change(f(5, 1), "Piccolo"));
+    let part_names = [at(1, 0, 1, "To Piccolo"), at(14, 5, 1, "Piccolo")];
+    assert_eq!(names(&score, &part("i-fl")), part_names);
+    let verse = score.sections.get_mut("sec-verse").unwrap();
+    verse.instrument_changes[0].name = "Bass Flute".into();
+    assert_eq!(
+        names(&score, &part("i-fl"))[1..],
+        [
+            at(14, 5, 1, "Bass Flute"),
+            at(17, 0, 1, "To Piccolo"),
+            at(31, 2, 1, "Piccolo"),
+        ]
+    );
+
+    // With no rest before it there is nothing to announce.
+    let mut score = winter_roads();
+    let verse = score.sections.get_mut("sec-verse").unwrap();
+    verse.instrument_changes.push(change(f(6, 1), "Alto Flute"));
+    let here = names(&score, &part("i-fl"));
+    assert_eq!(here[0], at(15, 6, 1, "Alto Flute"));
+    assert_eq!(here[1], at(17, 0, 1, "To Piccolo"));
+}
+
+#[test]
+fn the_new_instrument_reads_its_own_key_and_pitch() {
+    let f = notare_model::Fraction::new;
+    let mut score = winter_roads();
+    let verse = score.sections.get_mut("sec-verse").unwrap();
+    verse.key.fifths = 0;
+    // In the middle of a bar: an alto flute reads C major as F.
+    verse
+        .instrument_changes
+        .push(change(f(13, 2), "Alto Flute"));
+    let order = notare_engine::performance_order(&score);
+    let options = part("i-fl");
+    let staves = prepare::target_staves(&score, &options);
+    let bars = prepare::plan(&score, &order, &staves, &options);
+    let verse: Vec<_> = bars.iter().filter(|b| b.entry_index == 1).collect();
+    assert_eq!(verse[6].staff_keys, [0]);
+    assert_eq!(staves[0].keys_inside(verse[6], &options), [(f(13, 2), -1)]);
+    let written: Vec<_> = verse[6].cells[0]
+        .iter()
+        .map(|e| (e.at, e.notes[0].pitch.midi()))
+        .collect();
+    let sounding = &score.sections["sec-verse"].staves["s-fl"].voices[0];
+    for (at, midi) in written {
+        let note = sounding.iter().find(|e| e.at == at).unwrap();
+        let sounds = note.notes[0].pitch().unwrap().midi();
+        assert_eq!(midi - sounds, if at < f(13, 2) { 0 } else { 5 });
+    }
+    // The bar after it has the key at its start only if a line starts there.
+    assert_eq!(verse[7].staff_keys, [-1]);
+    assert_eq!(verse[7].new_keys, [false]);
+    assert_eq!(verse[7].in_use[0].name, "Alto Flute");
+}
+
+#[test]
+fn a_new_clef_stands_before_the_new_key() {
+    let f = notare_model::Fraction::new;
+    let mut score = winter_roads();
+    let intro = score.sections.get_mut("sec-intro").unwrap();
+    let cello = |at, name: &str| notare_model::InstrumentChange {
+        instrument: "i-vc".into(),
+        ..change(at, name)
+    };
+    intro.instrument_changes = vec![cello(f(1, 1), "Bass Clarinet"), cello(f(5, 2), "Cello")];
+    let clefs = [
+        (f(1, 1), notare_model::Clef::Treble),
+        (f(5, 2), notare_model::Clef::Bass),
+    ];
+    intro.staves["s-vc"].clef_changes = clefs
+        .map(|(at, clef)| notare_model::ClefChange {
+            at,
+            clef,
+            extra: Default::default(),
+        })
+        .to_vec();
+    let (_, map) = crate::layout_for_editor(&score, &part("i-vc"));
+    for (at, _) in clefs {
+        let find = |what: MarkRef| {
+            let found = map.marks.iter().find(|m| m.entry == 0 && m.what == what);
+            found.unwrap_or_else(|| panic!("{what:?}"))
+        };
+        let (clef, key) = (find(MarkRef::Clef(at)), find(MarkRef::Key(at)));
+        assert!(clef.right <= key.left, "{at:?}");
+        let bar = map
+            .bars
+            .iter()
+            .rfind(|b| b.entry == 0 && b.start <= at)
+            .unwrap();
+        assert!(key.right <= bar.x(at), "{at:?}");
+        assert!(clef.left >= bar.left, "{at:?}");
+    }
+}

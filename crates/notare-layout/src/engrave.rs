@@ -353,13 +353,11 @@ pub(crate) fn engrave_staff(
                 });
             }
             hx += bar.clef_lead;
-            if bar.show_key {
-                let k = bar.staff_keys[staff_index];
-                if k != 0 || bars[b - 1].staff_keys[staff_index] != 0 {
-                    out.selectable(bar.entry_index, MarkRef::Key(bar.start()), |o| {
-                        hx = draw_key(o, k, clef_here, hx) + 0.8;
-                    });
-                }
+            let k = bar.staff_keys[staff_index];
+            if bar.new_keys[staff_index] && (k != 0 || bars[b - 1].staff_keys[staff_index] != 0) {
+                out.selectable(bar.entry_index, MarkRef::Key(bar.start()), |o| {
+                    hx = draw_key(o, k, clef_here, hx) + 0.8;
+                });
             }
             if bar.show_time && !staff.frets_only() {
                 out.selectable(bar.entry_index, MarkRef::Time(bar.start()), |o| {
@@ -376,36 +374,21 @@ pub(crate) fn engrave_staff(
             out.barlines.push((x0 - 0.55 - THIN / 2.0, x0 + THIN / 2.0));
         }
         // Clef and key changes inside the bar.
-        let content = bar.section.staves.get(&staff.staff.id);
-        if let Some(content) = content.filter(|_| !staff.is_tab()) {
-            for change in &content.clef_changes {
-                if change.at >= bar.start()
-                    && change.at < bar.end()
-                    && !change.at.is_zero()
-                    && !matches!(change.clef, Clef::Other(_))
-                {
-                    let cx = line.x(bars, b, change.at) - 2.8;
-                    out.selectable(bar.entry_index, MarkRef::Clef(change.at), |o| {
-                        draw_clef(o, change.clef, cx, CLEF_CHANGE);
-                    });
-                }
-            }
+        let keys = staff.keys_inside(bar, options);
+        for (at, clef) in staff.clefs_inside(bar, staff_index) {
+            let key = keys.iter().find(|k| k.0 == at);
+            let room = key.map_or(0.0, |k| key_width(k.1) + 1.0);
+            let cx = line.x(bars, b, at) - room - 2.8;
+            out.selectable(bar.entry_index, MarkRef::Clef(at), |o| {
+                draw_clef(o, clef, cx, CLEF_CHANGE);
+            });
         }
-        for change in &bar.section.key_changes {
-            if !staff.is_pitched() {
-                break;
-            }
-            if change.at > bar.start() && change.at < bar.end() {
-                let k = crate::prepare::shown_key(
-                    &change.key,
-                    crate::prepare::display_interval(bar.section, staff.inst, options),
-                );
-                let clef_here = staff.clef_at(bar.section, change.at);
-                let kx = line.x(bars, b, change.at) - key_width(k) - 1.0;
-                out.selectable(bar.entry_index, MarkRef::Key(change.at), |o| {
-                    draw_key(o, k, clef_here, kx);
-                });
-            }
+        for (at, k) in keys {
+            let clef_here = staff.clef_at(bar.section, at);
+            let kx = line.x(bars, b, at) - key_width(k) - 1.0;
+            out.selectable(bar.entry_index, MarkRef::Key(at), |o| {
+                draw_key(o, k, clef_here, kx);
+            });
         }
 
         out.entry = bar.entry_index;

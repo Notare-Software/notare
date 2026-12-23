@@ -41,7 +41,7 @@ impl Template {
 }
 
 /// The instrument names [`instrument`] knows, in menu order.
-pub const INSTRUMENTS: [&str; 24] = [
+pub const INSTRUMENTS: [&str; 34] = [
     "Voice",
     "Soprano",
     "Alto",
@@ -62,11 +62,156 @@ pub const INSTRUMENTS: [&str; 24] = [
     "Viola",
     "Cello",
     "Flute",
+    "Piccolo",
+    "Alto Flute",
+    "Oboe",
+    "English Horn",
     "Clarinet in Bb",
+    "Clarinet in A",
+    "Bass Clarinet",
+    "Soprano Saxophone",
     "Alto Saxophone",
+    "Tenor Saxophone",
+    "Baritone Saxophone",
     "Trumpet in Bb",
+    "Flugelhorn",
     "Trombone",
 ];
+
+/// The instruments the player of `player` can change to, by name: their own
+/// first, to go back to it, then those of [`INSTRUMENTS`] with as many
+/// staves, its own family before the others. None for an instrument with a
+/// tab or drum staff.
+pub fn changes_for(player: &Instrument) -> Vec<String> {
+    if !edit::can_change(player, player) {
+        return Vec::new();
+    }
+    let family = |i: &Instrument| {
+        let kind = i.instrument_type.as_deref().unwrap_or_default();
+        kind.split('.').next().unwrap_or_default().to_owned()
+    };
+    let own = family(player);
+    let mut others: Vec<(bool, &str)> = INSTRUMENTS
+        .iter()
+        .filter_map(|name| Some((*name, instrument(name)?)))
+        .filter(|(_, i)| edit::can_change(player, i) && i.instrument_type != player.instrument_type)
+        .map(|(name, i)| (family(&i) != own, name))
+        .collect();
+    others.sort_by_key(|(other_family, _)| *other_family);
+    let others = others.into_iter().map(|(_, name)| name.to_owned());
+    std::iter::once(player.name.clone()).chain(others).collect()
+}
+
+/// An instrument's type, short name, clefs, transposition (diatonic,
+/// chromatic), GM program, and whether it shows Chord Symbols.
+type Spec = (
+    &'static str,
+    &'static str,
+    &'static [Clef],
+    Option<(i32, i32)>,
+    u8,
+    bool,
+);
+
+/// The woodwind and brass instruments.
+fn wind(name: &str) -> Option<Spec> {
+    use Clef::*;
+    Some(match name {
+        "Flute" => ("wind.flute", "Fl.", &[Treble], None, 73, false),
+        "Piccolo" => ("wind.piccolo", "Picc.", &[Treble], Some((7, 12)), 72, false),
+        "Alto Flute" => (
+            "wind.flute.alto",
+            "A. Fl.",
+            &[Treble],
+            Some((-3, -5)),
+            73,
+            false,
+        ),
+        "Oboe" => ("wind.oboe", "Ob.", &[Treble], None, 68, false),
+        "English Horn" => (
+            "wind.englishhorn",
+            "E. Hn.",
+            &[Treble],
+            Some((-4, -7)),
+            69,
+            false,
+        ),
+        "Clarinet in A" => (
+            "wind.clarinet.a",
+            "Cl.",
+            &[Treble],
+            Some((-2, -3)),
+            71,
+            false,
+        ),
+        "Bass Clarinet" => (
+            "wind.clarinet.bass",
+            "B. Cl.",
+            &[Treble],
+            Some((-8, -14)),
+            71,
+            false,
+        ),
+        "Soprano Saxophone" => (
+            "wind.sax.soprano",
+            "S. Sax.",
+            &[Treble],
+            Some((-1, -2)),
+            64,
+            false,
+        ),
+        "Tenor Saxophone" => (
+            "wind.sax.tenor",
+            "T. Sax.",
+            &[Treble],
+            Some((-8, -14)),
+            66,
+            false,
+        ),
+        "Baritone Saxophone" => (
+            "wind.sax.baritone",
+            "B. Sax.",
+            &[Treble],
+            Some((-12, -21)),
+            67,
+            false,
+        ),
+        "Flugelhorn" => (
+            "brass.flugelhorn",
+            "Flug.",
+            &[Treble],
+            Some((-1, -2)),
+            56,
+            false,
+        ),
+        "Clarinet in Bb" => (
+            "wind.clarinet.bflat",
+            "Cl.",
+            &[Treble],
+            Some((-1, -2)),
+            71,
+            false,
+        ),
+        "Alto Saxophone" => (
+            "wind.sax.alto",
+            "A. Sax.",
+            &[Treble],
+            Some((-5, -9)),
+            65,
+            false,
+        ),
+        "Trumpet in Bb" => (
+            "brass.trumpet.bflat",
+            "Tpt.",
+            &[Treble],
+            Some((-1, -2)),
+            56,
+            false,
+        ),
+        "Trombone" => ("brass.trombone", "Tbn.", &[Bass], None, 57, false),
+        _ => return None,
+    })
+}
 
 /// An instrument by name, with its staves, clefs and transposition. Ids are
 /// left empty; [`Command::AddInstrument`] fills them in.
@@ -75,15 +220,6 @@ pub fn instrument(name: &str) -> Option<Instrument> {
         return Some(instrument);
     }
     use Clef::*;
-    // (type, short name, clefs, transposition (diatonic, chromatic), GM program, chords)
-    type Spec = (
-        &'static str,
-        &'static str,
-        &'static [Clef],
-        Option<(i32, i32)>,
-        u8,
-        bool,
-    );
     let (kind, short, clefs, transposition, program, chords): Spec = match name {
         "Voice" => ("voice", "V.", &[Treble], None, 52, true),
         "Soprano" => ("voice.soprano", "S.", &[Treble], None, 52, false),
@@ -113,33 +249,7 @@ pub fn instrument(name: &str) -> Option<Instrument> {
         "Violin" => ("strings.violin", "Vln.", &[Treble], None, 40, false),
         "Viola" => ("strings.viola", "Vla.", &[Alto], None, 41, false),
         "Cello" => ("strings.cello", "Vc.", &[Bass], None, 42, false),
-        "Flute" => ("wind.flute", "Fl.", &[Treble], None, 73, false),
-        "Clarinet in Bb" => (
-            "wind.clarinet.bflat",
-            "Cl.",
-            &[Treble],
-            Some((-1, -2)),
-            71,
-            false,
-        ),
-        "Alto Saxophone" => (
-            "wind.sax.alto",
-            "A. Sax.",
-            &[Treble],
-            Some((-5, -9)),
-            65,
-            false,
-        ),
-        "Trumpet in Bb" => (
-            "brass.trumpet.bflat",
-            "Tpt.",
-            &[Treble],
-            Some((-1, -2)),
-            56,
-            false,
-        ),
-        "Trombone" => ("brass.trombone", "Tbn.", &[Bass], None, 57, false),
-        _ => return None,
+        _ => wind(name)?,
     };
     Some(Instrument {
         id: String::new(),

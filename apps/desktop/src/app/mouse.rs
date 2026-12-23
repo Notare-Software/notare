@@ -172,8 +172,9 @@ impl Editor {
             let marking = crate::popovers::marking(hit);
             self.input.cursor.clear_selection();
             // A Chord Symbol is over several instruments. The one that was
-            // clicked is the one whose diagram is changed.
-            if let Marking::Chord(at) = marking {
+            // clicked is the one whose diagram is changed. A change of
+            // instrument is replaced where it stands.
+            if let Marking::Chord(at) | Marking::Instrument(_, at) = marking {
                 self.input.cursor.caret = Some(Caret {
                     loc: Loc {
                         section: block.section.clone(),
@@ -303,7 +304,7 @@ impl Editor {
                 let pitch = self.spelled(&caret, pitch);
                 let stored = self
                     .input
-                    .to_stored(self.doc.score(), &caret.loc.staff, pitch);
+                    .to_stored(self.doc.score(), &caret.loc, caret.at, pitch);
                 self.apply(Command::AddPitch {
                     section: section.to_owned(),
                     event: event.clone(),
@@ -318,7 +319,7 @@ impl Editor {
             let pitch = self.spelled(&caret, pitch);
             let stored = self
                 .input
-                .to_stored(self.doc.score(), &caret.loc.staff, pitch);
+                .to_stored(self.doc.score(), &caret.loc, caret.at, pitch);
             let dur = self.input.value();
             if let Some(out) = self.apply(Command::PlaceEvent {
                 loc: caret.loc.clone(),

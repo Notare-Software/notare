@@ -115,6 +115,7 @@ fn entries(name: &str) -> Vec<Entry> {
             C(ChordSymbol),
             C(ChordDiagram),
             C(RehearsalMark),
+            C(ChangeInstrument),
             C(StaffText),
             C(SystemText),
             Line,

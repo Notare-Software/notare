@@ -48,7 +48,7 @@ mod tuplets;
 pub use action::Action;
 pub use drums::{DrumState, drum_near, written_drums};
 pub use finale::ArticulationKey;
-pub use gallery::{Gallery, gallery_items};
+pub use gallery::Gallery;
 pub use note_marks::NoteMark;
 pub use passage::{Clip, Range};
 pub use popover::{Marking, Popover, key_label, next_mark, time_text};
@@ -467,37 +467,43 @@ impl NoteInput {
         Ok(Effect::State)
     }
 
-    /// The transposition shown for a staff (written = shown).
-    fn shown(&self, score: &Score, staff: &str) -> Option<Transposition> {
+    /// The transposition shown for a staff at a position in a section
+    /// (written = shown): that of the instrument in use there.
+    fn shown(&self, score: &Score, loc: &Loc, at: Fraction) -> Option<Transposition> {
         if !self.prefs.instrument_pitch {
             return None;
         }
-        score
-            .staff(staff)
-            .and_then(|(i, _)| i.transposition.as_deref().copied())
+        let (player, _) = score.staff(&loc.staff)?;
+        match score.sections.get(&loc.section) {
+            Some(section) => section.instrument_at(player, at).transposition,
+            None => player.transposition.as_deref().copied(),
+        }
     }
 
     /// Converts a stored (concert) pitch to the pitch shown on a staff.
-    pub fn to_shown(&self, score: &Score, staff: &str, pitch: Pitch) -> Pitch {
-        match self.shown(score, staff) {
+    pub fn to_shown(&self, score: &Score, loc: &Loc, at: Fraction, pitch: Pitch) -> Pitch {
+        match self.shown(score, loc, at) {
             Some(t) => transpose::transpose_pitch(pitch, transpose::written_interval(t)),
             None => pitch,
         }
     }
 
     /// Converts a pitch as shown on a staff to stored (concert) pitch.
-    pub fn to_stored(&self, score: &Score, staff: &str, pitch: Pitch) -> Pitch {
-        match self.shown(score, staff) {
+    pub fn to_stored(&self, score: &Score, loc: &Loc, at: Fraction, pitch: Pitch) -> Pitch {
+        match self.shown(score, loc, at) {
             Some(t) => transpose::transpose_pitch(pitch, t),
             None => pitch,
         }
     }
 
     /// The key shown on a staff at a position.
-    pub fn shown_key(&self, score: &Score, section: &Section, staff: &str, at: Fraction) -> i8 {
+    pub fn shown_key(&self, score: &Score, loc: &Loc, at: Fraction) -> i8 {
+        let Some(section) = score.sections.get(&loc.section) else {
+            return 0;
+        };
         let key = section.whole_key_at(at);
         let fifths = key.fifths;
-        match self.shown(score, staff).filter(|_| !key.open) {
+        match self.shown(score, loc, at).filter(|_| !key.open) {
             Some(t) => transpose::transposed_key(fifths, transpose::written_interval(t)),
             None => fifths,
         }
@@ -618,10 +624,9 @@ impl NoteInput {
         let Some(caret) = self.cursor.caret.clone() else {
             return Ok(Effect::Unhandled);
         };
-        let staff = &caret.loc.staff;
         let stored = shown
             .iter()
-            .map(|p| self.to_stored(doc.score(), staff, *p))
+            .map(|p| self.to_stored(doc.score(), &caret.loc, caret.at, *p))
             .collect();
         let sticky = self.sticky_tuplet(doc, &caret)?;
         let dur = self.entry_value(doc.score(), &caret);
@@ -902,7 +907,7 @@ impl NoteInput {
         let mut moved = None;
         for event in events {
             let (loc, at) = locate(score, &section, &event)?;
-            let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
+            let fifths = self.shown_key(score, &loc, at);
             let e = event_ref(score, &section, &event)?;
             if e.notes.is_empty() {
                 continue;
@@ -914,8 +919,8 @@ impl NoteInput {
                     if only.as_ref().is_some_and(|(_, o)| *o != i) {
                         return pitch;
                     }
-                    let shown = self.to_shown(score, &loc.staff, pitch);
-                    self.to_stored(score, &loc.staff, f(shown, fifths))
+                    let shown = self.to_shown(score, &loc, at, pitch);
+                    self.to_stored(score, &loc, at, f(shown, fifths))
                 })
                 .collect();
             if let Some((id, i)) = &only
@@ -923,7 +928,7 @@ impl NoteInput {
             {
                 moved = new.get(*i).copied();
             }
-            last = new.last().map(|p| self.to_shown(score, &loc.staff, *p));
+            last = new.last().map(|p| self.to_shown(score, &loc, at, *p));
             commands.push(Command::SetPitches {
                 section: section.clone(),
                 event,
@@ -956,11 +961,11 @@ impl NoteInput {
         let reference = e
             .pitches()
             .next_back()
-            .map(|p| self.to_shown(score, &loc.staff, p))
+            .map(|p| self.to_shown(score, &loc, at, p))
             .unwrap_or_else(|| self.middle(score, &loc.staff));
         let dur = e.dur;
         let pitch = self.spell_letter(score, &loc, at, nearest(step, reference));
-        let stored = self.to_stored(score, &loc.staff, pitch);
+        let stored = self.to_stored(score, &loc, at, pitch);
         let out = doc.apply(Command::PlaceEvent {
             loc: loc.clone(),
             at,
@@ -996,10 +1001,10 @@ impl NoteInput {
         let reference = e
             .pitches()
             .next_back()
-            .map(|p| self.to_shown(score, &loc.staff, p))
+            .map(|p| self.to_shown(score, &loc, at, p))
             .unwrap_or_else(|| self.middle(score, &loc.staff));
         let pitch = self.unmarked(score, &loc, at, nearest(step, reference));
-        let stored = self.to_stored(score, &loc.staff, pitch);
+        let stored = self.to_stored(score, &loc, at, pitch);
         let events = self.pieces_of(doc.score(), &section, &event);
         let out = doc.apply(Command::AddPitches {
             section,
@@ -1029,12 +1034,12 @@ impl NoteInput {
         let (Some(low), Some(high)) = (e.pitches().next(), e.pitches().next_back()) else {
             return Ok(Effect::Status("Intervals are added to a note".into()));
         };
-        let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
+        let fifths = self.shown_key(score, &loc, at);
         let steps = i32::from(number) - 1;
-        let from = self.to_shown(score, &loc.staff, if above { high } else { low });
+        let from = self.to_shown(score, &loc, at, if above { high } else { low });
         let pitch = diatonic_shift(from, if above { steps } else { -steps }, fifths);
         let pitch = self.unmarked(score, &loc, at, pitch);
-        let stored = self.to_stored(score, &loc.staff, pitch);
+        let stored = self.to_stored(score, &loc, at, pitch);
         let events = self.pieces_of(doc.score(), &section, &event);
         let out = doc.apply(Command::AddPitches {
             section,
@@ -1317,12 +1322,12 @@ impl NoteInput {
         let reference = self.next.last.unwrap_or_else(|| {
             e.pitches().next_back().map_or_else(
                 || self.middle(score, &caret.loc.staff),
-                |p| self.to_shown(score, &caret.loc.staff, p),
+                |p| self.to_shown(score, &caret.loc, e.at, p),
             )
         });
         let pitch = self.in_octave(step, reference);
         let pitch = self.spell_letter(score, &caret.loc, e.at, pitch);
-        let stored = self.to_stored(score, &caret.loc.staff, pitch);
+        let stored = self.to_stored(score, &caret.loc, e.at, pitch);
         let voice = &section.staves[&caret.loc.staff].voices[caret.loc.voice];
         // Notes tied together are one note to retype.
         let pieces: Vec<notare_model::Event> = if self.prefs.profile.ties_make_one_note() {

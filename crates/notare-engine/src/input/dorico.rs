@@ -324,7 +324,7 @@ impl NoteInput {
                 .and_then(|(s, e)| event_ref(score, &s, &e).ok())
                 .map(|e| {
                     e.pitches()
-                        .map(|p| self.to_shown(score, &caret.loc.staff, p))
+                        .map(|p| self.to_shown(score, &caret.loc, caret.at, p))
                         .collect()
                 })
                 .unwrap_or_default()
@@ -352,7 +352,7 @@ impl NoteInput {
             return Ok(Effect::State);
         }
         if let Some((section, event)) = self.chord_here(score) {
-            let stored = self.to_stored(score, &caret.loc.staff, pitch);
+            let stored = self.to_stored(score, &caret.loc, caret.at, pitch);
             let events = self.pieces_of(score, &section, &event);
             let out = doc.apply(Command::AddPitches {
                 section,

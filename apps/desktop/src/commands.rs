@@ -82,6 +82,9 @@ pub enum Cmd {
     // ---- Instruments
     /// Add an instrument (pick it in the ribbon or the Score panel).
     AddInstrument,
+    /// Change the instrument of the selected staff's player, from here on or
+    /// for the selected passage.
+    ChangeInstrument,
     /// Remove the selected staff's instrument.
     RemoveInstrument,
     /// Move the selected staff's instrument up.
@@ -558,6 +561,7 @@ impl Cmd {
             RedoHistory,
             Palette,
             AddInstrument,
+            ChangeInstrument,
             RemoveInstrument,
             InstrumentUp,
             InstrumentDown,

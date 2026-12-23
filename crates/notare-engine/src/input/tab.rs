@@ -277,7 +277,7 @@ impl NoteInput {
         let (section, at) = (&caret.loc.section, caret.at);
         let stored = edit::fret_pitch(score, section, &tab.staff, at, tab.string, fret)
             .ok_or(EditError::Invalid("there is no such fret"))?;
-        let shown = self.to_shown(score, &caret.loc.staff, stored);
+        let shown = self.to_shown(score, &caret.loc, caret.at, stored);
         self.next.accidental = None;
         if let Some(kind) = self.next.grace {
             return self.type_grace(doc, &caret, shown, kind);
@@ -402,7 +402,7 @@ impl NoteInput {
         let written = self.spell(doc.score(), &caret.loc, caret.at, first);
         let fret = (0..=9).find_map(|octave| {
             let shown = notare_model::Pitch { octave, ..written };
-            let stored = self.to_stored(doc.score(), &caret.loc.staff, shown);
+            let stored = self.to_stored(doc.score(), &caret.loc, caret.at, shown);
             edit::tuning_of(doc.score(), &tab.staff)?.fret_for(tab.string, stored.midi())
         });
         match fret {

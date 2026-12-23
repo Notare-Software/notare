@@ -20,7 +20,8 @@ struct Placed {
     style: TextStyle,
     key: Option<(usize, String)>,
     entry: usize,
-    id: String,
+    /// What it is, if it can be selected.
+    what: Option<MarkRef>,
 }
 
 impl Placed {
@@ -36,16 +37,18 @@ impl Placed {
     /// Draws the text at baseline 0. A word of dynamic letters is centered
     /// on its notehead (rule H5); other words start at the note.
     fn draw(&self, out: &mut Out) {
-        out.selectable(self.entry, MarkRef::Text(self.id.clone()), |o| {
-            match self.kind() {
-                MarkKind::Dynamic => {
-                    let x = self.x + self.head_w / 2.0 - expression_width(&self.text) / 2.0;
-                    draw_expression(o, &self.text, x, 0.0);
-                }
-                MarkKind::Expression => draw_expression(o, &self.text, self.x, 0.0),
-                _ => o.text(&self.text, self.x, 0.0, 1.4, Align::Start, self.style),
+        let draw = |o: &mut Out| match self.kind() {
+            MarkKind::Dynamic => {
+                let x = self.x + self.head_w / 2.0 - expression_width(&self.text) / 2.0;
+                draw_expression(o, &self.text, x, 0.0);
             }
-        });
+            MarkKind::Expression => draw_expression(o, &self.text, self.x, 0.0),
+            _ => o.text(&self.text, self.x, 0.0, 1.4, Align::Start, self.style),
+        };
+        match &self.what {
+            Some(what) => out.selectable(self.entry, what.clone(), draw),
+            None => draw(out),
+        }
     }
 }
 
@@ -173,10 +176,33 @@ impl StaffRows<'_> {
         }
     }
 
+    /// The names where the player changes instrument.
+    fn instrument_names(&self) -> Vec<Placed> {
+        let bars = self.engraver.bars;
+        let on_line = (self.line.from..self.line.to).flat_map(|b| {
+            let names = bars[b].names.iter().map(move |name| (b, name));
+            names.filter(|(_, name)| name.staff == self.staff.staff.id)
+        });
+        on_line
+            .map(|(b, name)| Placed {
+                x: self.line.x(bars, b, name.at),
+                head_w: metrics::NOTEHEAD_BLACK.advance,
+                text: name.text.clone(),
+                style: TextStyle::Technique,
+                key: None,
+                entry: bars[b].entry_index,
+                what: name.stored.then_some(MarkRef::Instrument(name.at)),
+            })
+            .collect()
+    }
+
     /// Text on this staff: Technique and plain text above, Expression
     /// text (dynamics) below, unless placed otherwise.
     fn texts(&self) -> Texts {
-        let mut texts = Texts::default();
+        let mut texts = Texts {
+            above: self.instrument_names(),
+            ..Default::default()
+        };
         for &entry in &self.entries {
             let section = self.engraver.order[entry].section;
             for t in &section.texts {
@@ -222,7 +248,7 @@ impl StaffRows<'_> {
                     },
                     key: key.filter(|_| expression),
                     entry,
-                    id: t.id.clone(),
+                    what: Some(MarkRef::Text(t.id.clone())),
                 };
                 if below {
                     texts.below.push(item);

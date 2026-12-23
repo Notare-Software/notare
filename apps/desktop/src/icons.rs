@@ -9,6 +9,8 @@ use iced::widget::svg;
 pub enum Icon {
     /// Lucide `arrow-down`.
     ArrowDown,
+    /// Lucide `arrow-left-right`.
+    ArrowLeftRight,
     /// Lucide `arrow-up`.
     ArrowUp,
     /// Lucide `bug`.
@@ -153,6 +155,9 @@ impl Icon {
     pub fn bytes(self) -> &'static [u8] {
         match self {
             Icon::ArrowDown => include_bytes!("../icons/lucide/arrow-down.svg"),
+            Icon::ArrowLeftRight => {
+                include_bytes!("../icons/lucide/arrow-left-right.svg")
+            }
             Icon::ArrowUp => include_bytes!("../icons/lucide/arrow-up.svg"),
             Icon::Bug => include_bytes!("../icons/lucide/bug.svg"),
             Icon::Check => include_bytes!("../icons/lucide/check.svg"),
