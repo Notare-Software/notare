@@ -90,8 +90,19 @@ impl Editor {
             marks.hover = self.board.hit(bx, by).map(|h| h.block);
         }
         if let Some((section, marking)) = &self.selected_mark
-            && let Some((bi, m)) = self.mark_box(section, marking)
+            && let Some((bi, mut m)) = self.mark_box(section, marking)
         {
+            // A cue held by one of its ends shows where that would go.
+            if let Some(drag) = self.cue_drag.as_ref().filter(|d| d.marking == *marking)
+                && let Some(strip) = &self.board.blocks[bi].strip
+                && let Some(x) = board::x_of(&strip.map, drag.to)
+            {
+                if drag.end {
+                    m.right = (x - 0.5).max(m.left + 0.5);
+                } else {
+                    m.left = x.min(m.right - 0.5);
+                }
+            }
             marks
                 .ranges
                 .push((bi, m.left - 0.3, m.top - 0.3, m.right + 0.3, m.bottom + 0.3));

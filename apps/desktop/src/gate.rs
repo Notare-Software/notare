@@ -125,7 +125,7 @@ fn value(ed: &mut Editor, n: u8) {
 
 /// Starts note input with a duration: N and the Keypad in Sibelius, Shift+N in
 /// Dorico, just the duration in Finale.
-fn begin(ed: &mut Editor, n: u8) {
+pub(crate) fn begin(ed: &mut Editor, n: u8) {
     if ed.input.prefs.profile == Profile::Sibelius {
         plain(ed, KeyCode::Letter('n'));
     }

@@ -27,6 +27,7 @@ use crate::transpose;
 mod accidentals;
 mod action;
 mod chords;
+mod cues;
 mod dorico;
 mod drums;
 mod finale;
@@ -46,6 +47,7 @@ mod tests;
 mod tuplets;
 
 pub use action::Action;
+pub use cues::{CueReader, cue_of};
 pub use drums::{DrumState, drum_near, written_drums};
 pub use finale::ArticulationKey;
 pub use gallery::Gallery;

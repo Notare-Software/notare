@@ -29,11 +29,6 @@ pub(crate) const BEAM_GAP: f32 = 0.75;
 /// The size of a clef drawn where it changes.
 pub(crate) const CLEF_CHANGE: f32 = 0.75;
 
-/// y of a staff position (half spaces above the bottom line).
-pub(crate) fn y_of(pos: i32) -> f32 {
-    4.0 - pos as f32 * 0.5
-}
-
 /// Where the bars of one line sit.
 #[derive(Debug, Clone)]
 pub(crate) struct LinePlan {
@@ -57,6 +52,23 @@ pub(crate) struct LinePlan {
 }
 
 impl LinePlan {
+    /// The same places in the space of music that is drawn to be made smaller
+    /// by `scale`.
+    pub fn smaller(&self, bars: &[BarPlan<'_>], scale: f32) -> LinePlan {
+        let bar_x = (self.from..self.to).map(|b| {
+            // The room before the notes keeps its width.
+            self.content_x(bars, b) / scale - self.lead(bars, b)
+        });
+        LinePlan {
+            left: self.left / scale,
+            header: self.header / scale,
+            right: self.right / scale,
+            bar_x: bar_x.collect(),
+            stretch: self.stretch.iter().map(|k| k / scale).collect(),
+            ..self.clone()
+        }
+    }
+
     pub fn lead(&self, bars: &[BarPlan<'_>], b: usize) -> f32 {
         if b == self.from { 0.0 } else { bars[b].lead }
     }
@@ -101,6 +113,21 @@ pub(crate) struct EvGeom {
 }
 
 impl EvGeom {
+    /// Drawn smaller by `scale`.
+    pub fn scaled(self, scale: f32) -> EvGeom {
+        EvGeom {
+            x: self.x * scale,
+            head_w: self.head_w * scale,
+            top: self.top * scale,
+            bottom: self.bottom * scale,
+            stem_end: self.stem_end.map(|y| y * scale),
+            stem_from: self.stem_from * scale,
+            left: self.left * scale,
+            right: self.right * scale,
+            ..self
+        }
+    }
+
     /// x of the stem.
     pub fn stem_x(&self) -> f32 {
         if self.centered {
@@ -181,7 +208,7 @@ pub(crate) fn draw_key(out: &mut Out, fifths: i8, clef: Clef, mut x: f32) -> f32
         if pos > highest {
             pos -= 7;
         }
-        out.glyph(glyph, x, y_of(pos));
+        out.glyph(glyph, x, out.y_of(pos));
         x += 1.0;
     }
     x
@@ -306,6 +333,7 @@ pub(crate) fn engrave_staff(
     seqs: &mut [Vec<Seq>; 4],
     tuplets: &mut Vec<TupletMark>,
     options: &crate::Options,
+    cues: Option<&Out>,
 ) {
     let shape = staff.shape();
     if !staff.is_tab() {
@@ -315,7 +343,8 @@ pub(crate) fn engrave_staff(
     let mut gaps = Gaps::new();
     // Opening header.
     let first = &bars[line.from];
-    let clef = staff.clef_at(first.section, first.start());
+    let clef = first.cues[staff_index].clef_before;
+    let clef = clef.unwrap_or_else(|| staff.clef_at(first.section, first.start()));
     let mut x = line.left + 0.6;
     let entry = first.entry_index;
     out.selectable(entry, MarkRef::Clef(first.start()), |o| {
@@ -391,6 +420,11 @@ pub(crate) fn engrave_staff(
             });
         }
 
+        for change in &bar.cues[staff_index].clefs {
+            let cx = change.x(line.x(bars, b, change.at));
+            draw_clef(out, change.clef, cx, CLEF_CHANGE);
+        }
+
         out.entry = bar.entry_index;
         let place = Place {
             bar,
@@ -399,6 +433,8 @@ pub(crate) fn engrave_staff(
             content_x,
             stretch,
             line_index,
+            cue: false,
+            cues,
         };
         if staff.frets_only() {
             draw_frets(out, &place, geoms, &mut gaps);
@@ -441,12 +477,62 @@ struct Place<'e, 'a> {
     content_x: f32,
     stretch: f32,
     line_index: usize,
+    /// It is where the cue notes go, not the staff's own music.
+    cue: bool,
+    /// The cue notes drawn on the line already.
+    cues: Option<&'e Out>,
 }
 
 impl Place<'_, '_> {
     /// x of a position in the bar.
     fn x(&self, at: Fraction) -> f32 {
         self.content_x + self.bar.x_at(at) * self.stretch
+    }
+
+    /// How far the cue notes reach that a rest makes way for.
+    fn beside(&self, ev: &Ev<'_>) -> Option<Beside> {
+        let under = ev.under_cue?;
+        let (x0, x1) = (self.x(ev.at), self.x(ev.at + ev.dur));
+        if under {
+            let y = self.cues?.bottom_in(x0, x1)?;
+            Some(Beside::Under(y))
+        } else {
+            let y = self.cues?.top_in(x0, x1)?;
+            Some(Beside::Over(y))
+        }
+    }
+}
+
+/// Draws the cue notes of one staff on one line, in the space of a smaller
+/// [`Out`].
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn engrave_cues(
+    out: &mut Out,
+    bars: &[BarPlan<'_>],
+    line: &LinePlan,
+    line_index: usize,
+    staff_index: usize,
+    staff: &StaffRef<'_>,
+    geoms: &mut GeomMap,
+    seqs: &mut [Vec<Seq>; 4],
+    tuplets: &mut Vec<TupletMark>,
+) {
+    for (b, bar) in bars.iter().enumerate().take(line.to).skip(line.from) {
+        if bar.cues[staff_index].events.is_empty() {
+            continue;
+        }
+        out.entry = bar.entry_index;
+        let place = Place {
+            bar,
+            staff_index,
+            staff,
+            content_x: line.content_x(bars, b),
+            stretch: line.stretch[b - line.from],
+            line_index,
+            cue: true,
+            cues: None,
+        };
+        draw_voices(out, &place, geoms, seqs, tuplets, &mut Gaps::new());
     }
 }
 
@@ -502,9 +588,14 @@ fn draw_voices(
         content_x,
         stretch,
         line_index,
+        ..
     } = place;
-    let (shape, tab) = (staff.shape(), staff.is_tab());
-    let cell = &bar.cells[staff_index];
+    let (shape, tab) = (staff.shape(), staff.is_tab() && !place.cue);
+    let cell = if place.cue {
+        &bar.cues[staff_index].events
+    } else {
+        &bar.cells[staff_index]
+    };
     let voices = cell.iter().map(|e| e.voice).max().map_or(1, |v| v + 1);
     let multi = voices > 1 && cell.iter().any(|e| e.voice > 0 && !e.is_rest());
     for v in 0..voices.min(4) {
@@ -530,6 +621,7 @@ fn draw_voices(
                     multi,
                     voice: v,
                     line: line_index,
+                    beside: place.beside(ev),
                 };
                 let g = if tab {
                     tab::draw_event(out, ev, x, shape, among, gaps)
@@ -567,10 +659,18 @@ fn draw_voices(
                 id: ev.src.map(|s| s.id.clone()),
                 tied: ties_of(ev, |n| n.tie),
                 ringing: ties_of(ev, |n| n.let_ring && !n.tie),
-                pitches: ev.notes.iter().map(|n| (n.pitch, y_of(n.pos))).collect(),
+                pitches: ev
+                    .notes
+                    .iter()
+                    .map(|n| (n.pitch, out.y_of(n.pos)))
+                    .collect(),
             });
         }
-        place_tuplets(tuplets, line_index, bar, staff, &events, &drawn);
+        // A cue has those of the staff it comes from.
+        let of_staff = |id: &str| place.cue || *id == staff.staff.id;
+        let contents = bar.section.staves.iter().filter(|c| of_staff(c.0));
+        let all = contents.flat_map(|c| &c.1.tuplets);
+        place_tuplets(tuplets, line_index, out.gap, all, &events, &drawn);
     }
 }
 
@@ -651,6 +751,9 @@ fn group_stem_up(events: &[&Ev<'_>], group: &[usize], multi: bool, voice: usize)
     if multi {
         return voice.is_multiple_of(2);
     }
+    if let Some(cue) = events[group[0]].cue {
+        return cue.stems_up;
+    }
     let told = |stem: &dyn Fn(&Ev<'_>) -> Option<StemDirection>| {
         group
             .iter()
@@ -683,6 +786,16 @@ fn group_stem_up(events: &[&Ev<'_>], group: &[usize], multi: bool, voice: usize)
     far < 0
 }
 
+/// The cue notes that a rest stands under or over: the y they reach to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Beside {
+    Under(f32),
+    Over(f32),
+}
+
+/// Between cue notes and the rest beside them.
+const REST_CLEARANCE: f32 = 0.4;
+
 /// Draws a rest, or the rest of a whole bar.
 pub(crate) fn draw_rest(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) -> EvGeom {
     let (value, dots) = note_value(ev.written);
@@ -692,8 +805,25 @@ pub(crate) fn draw_rest(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among:
         (true, true) => -2.0,
         (true, false) => 2.0,
     };
-    let shift = shape.middle() - 2.0 + apart;
-    let hang = shape.whole_rest() + apart;
+    // One beside cue notes is outside of them, on a line of the staff or on
+    // one of its own.
+    let half = value >= Fraction::new(1, 2) && value < Fraction::new(1, 1);
+    let long = ev.whole_bar || value >= Fraction::new(1, 2) && value < Fraction::new(2, 1);
+    let (above, below) = match (long, half) {
+        (true, true) => (0.5, 0.0),
+        (true, false) => (0.0, 0.5),
+        _ => (1.5, 1.5),
+    };
+    let beside = among.beside.map(|side| match side {
+        Beside::Under(y) => (y + REST_CLEARANCE + above).max(3.0).ceil(),
+        Beside::Over(y) => (y - REST_CLEARANCE - below).min(1.0).floor(),
+    });
+    let center = beside.unwrap_or(shape.middle() * out.gap + apart);
+    let hang = beside.unwrap_or(shape.whole_rest() * out.gap + apart);
+    if long && beside.is_some_and(|y| !(0.0..=4.0).contains(&y)) {
+        let width = m::REST_WHOLE.advance;
+        out.line(x - 0.4, hang, x + width + 0.4, hang, LEDGER);
+    }
     if ev.whole_bar {
         out.glyph(m::REST_WHOLE, x, hang);
         return EvGeom {
@@ -712,33 +842,33 @@ pub(crate) fn draw_rest(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among:
         };
     }
     let (g, y) = match value {
-        v if v >= Fraction::new(2, 1) => (m::REST_BREVE, 2.0),
-        v if v >= Fraction::new(1, 1) => (m::REST_WHOLE, hang - shift),
-        v if v >= Fraction::new(1, 2) => (m::REST_HALF, 2.0),
-        v if v >= Fraction::new(1, 4) => (m::REST_QUARTER, 2.0),
-        v if v >= Fraction::new(1, 8) => (m::REST_8TH, 2.0),
-        v if v >= Fraction::new(1, 16) => (m::REST_16TH, 2.0),
-        v if v >= Fraction::new(1, 32) => (m::REST_32ND, 2.0),
-        v if v >= Fraction::new(1, 64) => (m::REST_64TH, 2.0),
-        _ => (m::REST_128TH, 2.0),
+        v if v >= Fraction::new(2, 1) => (m::REST_BREVE, center),
+        v if v >= Fraction::new(1, 1) => (m::REST_WHOLE, hang),
+        v if v >= Fraction::new(1, 2) => (m::REST_HALF, center),
+        v if v >= Fraction::new(1, 4) => (m::REST_QUARTER, center),
+        v if v >= Fraction::new(1, 8) => (m::REST_8TH, center),
+        v if v >= Fraction::new(1, 16) => (m::REST_16TH, center),
+        v if v >= Fraction::new(1, 32) => (m::REST_32ND, center),
+        v if v >= Fraction::new(1, 64) => (m::REST_64TH, center),
+        _ => (m::REST_128TH, center),
     };
-    out.glyph(g, x, y + shift);
+    out.glyph(g, x, y);
     for d in 0..dots {
         out.glyph(
             m::AUGMENTATION_DOT,
             x + g.advance + 0.4 + d as f32 * 0.5,
-            1.5 + shift,
+            center - 0.5 * out.gap,
         );
     }
     EvGeom {
         line: among.line,
         x,
         head_w: g.advance,
-        top: 1.0 + shift,
-        bottom: 3.0 + shift,
+        top: center - 1.0,
+        bottom: center + 1.0,
         stem_up: among.up,
         stem_end: None,
-        stem_from: 1.0 + shift,
+        stem_from: center - 1.0,
         left: x,
         right: x
             + g.advance
@@ -830,30 +960,35 @@ fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) ->
         flipped_prev = second;
         prev = Some(pos);
         if let Some(head) = head {
-            out.glyph(head, hx, y_of(pos));
+            out.glyph(head, hx, out.y_of(pos));
         }
         // Ledger lines.
         let (first, last) = (shape.bottom_pos(), shape.top_pos());
         for p in (pos..=first - 2).filter(|p| (p - first) % 2 == 0) {
-            out.line(hx - 0.4, y_of(p), hx + own_w + 0.4, y_of(p), LEDGER);
+            out.line(hx - 0.4, out.y_of(p), hx + own_w + 0.4, out.y_of(p), LEDGER);
         }
         for p in (last + 2..=pos).step_by(2) {
-            out.line(hx - 0.4, y_of(p), hx + own_w + 0.4, y_of(p), LEDGER);
+            out.line(hx - 0.4, out.y_of(p), hx + own_w + 0.4, out.y_of(p), LEDGER);
         }
         if slash {
             continue;
         }
         let note = ev.notes[i];
         if note.ghost {
-            out.glyph(m::HEAD_PAREN_LEFT, hx - 0.4, y_of(pos));
-            out.glyph(m::HEAD_PAREN_RIGHT, hx + own_w + 0.1, y_of(pos));
+            out.glyph(m::HEAD_PAREN_LEFT, hx - 0.4, out.y_of(pos));
+            out.glyph(m::HEAD_PAREN_RIGHT, hx + own_w + 0.1, out.y_of(pos));
         }
         if let Some(src) = ev.src {
             out.heads.push(crate::out::Head {
                 entry: out.entry,
                 event: src.id.clone(),
                 note: note.index,
-                rect: crate::out::Rect::new(hx, hx + own_w, y_of(pos) - 0.5, y_of(pos) + 0.5),
+                rect: crate::out::Rect::new(
+                    hx,
+                    hx + own_w,
+                    out.y_of(pos) - 0.5,
+                    out.y_of(pos) + 0.5,
+                ),
             });
         }
         if let Some((alter, courtesy)) = note.accidental {
@@ -871,7 +1006,7 @@ fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) ->
             }
             last_acc_pos = Some(pos);
             let mut ax = event_x - ghost - 0.25 - g.advance - acc_column as f32 * 1.0;
-            let y = y_of(pos);
+            let y = out.y_of(pos);
             if courtesy {
                 ax -= m::PAREN_RIGHT.advance;
                 out.glyph(m::PAREN_RIGHT, ax + g.advance, y);
@@ -892,20 +1027,20 @@ fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) ->
             out.glyph(
                 m::AUGMENTATION_DOT,
                 x + head_w + ghost + 0.4 + d as f32 * 0.5,
-                y_of(dp),
+                out.y_of(dp),
             );
         }
     }
 
-    let top = y_of(highest);
-    let bottom = y_of(lowest);
+    let top = out.y_of(highest);
+    let bottom = out.y_of(lowest);
     let has_stem = value < Fraction::new(1, 1)
         && !(slash && value >= Fraction::new(1, 4))
         && stem_of(ev) != Some(StemDirection::None);
     let stem_from = {
         let at = if up { lowest } else { highest };
         let note = ev.notes.iter().find(|n| n.pos == at);
-        y_of(at) + note.map_or(0.0, |n| stem_offset(n.head, up))
+        out.y_of(at) + note.map_or(0.0, |n| stem_offset(n.head, up))
     };
     let mut stem_end = None;
     if has_stem && !beamed {
@@ -921,12 +1056,8 @@ fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) ->
             (x + STEM / 2.0, bottom + len)
         };
         // Stems reach the middle line from notes far outside the staff.
-        if up && to > 2.0 {
-            to = 2.0;
-        }
-        if !up && to < 2.0 {
-            to = 2.0;
-        }
+        let middle = out.middle();
+        to = if up { to.min(middle) } else { to.max(middle) };
         out.line(sx, stem_from, sx, to, STEM);
         draw_flags(out, flags, up, sx, to);
         stem_end = Some(to);
@@ -1096,7 +1227,7 @@ pub(crate) fn flag_count(value: Fraction) -> u32 {
 fn draw_grace(out: &mut Out, grace: &Ev<'_>, x: f32) {
     const S: f32 = 0.6;
     for note in &grace.notes {
-        let y = y_of(note.pos);
+        let y = out.y_of(note.pos);
         out.glyph_scaled(m::NOTEHEAD_BLACK, x, y, S);
         if let Some((alter, _)) = note.accidental {
             let g = match alter {
@@ -1111,8 +1242,8 @@ fn draw_grace(out: &mut Out, grace: &Ev<'_>, x: f32) {
     }
     if let Some(top) = grace.notes.iter().map(|n| n.pos).max() {
         let sx = x + m::NOTEHEAD_BLACK.advance * S - 0.04;
-        let y0 = y_of(grace.notes.iter().map(|n| n.pos).min().unwrap_or(top));
-        let y1 = y_of(top) - 2.5;
+        let y0 = out.y_of(grace.notes.iter().map(|n| n.pos).min().unwrap_or(top));
+        let y1 = out.y_of(top) - 2.5;
         out.line(sx, y0, sx, y1, 0.1);
         out.glyph_scaled(m::FLAG_8TH_UP, sx - 0.05, y1, S);
         if grace.src.and_then(|s| s.grace) == Some(notare_model::Grace::Acciaccatura) {
@@ -1186,13 +1317,14 @@ fn draw_beams(
         y1 += shift;
     }
     // Keep beams near the middle line.
-    if up && y0.max(y1) > 2.0 {
-        let d = y0.max(y1) - 2.0;
+    let middle = out.middle();
+    if up && y0.max(y1) > middle {
+        let d = y0.max(y1) - middle;
         y0 -= d;
         y1 -= d;
     }
-    if !up && y0.min(y1) < 2.0 {
-        let d = 2.0 - y0.min(y1);
+    if !up && y0.min(y1) < middle {
+        let d = middle - y0.min(y1);
         y0 += d;
         y1 += d;
     }
@@ -1294,11 +1426,11 @@ fn draw_after(out: &mut Out, ev: &Ev<'_>, g: &EvGeom) {
         };
         if put_above_for(art, g) {
             // Keep marks out of staff lines: sit them in a space.
-            let y = snap_space(near_above, true);
+            let y = snap_space(near_above, true, out.gap);
             out.glyph(ga, center - ga.advance / 2.0, y);
             near_above = y - 1.0;
         } else {
-            let y = snap_space(near_below, false);
+            let y = snap_space(near_below, false, out.gap);
             out.glyph(gb, center - gb.advance / 2.0, y);
             near_below = y + 1.0;
         }
@@ -1316,9 +1448,10 @@ fn put_above_for(art: &Articulation, g: &EvGeom) -> bool {
     }
 }
 
-fn snap_space(y: f32, up: bool) -> f32 {
-    if (0.0..=4.0).contains(&y) {
-        let s = (y - 0.5).round() + 0.5;
+/// The middle of the space at `y`, on a staff with its lines `gap` apart.
+fn snap_space(y: f32, up: bool, gap: f32) -> f32 {
+    if (0.0..=4.0 * gap).contains(&y) {
+        let s = ((y / gap - 0.5).round() + 0.5) * gap;
         if up { s.min(y) } else { s.max(y) }
     } else {
         y
@@ -1366,18 +1499,16 @@ impl TupletMark {
     }
 }
 
-fn place_tuplets(
+/// Places the tuplets of one voice, on a staff with its lines `gap` apart.
+fn place_tuplets<'a>(
     marks: &mut Vec<TupletMark>,
     line: usize,
-    bar: &BarPlan<'_>,
-    staff: &StaffRef<'_>,
+    gap: f32,
+    tuplets: impl Iterator<Item = &'a notare_model::Tuplet>,
     events: &[&Ev<'_>],
     drawn: &[Option<EvGeom>],
 ) {
-    let Some(content) = bar.section.staves.get(&staff.staff.id) else {
-        return;
-    };
-    for tuplet in &content.tuplets {
+    for tuplet in tuplets {
         let idx = |id: &str| {
             events
                 .iter()
@@ -1407,7 +1538,7 @@ fn place_tuplets(
         let mut y = if up {
             edge(&ga).min(edge(&gb)).min(-1.2)
         } else {
-            edge(&ga).max(edge(&gb)).max(5.2)
+            edge(&ga).max(edge(&gb)).max(4.0 * gap + 1.2)
         };
         for g in drawn[a..=b].iter().flatten() {
             {
@@ -1474,6 +1605,8 @@ mod tests {
             }],
             graces: Vec::new(),
             tremolo_to_next: None,
+            cue: None,
+            under_cue: None,
         }
     }
 

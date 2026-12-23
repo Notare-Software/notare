@@ -92,6 +92,7 @@ fn shortcut(cmd: Cmd) -> Option<String> {
         NoteTools => shift('i'),
         Fingering => shift('f'),
         Tremolos => shift('r'),
+        Cue => shift('u'),
         Stress => "{".into(),
         Unstress if cfg!(target_os = "macos") => "\"".into(),
         Unstress => "@".into(),

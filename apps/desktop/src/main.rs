@@ -11,6 +11,7 @@ mod board;
 #[cfg(test)]
 mod cheat_sheet;
 mod commands;
+mod cues;
 mod diagrams;
 mod drums;
 mod files;

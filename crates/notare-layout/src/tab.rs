@@ -6,7 +6,7 @@ use notare_engine::transpose::transpose_pitch;
 use notare_model::{Articulation, Event, Fraction, Notehead, Pitch, StemDirection, Tuning};
 
 use crate::display::{Align, TextStyle};
-use crate::engrave::{EvGeom, STEM, draw_flags, draw_rest, flag_count, y_of};
+use crate::engrave::{Beside, EvGeom, STEM, draw_flags, draw_rest, flag_count};
 use crate::metrics::{self as m, GlyphMetrics};
 use crate::out::{Head, Out, Rect};
 use crate::prepare::{DNote, Ev, NOTEHEAD, StaffRef, head_width, note_value};
@@ -167,7 +167,7 @@ fn draw_numbers(out: &mut Out, ev: &Ev<'_>, center: f32, size: f32, gaps: &mut G
         let Some(label) = label(note, harmonic) else {
             continue;
         };
-        let (y, w) = (y_of(note.pos), label_width(&label, size));
+        let (y, w) = (out.y_of(note.pos), label_width(&label, size));
         let half = w / 2.0;
         widest = widest.max(w);
         out.text(
@@ -221,11 +221,11 @@ pub(crate) fn draw_frets(
         line,
         x: center - w / 2.0,
         head_w: w,
-        top: y_of(top),
-        bottom: y_of(bottom),
+        top: out.y_of(top),
+        bottom: out.y_of(bottom),
         stem_up: false,
         stem_end: None,
-        stem_from: y_of(bottom),
+        stem_from: out.y_of(bottom),
         centered: true,
         left: left.min(center - w / 2.0),
         right: center + w / 2.0,
@@ -251,6 +251,8 @@ pub(crate) struct Among {
     pub multi: bool,
     pub voice: usize,
     pub line: usize,
+    /// The cue notes a rest makes way for.
+    pub beside: Option<Beside>,
 }
 
 /// Draws an event of a tab staff that shows the rhythm: its frets, and the
@@ -340,7 +342,7 @@ mod tests {
         for string in 1..=12u8 {
             let pos = string_pos(string);
             assert_eq!(string_at(pos), usize::from(string) - 1);
-            assert!((y_of(pos) - f32::from(string - 1) * STRING_GAP).abs() < 1e-6);
+            assert!((Out::default().y_of(pos) - f32::from(string - 1) * STRING_GAP).abs() < 1e-6);
         }
     }
 

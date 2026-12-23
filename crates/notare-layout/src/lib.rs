@@ -9,6 +9,9 @@
 
 mod bar_rests;
 mod check;
+#[cfg(test)]
+mod cue_tests;
+mod cues;
 mod curves;
 pub mod diagram;
 mod display;
@@ -105,6 +108,10 @@ pub struct Options {
     /// Draw the empty bars of a part as multi-bar rests. Only when `target` is
     /// an instrument; the full score and views always show every bar.
     pub multi_bar_rests: bool,
+    /// Show where the cues are, as labels over the bars they are in, and leave
+    /// their notes out: for the editor.
+    #[serde(skip)]
+    pub cue_labels: bool,
 }
 
 impl Default for Options {
@@ -119,6 +126,7 @@ impl Default for Options {
             zoom: None,
             staff_space: None,
             multi_bar_rests: true,
+            cue_labels: false,
         }
     }
 }

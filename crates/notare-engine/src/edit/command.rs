@@ -637,6 +637,43 @@ pub enum Command {
         /// Line id.
         id: String,
     },
+    /// Shows the music of one staff to the player of another, as cue notes
+    /// over their rests. One that meets a cue from the same staff makes that
+    /// cue longer.
+    AddCue {
+        /// Section id.
+        section: String,
+        /// The staff of the player who reads the cue.
+        staff: String,
+        /// The staff the music is on.
+        from: String,
+        /// Where the cue starts.
+        at: Fraction,
+        /// How much of the music it shows.
+        dur: Fraction,
+    },
+    /// Makes a cue show another stretch of the same staff.
+    SetCueRange {
+        /// Section id.
+        section: String,
+        /// The staff of the player who reads the cue.
+        staff: String,
+        /// Cue id.
+        id: String,
+        /// Where the cue starts.
+        at: Fraction,
+        /// How much of the music it shows.
+        dur: Fraction,
+    },
+    /// Removes a cue.
+    RemoveCue {
+        /// Section id.
+        section: String,
+        /// The staff of the player who reads the cue.
+        staff: String,
+        /// Cue id.
+        id: String,
+    },
     /// Moves the end of a line to another event (a line growing as notes
     /// are typed).
     SetLineEnd {
@@ -950,6 +987,9 @@ impl Command {
             AddLine { .. } => "Line",
             RemoveLine { .. } => "Delete line",
             SetLineEnd { .. } => "Line",
+            AddCue { .. } => "Add cue",
+            SetCueRange { .. } => "Change cue",
+            RemoveCue { .. } => "Delete cue",
             SetClefChange { .. } => "Clef",
             AddBar { .. } | InsertBar { .. } | InsertIrregularBar { .. } => "Add bar",
             DeleteBars { .. } => "Delete bars",

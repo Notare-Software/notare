@@ -19,6 +19,7 @@ use notare_model::{
 
 use crate::Options;
 use crate::bar_rests::{self, BarRest};
+use crate::cues::{self, CueBar, InCue};
 use crate::instruments::{self, InstrumentName};
 use crate::tab::{self, Fret};
 use crate::text::text_width;
@@ -176,9 +177,31 @@ pub(crate) struct Ev<'a> {
     pub graces: Vec<Ev<'a>>,
     /// The strokes of a tremolo between this event and the next one.
     pub tremolo_to_next: Option<u8>,
+    /// The cue it is in, for a small note.
+    pub cue: Option<InCue>,
+    /// For a rest beside cue notes: whether it stands under them.
+    pub under_cue: Option<bool>,
 }
 
 impl Ev<'_> {
+    /// A rest that only fills a gap.
+    pub fn rest(at: Fraction, dur: Fraction, whole_bar: bool) -> Self {
+        Ev {
+            at,
+            dur,
+            written: dur,
+            voice: 0,
+            src: None,
+            whole_bar,
+            slash: false,
+            notes: Vec::new(),
+            graces: Vec::new(),
+            tremolo_to_next: None,
+            cue: None,
+            under_cue: None,
+        }
+    }
+
     pub fn is_rest(&self) -> bool {
         self.notes.is_empty() && !self.slash
     }
@@ -257,6 +280,8 @@ pub(crate) struct BarPlan<'a> {
     pub rest: Option<BarRest>,
     /// Events per shown staff.
     pub cells: Vec<Vec<Ev<'a>>>,
+    /// The cue notes per shown staff.
+    pub cues: Vec<CueBar<'a>>,
     /// Column positions: (section time, x from the content start). The last
     /// column is the bar end.
     pub cols: Vec<(Fraction, f32)>,
@@ -327,7 +352,7 @@ impl BarPlan<'_> {
 
     /// True when every shown event on the staff is a rest.
     pub fn staff_empty(&self, staff: usize) -> bool {
-        self.cells[staff].iter().all(|e| e.is_rest())
+        self.cues[staff].events.is_empty() && self.cells[staff].iter().all(|e| e.is_rest())
     }
 }
 
@@ -419,12 +444,45 @@ pub(crate) fn note_value(written: Fraction) -> (Fraction, u32) {
 
 /// The alteration in force for each (transposition, step, octave): the player
 /// of another instrument has not seen the accidentals before it.
-type Accidentals = HashMap<(i32, i32, i8), i8>;
+pub(crate) type Accidentals = HashMap<(i32, i32, i8), i8>;
 
-struct Builder<'o> {
-    options: &'o Options,
-    /// Per (staff, voice): written pitches tied from the previous event.
+pub(crate) struct Builder<'o> {
+    pub options: &'o Options,
+    /// Cues show their notes: only in a player's own part.
+    pub cue_notes: bool,
+    /// Per (staff, voice): written pitches tied from the previous event. The
+    /// voices of cues come after those of the staff.
     tied: HashMap<(usize, usize), Vec<Pitch>>,
+}
+
+/// What turns stored notes into places on a staff, for its reader.
+#[derive(Clone, Copy)]
+pub(crate) struct Reading<'a> {
+    pub clef: Clef,
+    /// From concert pitch to what the reader sees.
+    pub interval: Transposition,
+    /// The key signature they read, in fifths.
+    pub key: i8,
+    /// The staff with the drum map, which says where drums stand from
+    /// `bottom_pos` up.
+    pub drums: &'a Staff,
+    pub bottom_pos: i32,
+    /// The staff, when it shows frets.
+    pub tab: Option<StaffRef<'a>>,
+}
+
+impl<'a> Reading<'a> {
+    /// How a staff is read at a position.
+    pub fn of(section: &Section, staff: &StaffRef<'a>, options: &Options, at: Fraction) -> Self {
+        Reading {
+            clef: section.clef_at(&staff.staff.id, staff.staff.clef, at),
+            interval: display_interval(section, staff.inst, options, at),
+            key: staff.key_at(section, at, options),
+            drums: staff.staff,
+            bottom_pos: staff.shape().bottom_pos(),
+            tab: staff.is_tab().then_some(*staff),
+        }
+    }
 }
 
 /// Plans every bar of the performance.
@@ -435,8 +493,10 @@ pub(crate) fn plan<'a>(
     options: &Options,
 ) -> Vec<BarPlan<'a>> {
     let perf = performed_bars(order);
+    let own_part = bar_rests::own_part(score, options);
     let mut builder = Builder {
         options,
+        cue_notes: own_part && !options.cue_labels,
         tied: HashMap::new(),
     };
     let mut bars: Vec<BarPlan<'a>> = Vec::with_capacity(perf.len());
@@ -479,11 +539,13 @@ pub(crate) fn plan<'a>(
             BarlineType::Single
         };
 
-        let cells = staves
-            .iter()
-            .enumerate()
-            .map(|(s, staff)| builder.cell(s, staff, performed, pb))
-            .collect::<Vec<_>>();
+        let mut cells = Vec::with_capacity(staves.len());
+        let mut cues = Vec::with_capacity(staves.len());
+        for (s, staff) in staves.iter().enumerate() {
+            let (mut cell, small) = builder.cell(s, staff, performed, pb);
+            cues.push(builder.cue_bar(score, s, staff, section, pb, &mut cell, small));
+            cells.push(cell);
+        }
         let staff_keys = staves
             .iter()
             .map(|st| st.key_at(section, pb.bar.start, options))
@@ -527,7 +589,7 @@ pub(crate) fn plan<'a>(
             .map(|c| clef_change_width(*c))
             .fold(0.0, f32::max);
 
-        let mut bar = BarPlan {
+        bars.push(BarPlan {
             perf: *pb,
             entry_index: pb.entry,
             section,
@@ -540,6 +602,7 @@ pub(crate) fn plan<'a>(
             join_next,
             rest: None,
             cells,
+            cues,
             cols: Vec::new(),
             new_clefs,
             clef_lead,
@@ -552,11 +615,12 @@ pub(crate) fn plan<'a>(
                 .map(|st| section.instrument_at(st.inst, pb.bar.start))
                 .collect(),
             names: Vec::new(),
-        };
-        space_bar(score, &mut bar, performed, staves, options);
-        bars.push(bar);
+        });
     }
-    let own_part = bar_rests::own_part(score, options);
+    cues::finish(score, &mut bars, staves);
+    for bar in &mut bars {
+        space_bar(score, bar, &order[bar.entry_index], staves, options);
+    }
     instruments::name(&mut bars, staves, own_part);
     if own_part && options.multi_bar_rests {
         bar_rests::join(&mut bars, staves);
@@ -565,17 +629,20 @@ pub(crate) fn plan<'a>(
 }
 
 impl Builder<'_> {
+    /// The events of a staff in one bar, and apart from them those that are
+    /// stored as cues.
     fn cell<'a>(
         &mut self,
         s: usize,
         staff: &StaffRef<'a>,
         performed: &PerformedEntry<'a>,
         pb: &PerformedBar,
-    ) -> Vec<Ev<'a>> {
+    ) -> (Vec<Ev<'a>>, Vec<Ev<'a>>) {
         let section = performed.section;
         let (start, end) = (pb.bar.start, pb.bar.end());
         let content = section.staves.get(staff.music());
         let mut out: Vec<Ev<'a>> = Vec::new();
+        let mut small: Vec<Ev<'a>> = Vec::new();
 
         // Ottava spans on this staff, as (from, to-end, shift).
         let mut ottavas = Vec::new();
@@ -615,39 +682,22 @@ impl Builder<'_> {
                     graces.push(event);
                     continue;
                 }
-                let mut ev = self.event(
-                    s,
-                    v,
-                    event,
-                    section,
-                    staff,
-                    &ottavas,
-                    &tuplet_scale,
-                    &mut state,
-                    false,
-                );
-                ev.graces = graces
-                    .drain(..)
-                    .map(|g| {
-                        self.event(
-                            s,
-                            v,
-                            g,
-                            section,
-                            staff,
-                            &ottavas,
-                            &tuplet_scale,
-                            &mut state,
-                            true,
-                        )
-                    })
-                    .collect();
+                let mut read = |event: &'a Event| {
+                    let reading = Reading::of(section, staff, self.options, event.at);
+                    self.event((s, v), event, reading, &ottavas, &tuplet_scale, &mut state)
+                };
+                let mut ev = read(event);
+                ev.graces = graces.drain(..).map(&mut read).collect();
                 ev.tremolo_to_next = tremolos
                     .iter()
                     .find(|t| t.0 == event.id)
                     .map(|t| t.2)
                     .filter(|_| event.at + event.dur < end);
-                out.push(ev);
+                if event.cue && !staff.is_tab() {
+                    small.push(ev);
+                } else {
+                    out.push(ev);
+                }
             }
         }
 
@@ -660,7 +710,7 @@ impl Builder<'_> {
             .collect();
         let filled: Vec<Ev<'a>> = gap_rests(&pb.bar, taken)
             .into_iter()
-            .map(|r| self.rest(r.at, r.dur, r.whole_bar))
+            .map(|r| Ev::rest(r.at, r.dur, r.whole_bar))
             .collect();
         for ev in &mut out {
             if ev.is_rest()
@@ -674,41 +724,28 @@ impl Builder<'_> {
         }
         out.extend(filled);
         out.sort_by(|a, b| a.voice.cmp(&b.voice).then(a.at.cmp(&b.at)));
-        out
+        (out, small)
     }
 
-    fn rest<'a>(&self, at: Fraction, dur: Fraction, whole_bar: bool) -> Ev<'a> {
-        Ev {
-            at,
-            dur,
-            written: dur,
-            voice: 0,
-            src: None,
-            whole_bar,
-            slash: false,
-            notes: Vec::new(),
-            graces: Vec::new(),
-            tremolo_to_next: None,
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn event<'a>(
+    /// An event as it is read, in `place`: its staff and voice.
+    pub(crate) fn event<'a>(
         &mut self,
-        s: usize,
-        v: usize,
+        place: (usize, usize),
         event: &'a Event,
-        section: &Section,
-        staff_ref: &StaffRef<'_>,
+        reading: Reading<'a>,
         ottavas: &[(Fraction, Fraction, i32)],
         tuplet_scale: &HashMap<&str, Fraction>,
         state: &mut Accidentals,
-        grace: bool,
     ) -> Ev<'a> {
-        let staff = staff_ref.staff;
-        let clef = section.clef_at(&staff.id, staff.clef, event.at);
-        let interval = display_interval(section, staff_ref.inst, self.options, event.at);
-        let key = shown_key(section.whole_key_at(event.at), interval);
+        let grace = event.grace.is_some();
+        let Reading {
+            clef,
+            interval,
+            key,
+            drums,
+            bottom_pos,
+            tab,
+        } = reading;
         let octave_shift: i32 = ottavas
             .iter()
             .filter(|o| event.at >= o.0 && event.at < o.1)
@@ -720,15 +757,15 @@ impl Builder<'_> {
             }
             _ => event.dur,
         };
-        let tied_in = self.tied.remove(&(s, v)).unwrap_or_default();
+        let tied_in = self.tied.remove(&place).unwrap_or_default();
         let mut slash = event.slash;
         let mut notes = Vec::new();
         let mut tied_out = Vec::new();
-        if staff_ref.is_tab() {
+        if let Some(staff_ref) = tab {
             // A slash stands for the chord, so its pitch gets no fret.
             slash |= event.notes.iter().any(|n| n.head == Some(Notehead::Slash));
             if !slash {
-                notes = tab::notes(staff_ref, event, self.options.transpose, &tied_in);
+                notes = tab::notes(&staff_ref, event, self.options.transpose, &tied_in);
             }
             let tied = notes.iter().filter(|n| n.tie);
             tied_out.extend(tied.map(|n| n.pitch));
@@ -737,9 +774,8 @@ impl Builder<'_> {
                 let Some(pitch) = note.pitch() else {
                     // A drum stands where its staff's drum map puts it, with
                     // the notehead it has there.
-                    let drum = note.drum.as_ref().and_then(|d| staff.drums.get(d));
-                    let bottom = staff_ref.shape().bottom_pos();
-                    let pos = drum.map_or(4, |d| bottom + i32::from(d.position));
+                    let drum = note.drum.as_ref().and_then(|d| drums.drums.get(d));
+                    let pos = drum.map_or(4, |d| bottom_pos + i32::from(d.position));
                     let head = note.head.or(drum.and_then(|d| d.head));
                     let line = clef.bottom_line().diatonic_index();
                     notes.push(DNote {
@@ -796,25 +832,27 @@ impl Builder<'_> {
         }
         notes.sort_by_key(|n| n.pos);
         if !grace && !tied_out.is_empty() {
-            self.tied.insert((s, v), tied_out);
+            self.tied.insert(place, tied_out);
         }
         Ev {
             at: event.at,
             dur: event.dur,
             written,
-            voice: v,
+            voice: place.1,
             src: Some(event),
             whole_bar: false,
             slash,
             notes,
             graces: Vec::new(),
             tremolo_to_next: None,
+            cue: None,
+            under_cue: None,
         }
     }
 }
 
 /// Written value multipliers from tuplets, per event id (nested tuplets multiply).
-fn tuplet_scales(content: &notare_model::StaffContent) -> HashMap<&str, Fraction> {
+pub(crate) fn tuplet_scales(content: &notare_model::StaffContent) -> HashMap<&str, Fraction> {
     let mut out: HashMap<&str, Fraction> = HashMap::new();
     for tuplet in &content.tuplets {
         let [actual, normal] = tuplet.ratio;
@@ -841,7 +879,7 @@ fn tuplet_scales(content: &notare_model::StaffContent) -> HashMap<&str, Fraction
 }
 
 /// The tremolos between two events: their ids and the number of strokes.
-fn tremolo_pairs(content: &notare_model::StaffContent) -> Vec<(&str, &str, u8)> {
+pub(crate) fn tremolo_pairs(content: &notare_model::StaffContent) -> Vec<(&str, &str, u8)> {
     let mut out: Vec<(&str, &str, u8)> = Vec::new();
     for voice in &content.voices {
         let events: Vec<&Event> = voice.iter().filter(|e| e.grace.is_none()).collect();
@@ -889,6 +927,13 @@ fn space_bar(
     let start = bar.start();
     let end = bar.end();
 
+    // A double or final bar line is drawn left of the bar's end.
+    let barline_w = match bar.end_barline {
+        BarlineType::Double => 0.55,
+        BarlineType::Final => 0.95,
+        _ => 0.0,
+    } + crate::engrave::THIN / 2.0;
+
     // Header at the start of the bar.
     let mut lead = bar.clef_lead;
     let new_keys = bar.staff_keys.iter().zip(&bar.new_keys);
@@ -911,7 +956,14 @@ fn space_bar(
     let mut before: BTreeMap<Fraction, f32> = BTreeMap::new();
     // Events that need room after them: (from, to, minimum distance).
     let mut after: Vec<(Fraction, Fraction, f32)> = Vec::new();
-    for (cell, staff) in bar.cells.iter().zip(staves) {
+    let own = bar
+        .cells
+        .iter()
+        .zip(staves)
+        .map(|(c, staff)| (c, staff, 1.0));
+    let small = bar.cues.iter().zip(staves);
+    let small = small.map(|(c, staff)| (&c.events, staff, cues::SIZE));
+    for (cell, staff, size) in own.chain(small) {
         for ev in cell {
             if let Some(w) = ev.fret_width() {
                 // The number is centered on the note, and clear of the next.
@@ -942,6 +994,7 @@ fn space_bar(
             if ev.notes.iter().any(|n| n.ghost) {
                 pad += GHOST_ROOM;
             }
+            pad *= size;
             let (marks_before, marks_after) = ev.side_marks();
             let mut room = SIDE_MARK_ROOM * marks_before.len() as f32;
             if ev.src.is_some_and(|s| s.arpeggio.is_some()) {
@@ -949,13 +1002,13 @@ fn space_bar(
             }
             if room > 0.0 {
                 let e = before.entry(ev.at).or_default();
-                *e = e.max(room);
+                *e = e.max(room * size);
             }
             if !marks_after.is_empty() {
-                after.push((ev.at, ev.at + ev.dur, ev.width() + 0.4));
+                after.push((ev.at, ev.at + ev.dur, ev.width() * size + 0.4));
             }
             if ev.tremolo_to_next.is_some() {
-                after.push((ev.at, ev.at + ev.dur, ev.width() + 2.0));
+                after.push((ev.at, ev.at + ev.dur, ev.width() * size + 2.0));
             }
             let e = extra.entry(ev.at).or_default();
             *e = e.max(pad);
@@ -984,6 +1037,12 @@ fn space_bar(
             let e = extra.entry(at).or_default();
             *e = e.max(key_width(key) + 1.0);
         }
+    }
+    for clef in bar.cues.iter_mut().flat_map(|c| &mut c.clefs) {
+        onsets.push(clef.at);
+        let e = extra.entry(clef.at).or_default();
+        clef.room = *e + if clef.at == end { barline_w } else { 0.0 };
+        *e = clef.space();
     }
     onsets.sort();
     onsets.dedup();
@@ -1014,8 +1073,8 @@ fn space_bar(
     let mut pins = after;
     for (s, staff) in staves.iter().enumerate().filter(|s| !s.1.frets_only()) {
         let find = |id: &str| {
-            bar.cells[s]
-                .iter()
+            let own = bar.cells[s].iter();
+            own.chain(&bar.cues[s].events)
                 .find(|e| e.src.is_some_and(|src| src.id == id))
         };
         // H3: lyrics, centered on the notehead.
@@ -1027,8 +1086,9 @@ fn space_bar(
                     l.syllabic,
                     Some(notare_model::Syllabic::Begin | notare_model::Syllabic::Middle)
                 );
-                let w = text_width(&l.text, LYRIC_SIZE, false);
-                let c = head_width(e) / 2.0;
+                let size = if e.cue.is_some() { cues::SIZE } else { 1.0 };
+                let w = text_width(&l.text, LYRIC_SIZE * size, false);
+                let c = head_width(e) * size / 2.0;
                 Some(Extent {
                     at: e.at,
                     left: c - w / 2.0,
@@ -1039,6 +1099,10 @@ fn space_bar(
             .collect();
         row.sort_by_key(|x| x.at);
         rows.push(row);
+
+        // The marks below are for the staff's own notes. Those of a cue stay
+        // where it comes from.
+        let find = |id: &str| find(id).filter(|e| e.cue.is_none_or(InCue::is_stored));
 
         // H5: dynamics centered on the notehead, other expression text
         // starting at the note.
@@ -1160,12 +1224,6 @@ fn space_bar(
         }
     }
     // H4: clear of the closing bar line, by widening the bar's end.
-    // A double or final bar line is drawn left of the bar's end.
-    let barline_w = match bar.end_barline {
-        BarlineType::Double => 0.55,
-        BarlineType::Final => 0.95,
-        _ => 0.0,
-    } + crate::engrave::THIN / 2.0;
     let end_x = cols.last().map_or(0.0, |c| c.1) - barline_w;
     let tail = rows
         .iter()

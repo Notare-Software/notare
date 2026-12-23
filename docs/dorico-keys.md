@@ -89,6 +89,7 @@ This page is generated; see `apps/desktop/src/cheat_sheet.rs`.
 | Add intervals or transpose: `3`, `-6`, `t3` | `Shift+I` |
 | Fingering, one for each note of a chord: `1,3,5` | `Shift+F` |
 | Tremolos: `///`, `///2` between two notes, `z` a buzz roll | `Shift+R` |
+| Cue notes over the selected rests, by instrument: `Clarinet` | `Shift+U` |
 
 ## Changing the selection, or the note just typed
 

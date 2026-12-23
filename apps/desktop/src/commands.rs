@@ -60,6 +60,8 @@ pub enum Cmd {
     Paste,
     /// Paste as a linked repeat (Phase 3).
     PasteLinked,
+    /// Show the copied music as cue notes over the selected rests.
+    PasteAsCue,
     /// Select the section the caret or selection is in.
     SelectSection,
     /// Select every staff of the section, as a passage.
@@ -290,6 +292,10 @@ pub enum Cmd {
     StaffText,
     /// Text above the top staff.
     SystemText,
+    /// Cue notes over the selected rests, by the instrument to hear.
+    Cue,
+    /// The selected music as cue notes for the players ticked.
+    AddCueNotes,
     /// Text styles (later).
     TextStyles,
 
@@ -551,6 +557,7 @@ impl Cmd {
             Copy,
             Paste,
             PasteLinked,
+            PasteAsCue,
             SelectSection,
             SelectAll,
             SelectNone,
@@ -671,6 +678,8 @@ impl Cmd {
             Tempo,
             StaffText,
             SystemText,
+            Cue,
+            AddCueNotes,
             TextStyles,
             NewSection,
             LinkedRepeat,

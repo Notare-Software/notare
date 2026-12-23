@@ -145,8 +145,8 @@ Shift+Tab by bar.
 | Rehearsal mark | Shift+A | (Return adds the next mark) |
 | Note tools (add intervals, transpose) | Shift+I | `3`, `-6`, `t3`, `t-min6` |
 
-Figured bass (Shift+G), cues (Shift+U) and MIDI trigger regions (Shift+0)
-wait until Notare has those notations. Lines that Dorico adds from its Lines
+Figured bass (Shift+G) and MIDI trigger regions (Shift+0) wait until Notare has
+those notations. Cues (Shift+U) came with [Phase 3.2](phase-3.2.md). Lines that Dorico adds from its Lines
 panel stay in the Notations tab.
 
 In the Sibelius and Finale profiles, the keys that open a list or a text box

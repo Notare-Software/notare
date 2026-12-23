@@ -35,7 +35,7 @@ impl Engraver<'_, '_> {
                         Some(notare_model::Placement::Below) => true,
                         None => {
                             a.geom.stem_up && a.geom.stem_end.is_some()
-                                || a.geom.stem_end.is_none() && y > 2.0
+                                || a.geom.stem_end.is_none() && y > outs[a.geom.line][s].middle()
                         }
                     };
                     let dy = if below { 0.6 } else { -0.6 };

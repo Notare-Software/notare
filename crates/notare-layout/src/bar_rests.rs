@@ -113,7 +113,8 @@ fn can_join(bar: &BarPlan<'_>, staves: &[StaffRef<'_>]) -> bool {
         .iter()
         .flatten()
         .all(|ev| ev.is_rest() && ev.graces.is_empty() && !marked(ev));
-    quiet && !has_marks(bar, staves)
+    let cued = bar.cues.iter().any(|c| !c.events.is_empty());
+    quiet && !cued && !has_marks(bar, staves)
 }
 
 /// Whether anything but rests is drawn in the bar, or partway through it.
