@@ -26,7 +26,7 @@ pub use line_kind::LineKind;
 pub use migrate::{CURRENT_SCHEMA_VERSION, MIGRATIONS, Migration};
 pub use names::*;
 pub use score::*;
-pub use theory::{STEPS, key_alter};
+pub use theory::{InstrumentInUse, STEPS, key_alter};
 pub use validate::{Issue, validate};
 
 use serde_json::Value;

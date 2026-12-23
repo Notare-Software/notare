@@ -36,14 +36,13 @@ impl BarRest {
     }
 }
 
-/// Whether multi-bar rests are drawn: only in the part of one instrument, not
-/// in the full score or a view.
-pub(crate) fn shown(score: &Score, options: &Options) -> bool {
-    options.multi_bar_rests
-        && options.target.as_deref().is_some_and(|target| {
-            score.views.iter().all(|v| v.id != target)
-                && score.instruments.iter().any(|i| i.id == target)
-        })
+/// Whether one instrument is shown alone, as its player reads it: not the full
+/// score or a view.
+pub(crate) fn own_part(score: &Score, options: &Options) -> bool {
+    options.target.as_deref().is_some_and(|target| {
+        score.views.iter().all(|v| v.id != target)
+            && score.instruments.iter().any(|i| i.id == target)
+    })
 }
 
 /// Joins the empty bars that follow each other into multi-bar rests.
@@ -75,7 +74,8 @@ pub(crate) fn join(bars: &mut [BarPlan<'_>], staves: &[StaffRef<'_>]) {
 }
 
 /// Whether the reader needs to see where this bar starts: a section with a
-/// name, a new key, time, clef or tempo, a Rehearsal Mark or system text.
+/// name, a new key, time, clef, instrument or tempo, a Rehearsal Mark or
+/// system text.
 fn starts_anew(bar: &BarPlan<'_>) -> bool {
     let section = bar.section;
     let here = |at: Fraction| at == bar.start();
@@ -88,6 +88,7 @@ fn starts_anew(bar: &BarPlan<'_>) -> bool {
         || bar.lead > 0.0
         || bar.show_key
         || bar.show_time
+        || bar.names.iter().any(|n| here(n.at))
         || section.tempo_changes.iter().any(|c| here(c.at))
         || section.rehearsal_marks.iter().any(|m| here(m.at))
         || section
@@ -123,6 +124,7 @@ fn has_marks(bar: &BarPlan<'_>, staves: &[StaffRef<'_>]) -> bool {
     if section.key_changes.iter().any(|c| partway(c.at))
         || section.tempo_changes.iter().any(|c| partway(c.at))
         || section.rehearsal_marks.iter().any(|m| partway(m.at))
+        || bar.names.iter().any(|n| partway(n.at))
     {
         return true;
     }

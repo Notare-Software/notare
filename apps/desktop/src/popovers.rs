@@ -84,6 +84,7 @@ pub fn marking(m: &MarkBox) -> Marking {
         MarkRef::Clef(at) => Marking::Clef(m.staff.clone(), at),
         MarkRef::RehearsalMark(at) => Marking::RehearsalMark(at),
         MarkRef::Chord(at) => Marking::Chord(at),
+        MarkRef::Instrument(at) => Marking::Instrument(m.staff.clone(), at),
     }
 }
 
@@ -184,6 +185,14 @@ impl Editor {
 
     /// Opens the popover that wrote a marking, with its text.
     pub(crate) fn reopen_marking(&mut self, section: String, marking: Marking) -> Task<Message> {
+        if let Marking::Instrument(..) = marking {
+            // The caret is where it stands.
+            return if self.blocked(KeyUse::Edits) {
+                Task::none()
+            } else {
+                self.run(Cmd::ChangeInstrument)
+            };
+        }
         let Some((popover, value)) = self.input.reopen(self.doc.score(), &section, &marking) else {
             self.status = "This marking has no popover".into();
             return Task::none();

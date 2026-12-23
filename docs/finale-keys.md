@@ -175,6 +175,9 @@ into voice 2 by themselves.
   spaces it.
 - **F6** adds a sixth in the Laptop Set, as in Finale.
 
+Change Instrument has no key of its own, as in Finale: it is in the Home tab,
+the Notations menu and the Command palette.
+
 These Finale keys do nothing yet. They are in the [backlog](backlog.md),
 marked Finale: **6 to 9** outside note input (programmable
 transpositions), **Ctrl+Alt+V** (paste several times) and **Ctrl+Shift+V**

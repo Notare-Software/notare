@@ -15,17 +15,20 @@ fn bar_width(bar: &BarPlan<'_>) -> f32 {
 
 impl Engraver<'_, '_> {
     pub(crate) fn names_width(&self, short: bool) -> f32 {
-        self.staves
+        // Any bar can start a line after the first, with any instrument that a
+        // player changes to.
+        let bars = &self.bars[..if short { self.bars.len() } else { 1 }];
+        let mut names: Vec<&str> = bars
             .iter()
-            .filter(|s| s.first_of_inst)
-            .map(|s| {
-                let name = if short {
-                    s.inst.short_name.as_deref().unwrap_or("")
-                } else {
-                    &s.inst.name
-                };
-                text::text_width(name, NAME_SIZE, false)
-            })
+            .flat_map(|b| b.in_use.iter().zip(self.staves))
+            .filter(|(_, staff)| staff.first_of_inst)
+            .filter_map(|(i, _)| if short { i.short_name } else { Some(i.name) })
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+            .iter()
+            .map(|name| text::text_width(name, NAME_SIZE, false))
             .fold(0.0, f32::max)
     }
 

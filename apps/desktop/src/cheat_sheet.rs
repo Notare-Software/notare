@@ -800,6 +800,8 @@ fn sheet() -> String {
         - **4 and 5** outside note input don't respace the music: Notare always\n  \
           spaces it.\n\
         - **F6** adds a sixth in the Laptop Set, as in Finale.\n\n\
+        Change Instrument has no key of its own, as in Finale: it is in the Home tab,\n\
+        the Notations menu and the Command palette.\n\n\
         These Finale keys do nothing yet. They are in the [backlog](backlog.md),\n\
         marked Finale: **6 to 9** outside note input (programmable\n\
         transpositions), **Ctrl+Alt+V** (paste several times) and **Ctrl+Shift+V**\n\
@@ -863,6 +865,8 @@ fn dorico_sheet() -> String {
         - **Shift+Up and Shift+Down** do nothing during note input: the caret stays\n  \
           on one staff.\n\
         - **Space and P** don't play yet; playback comes later.\n\n\
+        Change Instrument has no key of its own, as in Dorico: it is in the Home tab,\n\
+        the Notations menu and the Command palette.\n\n\
         Dorico notations Notare does not have yet are in the [backlog](backlog.md).\n";
     out
 }

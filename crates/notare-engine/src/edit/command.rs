@@ -105,6 +105,21 @@ pub enum Command {
         /// The instrument, usually from [`crate::templates::instrument`].
         instrument: Instrument,
     },
+    /// Gives a player another instrument for part of a section, with its clef.
+    ChangeInstrument {
+        /// Section id.
+        section: String,
+        /// The id of the player's own instrument.
+        player: String,
+        /// Where they take the other one.
+        at: Fraction,
+        /// Where they take back what they had there, or `None` to stay on it
+        /// until the next change or the end of the section.
+        until: Option<Fraction>,
+        /// The instrument, usually from [`crate::templates::instrument`], or
+        /// `None` to remove the change at `at`.
+        to: Option<Instrument>,
+    },
     /// Removes an instrument and its music everywhere.
     RemoveInstrument {
         /// Instrument id.
@@ -871,6 +886,7 @@ impl Command {
         match self {
             SetInfo { .. } => "Edit score info",
             AddInstrument { .. } => "Add instrument",
+            ChangeInstrument { .. } => "Change instrument",
             RemoveInstrument { .. } => "Remove instrument",
             MoveInstrument { .. } => "Move instrument",
             RenameInstrument { .. } => "Rename instrument",

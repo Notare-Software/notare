@@ -121,12 +121,28 @@ Only in the part of one instrument, unless the reader turns them off.
   1.2 sp from the barlines, with the number of bars in time signature digits
   above the staff.
 - A section name, a Rehearsal Mark, system text, a tempo mark, a barline other
-  than a single one and a new key, time signature or clef start a new rest.
+  than a single one, a new key, time signature or clef and the name of a new
+  instrument start a new rest.
 - A bar stays by itself when the part shows something in it: a Chord Symbol, a
   text, a fermata or a line such as a hairpin. So do a pick-up and a bar of an
   irregular length.
 - Every bar keeps an equal share of the width, and a line never breaks inside a
   rest.
+
+## Instrument changes
+
+- The new instrument's name stands above the player's first staff where it
+  starts, as Technique text. So does the player's own when the next section goes
+  back to it.
+- In the part of one instrument, "To Piccolo" stands where the last note before
+  the change is over, or at the start when there is none. With no rest between
+  the two, it is left out.
+- An instrument the player puts down before a note is played on it is not named
+  in the part. In the score a stored change always is, so it can be selected.
+- A new key signature or clef is drawn where the change is, also inside a bar:
+  the clef first, then the key signature, then the note.
+- The name beside the staff is that of the instrument in use where the line
+  starts.
 
 ## Time signatures
 

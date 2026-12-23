@@ -12,7 +12,7 @@ Notare alone, and reads correctly in the editor's Preview and both viewers.
 | # | What it adds | State |
 | --- | --- | --- |
 | 1 | Multi-bar rests: drawing, scrolling, and the setting in Preview and both viewers | Done |
-| 2 | Instrument changes: drawing, the text written for them, Change Instrument in all three key maps | |
+| 2 | Instrument changes: drawing, the text written for them, Change Instrument in all three key maps | Done |
 | 3 | Cue notes: drawing, their label on the canvas, adding them in all three key maps | |
 
 ## Decisions
@@ -47,6 +47,27 @@ Notare alone, and reads correctly in the editor's Preview and both viewers.
 - **Turning them off.** Multi-bar rests is in the View tab, in the Preview panel
   and in the Command palette. In the Sibelius key map it is Ctrl+Shift+M. The
   viewers have an [input](viewers.md#inputs) for it.
+
+## Instrument changes
+
+- **Change Instrument** is in the Home tab, the Notations menu and the Command
+  palette. In the Sibelius key map it is Ctrl+Shift+Alt+I; Finale and Dorico have
+  no key for it. It works from the note, bar or caret on, or for the passage
+  selected, and lists the player's own instrument first, to go back to it, then
+  those of its family.
+- **What follows it.** The notes keep the pitch that sounds. The written notes,
+  the key signature, the clef, typed letters and the name beside the staff follow
+  the instrument in use.
+- **What is written**, and when, is in the
+  [layout rules](layout-rules.md#instrument-changes).
+- **Editing it.** Click the name to select it: Return or a double-click picks
+  another instrument, and Delete removes it. Deleting bars keeps the change back
+  after them, and an alternate ending starts on the instrument in use.
+- **Limits.** The new instrument needs as many staves as the player's own, and
+  tab and drum staves can't change.
+- **More instruments to add or change to:** Piccolo, Alto Flute, Oboe, English
+  Horn, Clarinet in A, Bass Clarinet, Soprano, Tenor and Baritone Saxophone, and
+  Flugelhorn.
 
 ## Not in this step
 

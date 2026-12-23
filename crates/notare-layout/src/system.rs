@@ -127,7 +127,8 @@ impl Engraver<'_, '_> {
         }
     }
 
-    /// Instrument names: full on the first line, short after it.
+    /// The names of the instruments in use: full on the first line, short
+    /// after it.
     fn instrument_names(&self, out: &mut Out, line: &LinePlan, tops: &[(usize, f32)]) {
         let first_line = line.from == 0;
         for &(s, top) in tops {
@@ -135,10 +136,11 @@ impl Engraver<'_, '_> {
             if !st.first_of_inst {
                 continue;
             }
+            let in_use = self.bars[line.from].in_use[s];
             let name = if first_line {
-                Some(st.inst.name.as_str())
+                Some(in_use.name)
             } else {
-                st.inst.short_name.as_deref()
+                in_use.short_name
             };
             let Some(name) = name else { continue };
             let span = if st.inst_staves > 1 {

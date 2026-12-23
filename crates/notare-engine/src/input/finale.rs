@@ -394,12 +394,12 @@ impl NoteInput {
         if self.kit(doc.score()).is_some() {
             return self.add_chosen_drum(doc);
         }
-        let (loc, _) = locate(doc.score(), &section, &event)?;
+        let (loc, at) = locate(doc.score(), &section, &event)?;
         let shown = self
             .next
             .last
             .unwrap_or_else(|| self.middle(doc.score(), &loc.staff));
-        let pitch = self.to_stored(doc.score(), &loc.staff, shown);
+        let pitch = self.to_stored(doc.score(), &loc, at, shown);
         let out = doc.apply(Command::AddPitch {
             section,
             event,
@@ -445,7 +445,7 @@ impl NoteInput {
         };
         let (loc, at) = locate(doc.score(), &section, &event)?;
         let shown = self.unmarked(doc.score(), &loc, at, shown);
-        let pitch = self.to_stored(doc.score(), &loc.staff, shown);
+        let pitch = self.to_stored(doc.score(), &loc, at, shown);
         let out = doc.apply(Command::AddPitch {
             section,
             event,

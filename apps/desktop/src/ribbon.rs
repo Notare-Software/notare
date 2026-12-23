@@ -74,6 +74,7 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                 "Instruments",
                 vec![
                     P(Picker::Instrument),
+                    L(ChangeInstrument),
                     S(vec![RemoveInstrument, InstrumentUp, InstrumentDown]),
                     S(vec![TabStaff, TabOnly, DrumMap]),
                 ],

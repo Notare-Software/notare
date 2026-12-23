@@ -19,6 +19,23 @@ AddInstrument (Add instrument)
   + /instruments[i-piano]/staves[s-piano]/staffType "standard"
   + /instruments[i-piano]/type "keyboard.piano"
 
+ChangeInstrument (Change instrument)
+  + /sections/sec-chorus/instrumentChanges[0]/at [0,1]
+  + /sections/sec-chorus/instrumentChanges[0]/instrument "i-tpt"
+  + /sections/sec-chorus/instrumentChanges[0]/name "Flugelhorn"
+  + /sections/sec-chorus/instrumentChanges[0]/playback/program 56
+  + /sections/sec-chorus/instrumentChanges[0]/shortName "Flug."
+  + /sections/sec-chorus/instrumentChanges[0]/transposition/chromatic -2
+  + /sections/sec-chorus/instrumentChanges[0]/transposition/diatonic -1
+  + /sections/sec-chorus/instrumentChanges[0]/type "brass.flugelhorn"
+  + /sections/sec-chorus/instrumentChanges[1]/at [1,1]
+  + /sections/sec-chorus/instrumentChanges[1]/instrument "i-tpt"
+  + /sections/sec-chorus/instrumentChanges[1]/name "Trumpet in Bb"
+  + /sections/sec-chorus/instrumentChanges[1]/playback/program 56
+  + /sections/sec-chorus/instrumentChanges[1]/transposition/chromatic -2
+  + /sections/sec-chorus/instrumentChanges[1]/transposition/diatonic -1
+  + /sections/sec-chorus/instrumentChanges[1]/type "trumpet.bflat"
+
 RemoveInstrument (Remove instrument)
   - /instruments[i-tpt]/id "i-tpt"
   - /instruments[i-tpt]/index 1

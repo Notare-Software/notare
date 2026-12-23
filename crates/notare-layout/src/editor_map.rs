@@ -42,6 +42,8 @@ pub enum MarkRef {
     RehearsalMark(Fraction),
     /// The Chord Symbol at a position.
     Chord(Fraction),
+    /// The change of instrument of the staff's player at a position.
+    Instrument(Fraction),
 }
 
 /// Where a [`MarkRef`] is drawn.

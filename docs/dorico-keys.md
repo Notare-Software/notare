@@ -187,4 +187,7 @@ double-click it. Delete removes it.
   on one staff.
 - **Space and P** don't play yet; playback comes later.
 
+Change Instrument has no key of its own, as in Dorico: it is in the Home tab,
+the Notations menu and the Command palette.
+
 Dorico notations Notare does not have yet are in the [backlog](backlog.md).

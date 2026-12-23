@@ -2,7 +2,7 @@
 //! choosing from one does. Clefs, keys and meters are lists in their
 //! popovers.
 
-use notare_model::Notehead;
+use notare_model::{Fraction, Instrument, Notehead, Score};
 
 use super::*;
 use crate::templates;
@@ -18,6 +18,8 @@ pub enum Gallery {
     Articulations,
     /// Instruments.
     Instruments,
+    /// The instruments the player at the selection can change to.
+    InstrumentChange,
 }
 
 impl Gallery {
@@ -28,6 +30,7 @@ impl Gallery {
             Gallery::Noteheads => "Noteheads",
             Gallery::Articulations => "More articulations",
             Gallery::Instruments => "Add instrument",
+            Gallery::InstrumentChange => "Change instrument",
         }
     }
 }
@@ -75,8 +78,8 @@ const ARTICULATIONS: [(&str, Articulation); 12] = [
     ("Snap pizzicato", Articulation::SnapPizzicato),
 ];
 
-/// The choices a gallery offers, in order; [`NoteInput::pick`] takes the index.
-pub fn gallery_items(gallery: Gallery) -> Vec<String> {
+/// The choices of a gallery that offers the same ones everywhere.
+fn gallery_items(gallery: Gallery) -> Vec<String> {
     match gallery {
         Gallery::Lines => LINES.iter().map(|(n, _)| (*n).to_owned()).collect(),
         Gallery::Noteheads => NOTEHEADS.iter().map(|(n, _)| (*n).to_owned()).collect(),
@@ -85,11 +88,69 @@ pub fn gallery_items(gallery: Gallery) -> Vec<String> {
             .iter()
             .map(|n| (*n).to_owned())
             .collect(),
+        Gallery::InstrumentChange => Vec::new(),
     }
 }
 
 impl NoteInput {
-    /// Applies a gallery choice (by index into [`gallery_items`]).
+    /// The choices a gallery offers for the selection, in order.
+    pub fn items(&self, score: &Score, gallery: Gallery) -> Vec<String> {
+        match gallery {
+            Gallery::InstrumentChange => self
+                .player(score)
+                .map(|(player, ..)| templates::changes_for(player))
+                .unwrap_or_default(),
+            _ => gallery_items(gallery),
+        }
+    }
+
+    /// The instrument of the staff with the caret or the selection, with the
+    /// section and the position there.
+    fn player<'a>(&self, score: &'a Score) -> Option<(&'a Instrument, String, Fraction)> {
+        let (loc, at) = self.position(score)?;
+        let (player, _) = score.staff(&loc.staff)?;
+        Some((player, loc.section, at))
+    }
+
+    /// Opens the list for Change Instrument.
+    pub fn instrument_changes(&self, score: &Score) -> Effect {
+        if self.player(score).is_none() {
+            return Effect::Status("Select a note, a bar or a passage first".into());
+        }
+        if self.items(score, Gallery::InstrumentChange).is_empty() {
+            return Effect::Status("A tab or drum staff can't change instrument".into());
+        }
+        Effect::Gallery(Gallery::InstrumentChange)
+    }
+
+    /// Changes the instrument from the caret or the selection on: to the end
+    /// of a selected passage, else to the end of the section.
+    fn change_instrument(&self, doc: &mut Document, index: usize) -> Result<Effect, EditError> {
+        let score = doc.score();
+        let Some((player, section, at)) = self.player(score) else {
+            return Ok(Effect::State);
+        };
+        let names = templates::changes_for(player);
+        let to = match names.get(index) {
+            Some(_) if index == 0 => Some(player.clone()),
+            Some(name) => templates::instrument(name),
+            None => None,
+        };
+        let Some(to) = to else {
+            return Ok(Effect::State);
+        };
+        let passage = self.cursor.range.as_ref().filter(|_| !self.active);
+        let command = Command::ChangeInstrument {
+            section,
+            player: player.id.clone(),
+            at,
+            until: passage.map(|r| r.to),
+            to: Some(to),
+        };
+        Ok(Effect::Edited(doc.apply(command)?))
+    }
+
+    /// Applies a gallery choice (by index into [`NoteInput::items`]).
     pub fn pick(&mut self, doc: &mut Document, gallery: Gallery, index: usize) -> Effect {
         self.on_gap_rest(doc, |input, doc| input.try_pick(doc, gallery, index))
             .unwrap_or_else(|e| Effect::Status(e.to_string()))
@@ -126,6 +187,7 @@ impl NoteInput {
                 let out = doc.apply(Command::AddInstrument { instrument })?;
                 Ok(Effect::Edited(out))
             }
+            Gallery::InstrumentChange => self.change_instrument(doc, index),
         }
     }
 }

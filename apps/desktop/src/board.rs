@@ -65,6 +65,42 @@ pub struct Strip {
     pub lyrics: Option<Arc<DisplayList>>,
     /// Staves, bars and events.
     pub map: EditorMap,
+    /// The instruments in use, by the id of the player's own: from which x,
+    /// and its name. Pinned once the section scrolls left.
+    pub names: Vec<(String, f32, String)>,
+}
+
+impl Strip {
+    /// The name of the instrument in use at an x.
+    pub fn name_at(&self, instrument: &str, x: f32) -> &str {
+        let names = self.names.iter();
+        names
+            .filter(|n| n.0 == instrument && n.1 <= x)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or("", |n| &n.2)
+    }
+}
+
+/// Every instrument in use in a section, for [`Strip::names`].
+fn names(
+    score: &Score,
+    section: &notare_model::Section,
+    map: &EditorMap,
+) -> Vec<(String, f32, String)> {
+    let mut names = Vec::new();
+    for player in &score.instruments {
+        let changes = section.instrument_changes.iter();
+        let changes = changes.filter(|c| c.instrument == player.id);
+        names.push((player.id.clone(), f32::NEG_INFINITY, player.name.clone()));
+        for change in changes {
+            let mut bars = map.bars.iter();
+            let bar = bars.rfind(|b| b.start <= change.at);
+            if let Some(bar) = bar {
+                names.push((player.id.clone(), bar.x(change.at), change.name.clone()));
+            }
+        }
+    }
+    names
 }
 
 /// One section on the board.
@@ -115,8 +151,6 @@ pub struct Board {
     pub width: f32,
     /// Total height.
     pub height: f32,
-    /// Instrument names by instrument id, pinned once a section scrolls left.
-    pub names: std::collections::HashMap<String, String>,
 }
 
 /// What the board needs to know besides the score.
@@ -193,6 +227,7 @@ fn strip(score: &Score, section_id: &str, entry: Option<usize>, options: &BoardO
     Strip {
         list: Arc::new(layout.display_list),
         lyrics: None,
+        names: names(&sub, &sub.sections[section_id], &map),
         map,
     }
 }
@@ -317,14 +352,7 @@ impl Board {
             .map(str::to_owned)
             .collect();
 
-        let mut board = Board {
-            names: score
-                .instruments
-                .iter()
-                .map(|i| (i.id.clone(), i.name.clone()))
-                .collect(),
-            ..Board::default()
-        };
+        let mut board = Board::default();
         let mut y = MARGIN;
         for row in rows {
             let mut x = MARGIN;

@@ -40,6 +40,7 @@ macro_rules! commands {
 commands!(
     SetInfo,
     AddInstrument,
+    ChangeInstrument,
     RemoveInstrument,
     MoveInstrument,
     RenameInstrument,
@@ -301,6 +302,13 @@ fn examples() -> Vec<(Score, Command)> {
         },
         AddInstrument {
             instrument: templates::instrument("Piano").unwrap(),
+        },
+        ChangeInstrument {
+            section: chorus(),
+            player: "i-tpt".into(),
+            at: f(0, 1),
+            until: Some(f(1, 1)),
+            to: templates::instrument("Flugelhorn"),
         },
         RemoveInstrument { id: "i-tpt".into() },
         MoveInstrument { from: 0, to: 1 },

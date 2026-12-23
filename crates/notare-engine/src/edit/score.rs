@@ -1,6 +1,6 @@
 //! Commands on the whole score: its information, instruments and views.
 
-use notare_model::{Instrument, Score, View};
+use notare_model::{Instrument, InstrumentInUse, Score, View};
 
 use super::command::InfoField;
 use super::lookup::{slug, unique_id};
@@ -136,8 +136,18 @@ pub(super) fn rename_instrument(
         .iter_mut()
         .find(|i| i.id == id)
         .ok_or_else(|| EditError::NotFound(id.clone()))?;
+    let before = inst.clone();
     inst.name = name;
     inst.short_name = short_name.filter(|s| !s.is_empty());
+    // A change back to it has the new name too.
+    for section in score.sections.values_mut() {
+        for change in &mut section.instrument_changes {
+            if change.instrument == id && InstrumentInUse::from(&*change) == (&before).into() {
+                change.name.clone_from(&inst.name);
+                change.short_name.clone_from(&inst.short_name);
+            }
+        }
+    }
     Ok(Outcome::default())
 }
 

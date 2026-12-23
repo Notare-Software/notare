@@ -76,6 +76,9 @@ pub enum Marking {
     RehearsalMark(Fraction),
     /// The Chord Symbol at a position.
     Chord(Fraction),
+    /// The change of instrument of a staff's player at a position. It has no
+    /// popover: [`Gallery::InstrumentChange`] has the instruments.
+    Instrument(String, Fraction),
 }
 
 impl Popover {
@@ -1107,7 +1110,7 @@ impl NoteInput {
             Popover::Key => {
                 // Typed as it is shown on this staff; stored at concert.
                 let shown = parse_key(text)?;
-                let fifths = match self.shown(score, &loc.staff).filter(|_| !shown.open) {
+                let fifths = match self.shown(score, &loc, bar).filter(|_| !shown.open) {
                     Some(t) => transpose::transposed_key(shown.fifths, t),
                     None => shown.fifths,
                 };
@@ -1486,13 +1489,13 @@ impl NoteInput {
                         continue;
                     };
                     let (loc, at) = locate(score, &section, &event)?;
-                    let fifths = self.shown_key(score, &score.sections[&section], &loc.staff, at);
+                    let fifths = self.shown_key(score, &loc, at);
                     let pitches = intervals.iter().map(|(n, up)| {
                         let from = if *up { high } else { low };
-                        let from = self.to_shown(score, &loc.staff, from);
+                        let from = self.to_shown(score, &loc, at, from);
                         let steps = i32::from(*n) - 1;
                         let to = diatonic_shift(from, if *up { steps } else { -steps }, fifths);
-                        self.to_stored(score, &loc.staff, to)
+                        self.to_stored(score, &loc, at, to)
                     });
                     commands.push(Command::AddPitches {
                         section: section.clone(),
@@ -1537,7 +1540,12 @@ impl NoteInput {
             }
             Marking::Key(at) => {
                 let staff = music_staves(score).into_iter().next()?;
-                let fifths = self.shown_key(score, s, &staff, *at);
+                let loc = Loc {
+                    section: section.to_owned(),
+                    staff,
+                    voice: 0,
+                };
+                let fifths = self.shown_key(score, &loc, *at);
                 (Popover::Key, key_text(s.whole_key_at(*at), fifths)?)
             }
             Marking::Time(at) => {
@@ -1584,6 +1592,7 @@ impl NoteInput {
                 let c = s.chord_symbols.iter().find(|c| c.at == *at)?;
                 (Popover::Chords, edit::chord_text(c))
             }
+            Marking::Instrument(..) => return None,
         })
     }
 
@@ -1726,6 +1735,19 @@ impl NoteInput {
                     });
                 }
                 (!remove).then_some(Popover::Chords)
+            }
+            Marking::Instrument(staff, at) => {
+                let Some((player, _)) = score.staff(staff).filter(|_| remove) else {
+                    return Err("Choose the instrument from the list".into());
+                };
+                commands.list.push(Command::ChangeInstrument {
+                    section: section.clone(),
+                    player: player.id.clone(),
+                    at: *at,
+                    until: None,
+                    to: None,
+                });
+                None
             }
         };
         if let Some(popover) = popover {

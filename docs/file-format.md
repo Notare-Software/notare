@@ -54,7 +54,7 @@ the same bytes. Readers refuse a `score.json` over 64 MiB and archives over
 | `key`, `time`, `tempo`, `pickup` | The section's opening key, time signature, tempo and pick-up length. A section without a tempo carries on at the tempo before it. A key can say `mode` (`major`, `minor`) or be `open`: no key signature in any transposition. A time signature can group its beats (`groups` `[2, 3]` for 2+3/8) and be written as a `symbol` (`common`, `cut`). A tempo with a swing `feel` can say how it swings (`swing`: a `unit` and a `ratio`) |
 | `keyChanges`, `timeChanges`, `tempoChanges` | Changes inside the section, by position. A time change starts a new bar |
 | `irregularBars` | Bars of another length than the time signature gives, without showing one. Each starts a new bar |
-| `instrumentChanges` | A player taking up another instrument, with its name, transposition and sound, until the section ends or the next change |
+| `instrumentChanges` | A player taking up another instrument, with its name, transposition and sound, until the section ends or the next change. Pitches stay as they sound; a new clef is a `clefChanges` entry |
 | `barlines` | Double, final, dashed, dotted, short, tick or hidden barlines at bar ends. The end of the song gets a final barline on its own |
 | `staves.<id>.voices` | Up to 4 voices of events in time order |
 | `staves.<id>.clefChanges` | Clef changes, anywhere in a bar |
@@ -121,9 +121,10 @@ are not drawn yet.
 with only a tab staff, a ukulele whose tab staff follows its notation without a
 stored string, a drum kit in two voices and a tambourine on one line.
 
-`fixtures/winter-roads.notare.json` is for parts: a flute with long rests beside
-a clarinet and a cello. The flute's part is also laid out and drawn alone, as
-`parts` in `fixtures/goldens/devices.json` says.
+`fixtures/winter-roads.notare.json` is for parts: a flute with long rests, who
+takes a piccolo for the last notes, beside a clarinet and a cello. The flute's
+part is also laid out and drawn alone, as `parts` in
+`fixtures/goldens/devices.json` says.
 
 ## Changing the format
 

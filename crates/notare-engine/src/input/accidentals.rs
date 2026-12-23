@@ -49,13 +49,15 @@ impl NoteInput {
             .flat_map(|v| v.iter().take_while(|e| Some(e.id.as_str()) != event))
             .filter(|e| !e.slash && e.at >= start)
             .filter(|e| e.at < at || (e.at == at && e.grace.is_some()))
+            // The player of another instrument has not seen those before it.
+            .filter(|e| self.shown(score, loc, e.at) == self.shown(score, loc, at))
             .flat_map(|e| e.pitches().map(move |p| (e, p)))
-            .map(|(e, p)| (e, self.to_shown(score, &loc.staff, p)))
+            .map(|(e, p)| (e, self.to_shown(score, loc, e.at, p)))
             .filter(|(_, p)| p.step == pitch.step && p.octave == pitch.octave)
             // Grace notes come before the note at their place.
             .max_by_key(|(e, _)| (e.at, e.grace.is_none()))
             .map_or_else(
-                || key_alter(self.shown_key(score, section, &loc.staff, at), pitch.step),
+                || key_alter(self.shown_key(score, loc, at), pitch.step),
                 |(_, p)| p.alter,
             )
     }
@@ -115,7 +117,7 @@ impl NoteInput {
         let same = |any_octave: bool| {
             replaced?
                 .pitches()
-                .map(|p| self.to_shown(score, &loc.staff, p))
+                .map(|p| self.to_shown(score, loc, at, p))
                 .find(|p| p.step == pitch.step && (any_octave || p.octave == pitch.octave))
         };
         match same(false).or_else(|| same(any_octave)) {
@@ -173,7 +175,7 @@ impl NoteInput {
             .filter(|(i, _)| only.is_none_or(|o| o == *i))
             .filter_map(|(i, n)| Some((i, n, n.pitch()?)))
             .map(|(i, n, p)| {
-                let p = self.to_shown(score, &loc.staff, p);
+                let p = self.to_shown(score, &loc, at, p);
                 let plain = self.alter_before(score, &loc, at, p, Some(event));
                 let tied =
                     before.is_some_and(|b| b.notes.iter().any(|m| m.tie && m.sounds_like(n)));
