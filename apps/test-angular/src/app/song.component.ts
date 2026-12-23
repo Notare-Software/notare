@@ -18,6 +18,7 @@ import { loadScore, loadSongs } from './songs';
     } @else {
       <notare-ng-viewer
         [score]="score.value() ?? null"
+        [showCursor]="true"
         (position)="onPosition($event)"
         (ended)="playing.set(false)"
         (layoutError)="layoutFailed.set(true)"

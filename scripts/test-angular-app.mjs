@@ -32,7 +32,8 @@ if (!base) {
 }
 
 const samples = readdirSync(join(root, 'samples')).filter((f) => f.endsWith('.notare')).map((f) => f.slice(0, -'.notare'.length));
-const browser = await chromium.launch();
+// With scroll bars, which headless Chromium leaves out.
+const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
 let failed = false;
 async function check(name, viewport, fn) {
   const tab = await browser.newPage({ viewport });
@@ -130,6 +131,110 @@ try {
     const s = await state(tab);
     assert.ok(s.playing && s.ms > 0 && s.ms < 1200, `playing ${s.playing} at ${s.ms} ms`);
   });
+  // The reader takes over from auto-scroll in each way there is.
+  const open = async (tab) => {
+    await tab.goto(`${base}/songs/${samples[0]}`);
+    await tab.waitForFunction(() => document.querySelector('notare-viewer')?.layout);
+    await tab.getByRole('button', { name: 'Play' }).click();
+  };
+  /** The beat at the focal point, as a share of the view. */
+  const beatAt = (tab) =>
+    tab.evaluate(() => {
+      const v = document.querySelector('notare-viewer');
+      return (v.position.x * v.staffSpace - v.scrollLeft) / v.clientWidth;
+    });
+  const resumes = async (tab) => {
+    await tab.waitForTimeout(400);
+    const a = await state(tab);
+    await tab.waitForTimeout(600);
+    const b = await state(tab);
+    assert.ok(a.playing && b.ms > a.ms && b.ms < a.ms + 1500, `from ${a.ms} to ${b.ms} ms`);
+    assert.ok(b.scroll > a.scroll && b.scroll < a.scroll + 100, `from ${a.scroll} to ${b.scroll} px`);
+  };
+  await check('mouse wheel: playing goes on from there, and from the very start', landscape, async (tab) => {
+    await open(tab);
+    await tab.mouse.move(400, 200);
+    for (let i = 0; i < 10; i++) await tab.mouse.wheel(0, 120);
+    await tab.waitForTimeout(100);
+    const s = await state(tab);
+    assert.ok(Math.abs(s.scroll - 1200) < 2, `scrolled to ${s.scroll}`);
+    assert.ok(Math.abs((await beatAt(tab)) - 0.5) < 0.02, `beat at ${await beatAt(tab)}`);
+    // Nothing moves until the reader has stopped.
+    for (let i = 0; i < 5; i++) {
+      await tab.mouse.wheel(0, i % 2 ? 2 : -2);
+      await tab.waitForTimeout(100);
+    }
+    assert.ok(Math.abs((await state(tab)).scroll - s.scroll) <= 2);
+    await resumes(tab);
+    for (let i = 0; i < 12; i++) await tab.mouse.wheel(0, -120);
+    await tab.waitForTimeout(100);
+    const back = await state(tab);
+    assert.equal(back.scroll, 0);
+    assert.ok(back.ms < 200, `at ${back.ms} ms`);
+  });
+  await check('scrolling while paused moves the place that Play starts from', landscape, async (tab) => {
+    await open(tab);
+    await tab.getByRole('button', { name: 'Pause' }).click();
+    await tab.mouse.move(400, 200);
+    for (let i = 0; i < 10; i++) await tab.mouse.wheel(0, 120);
+    await tab.waitForTimeout(400);
+    const a = await state(tab);
+    assert.equal(a.playing, false);
+    assert.ok(Math.abs(a.scroll - 1200) < 2 && a.ms > 5000);
+    await tab.getByRole('button', { name: 'Play' }).click();
+    await resumes(tab);
+    assert.ok((await state(tab)).ms < a.ms + 2500);
+  });
+  await check('keys: playing goes on from there', landscape, async (tab) => {
+    await open(tab);
+    await tab.locator('notare-viewer').evaluate((v) => { v.tabIndex = 0; v.focus(); });
+    for (let i = 0; i < 15; i++) { await tab.keyboard.press('ArrowRight'); await tab.waitForTimeout(80); }
+    const end = await state(tab);
+    for (let i = 0; i < 6; i++) { await tab.keyboard.press('ArrowLeft'); await tab.waitForTimeout(120); }
+    const back = await state(tab);
+    assert.ok(end.scroll > 0 && back.scroll < end.scroll, `${end.scroll} then ${back.scroll}`);
+    await resumes(tab);
+  });
+  await check('scroll bar: a held drag holds the song', landscape, async (tab) => {
+    await open(tab);
+    const box = await tab.locator('notare-viewer').boundingBox();
+    const bar = await tab.locator('notare-viewer').evaluate((v) => v.offsetHeight - v.clientHeight);
+    assert.ok(bar > 0, 'there is a scroll bar');
+    const y = box.y + box.height - bar / 2;
+    await tab.mouse.move(30, y);
+    await tab.mouse.down();
+    await tab.mouse.move(230, y, { steps: 5 });
+    await tab.waitForTimeout(200);
+    const a = await state(tab);
+    assert.ok(a.scroll > 100, `scrolled to ${a.scroll}`);
+    await tab.waitForTimeout(600);
+    const b = await state(tab);
+    assert.equal(b.scroll, a.scroll);
+    assert.equal(b.ms, a.ms);
+    await tab.mouse.up();
+    await tab.mouse.move(400, 200);
+    await resumes(tab);
+  });
+  for (const [mode, viewport, dx, dy] of [['sideways', landscape, -300, 0], ['downwards', portrait, 0, -300]]) {
+    await check(`touch, ${mode}: a finger holds the song and moves it`, viewport, async (tab) => {
+      await open(tab);
+      const cdp = await tab.context().newCDPSession(tab);
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+      const [x, y] = [viewport.width * 0.8, viewport.height * 0.6];
+      await touch('touchStart', x, y);
+      for (let i = 1; i <= 10; i++) await touch('touchMove', x + (dx * i) / 10, y + (dy * i) / 10);
+      await tab.waitForTimeout(200);
+      const a = await state(tab);
+      assert.ok(a.scroll > 200, `scrolled to ${a.scroll}`);
+      await tab.waitForTimeout(600);
+      const b = await state(tab);
+      assert.equal(b.scroll, a.scroll);
+      assert.equal(b.ms, a.ms);
+      await touch('touchEnd');
+      await resumes(tab);
+    });
+  }
   await check('the button goes back to Play at the end', landscape, async (tab) => {
     await tab.goto(`${base}/songs/${samples[0]}`);
     await tab.waitForFunction(() => document.querySelector('notare-viewer')?.layout);

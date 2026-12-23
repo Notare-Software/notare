@@ -91,7 +91,7 @@ try {
     const s = await state();
     assert.deepEqual(await tab.evaluate(() => window.events), [['sectionChange', 'a-verse2']]);
     const x = s.position.x * (await tab.evaluate(() => document.getElementById('v').staffSpace)) - s.scrollLeft;
-    assert.ok(Math.abs(x - 844 / 3) < 2, `target at ${x}px`);
+    assert.ok(Math.abs(x - 844 / 2) < 2, `target at ${x}px`);
     assert.equal(await tab.evaluate(() => document.getElementById('v').jumpTo({ bar: 9999 })), false);
   });
 
@@ -99,15 +99,31 @@ try {
     await tab.evaluate(() => document.getElementById('v').jumpTo({ ms: 0 }));
     await tab.waitForTimeout(600);
     await tab.evaluate(() => document.getElementById('v').play());
-    await tab.waitForTimeout(4000);
-    const a = await state();
-    assert.ok(a.playing);
-    assert.ok(a.position.ms > 3500 && a.position.ms < 5500, `ms ${a.position.ms}`);
-    // The beat stays one third in.
-    const s = await tab.evaluate(() => document.getElementById('v').staffSpace);
-    const x = a.position.x * s - a.scrollLeft;
-    assert.ok(a.scrollLeft > 0, `scrollLeft ${a.scrollLeft}`);
-    assert.ok(Math.abs(x - 844 / 3) < 40, `beat at ${x}px`);
+    await tab.waitForTimeout(1000);
+    const waiting = await state();
+    assert.ok(waiting.playing);
+    assert.ok(waiting.position.ms > 700 && waiting.position.ms < 2000, `ms ${waiting.position.ms}`);
+    assert.equal(waiting.scrollLeft, 0, 'the view waits until the beat is halfway across');
+    // Every frame of two seconds later in the song: the pace is the same throughout.
+    const frames = await tab.evaluate(async () => {
+      const v = document.getElementById('v');
+      v.jumpTo({ rehearsalMark: 'B' });
+      await new Promise((r) => setTimeout(r, 600));
+      const seen = [];
+      const end = performance.now() + 2000;
+      while (performance.now() < end) {
+        await new Promise(requestAnimationFrame);
+        seen.push([v.position.ms, v.scrollLeft]);
+      }
+      return seen;
+    });
+    const [first, last] = [frames[0], frames.at(-1)];
+    const pace = (last[1] - first[1]) / (last[0] - first[0]);
+    assert.ok(pace > 0);
+    for (const [ms, left] of frames) {
+      const even = first[1] + pace * (ms - first[0]);
+      assert.ok(Math.abs(left - even) < 3, `${left}px at ${ms} ms, evenly ${even}px`);
+    }
     await tab.evaluate(() => document.getElementById('v').pause());
     const b = await state();
     await tab.waitForTimeout(400);
@@ -157,18 +173,28 @@ try {
     await tab.waitForFunction(() => document.getElementById('v').layout.mode === 'wrapped');
   });
 
-  await check('Wrapped auto-scroll moves the current line into the top third', async () => {
+  await check('Wrapped auto-scroll keeps the current line in the middle', async () => {
     await tab.evaluate(() => document.getElementById('v').jumpTo({ section: 'a-verse2' }));
     await tab.waitForTimeout(700);
     const s = await state();
     assert.equal(s.mode, 'wrapped');
     assert.ok(s.position.line > 0);
-    const top = await tab.evaluate(() => {
+    const [top, end] = await tab.evaluate(() => {
       const v = document.getElementById('v');
       const line = v.layout.timeline.lines[v.position.line];
-      return Math.min(line.top * v.staffSpace - v.clientHeight / 6, v.scrollHeight - v.clientHeight);
+      return [line.top * v.staffSpace - v.scrollTop, v.scrollHeight - v.clientHeight];
     });
-    assert.ok(Math.abs(s.scrollTop - top) < 2, `scrollTop ${s.scrollTop}, expected ${top}`);
+    assert.ok(s.scrollTop > 0);
+    assert.ok(s.scrollTop >= end - 1 || (top > 0 && top <= 390 / 2 + 1), `line at ${top}px`);
+  });
+
+  await check('the cursor shows only when asked for', async () => {
+    const cursor = () =>
+      tab.evaluate(() => getComputedStyle(document.getElementById('v').shadowRoot.querySelector('.cursor')).display);
+    assert.equal(await cursor(), 'none');
+    await tab.evaluate(() => document.getElementById('v').setAttribute('show-cursor', ''));
+    assert.equal(await cursor(), 'block');
+    await tab.evaluate(() => document.getElementById('v').removeAttribute('show-cursor'));
   });
 
   await check('theme colours the page', async () => {

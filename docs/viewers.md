@@ -36,6 +36,7 @@ lays the song out again and keeps the current place.
 | Layout | `layout`: `auto`, `panorama`, `wrapped` | `layout` | `mode: LayoutMode.…` | `auto` |
 | Staff size multiplier | `zoom` | `zoom` | `zoom` | Automatic |
 | Pixels per staff space | `staff-space` | `staffSpace` | `staffSpace` | Automatic |
+| Line at the playing beat | `show-cursor` (present) | `showCursor` | Not yet: always shown | Off |
 | Theme | `theme`: `system`, `light`, `dark`, `sepia` | `theme` | `theme: NotareTheme.…` | `system` |
 
 With an instrument as the `target`, its empty bars are joined into multi-bar
@@ -64,12 +65,31 @@ pick, for building menus around the viewer.
 | `sectionChange` | The arrangement entry: `id`, `sectionId`, `name`, `index` |
 | `ended` | Playing reached the end |
 
-Scrolling follows the written tempo, including tempo changes and `rit.` and
-`accel.` lines. Panorama keeps the playing beat one third in from the left.
-Wrapped moves the current line into the top third, so the next line is in
-view. A jump glides to its target instead of snapping, and a thin cursor marks
-the beat. On the web, giving the viewer another score starts that one at its
-beginning, paused.
+On the web, the view scrolls at one steady pace instead of following each beat:
+
+- The focal point is halfway across the view in Panorama, and halfway down in
+  Wrapped. The view stands still until the music reaches it.
+- From there it moves evenly, so that the end of the song would reach the focal
+  point as the song ends. It stops earlier, once the last bar is in view.
+- A jump glides to its target and works the pace out again from there. The beat
+  can be a little before or after the focal point where the bars are
+  unevenly wide or the tempo changes.
+
+The reader can always scroll by hand, with a finger, a mouse wheel, the scroll
+bar or the keys, to keep up with players who are faster or slower than written.
+The song stands still while they do. It goes on by itself from the music they
+leave at the focal point, or from the very start when they scroll back to the
+start. While paused, scrolling moves the place that `play()` starts from. In
+Panorama a mouse wheel moves the music sideways.
+
+`show-cursor` draws a thin line at the playing beat. It is off by default and
+helps when testing.
+
+Giving the web viewer another score starts that one at its beginning, paused.
+
+The Flutter viewer still follows the beat: one third in from the left in
+Panorama, and with the current line in the top third in Wrapped. It always
+shows the cursor. Bringing it in line is in the [backlog](backlog.md).
 
 ## Web Component
 

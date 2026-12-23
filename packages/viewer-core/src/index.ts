@@ -19,7 +19,8 @@ export type {
 export { loadFonts, MUSIC_FONT, TEXT_FONT } from './fonts.js';
 export { paintDisplayList } from './paint.js';
 export type { PaintContext, PaintOptions } from './paint.js';
-export { autoScrollTarget, jumpTargetMs, Playback, positionAt } from './playback.js';
+export { AutoScroll } from './autoscroll.js';
+export { jumpTargetMs, Playback, positionAt } from './playback.js';
 export type { JumpTarget, PlaybackEvents, Position } from './playback.js';
 export { THEMES, resolveTheme, withOverrides } from './theme.js';
 export { tokens } from './tokens.js';

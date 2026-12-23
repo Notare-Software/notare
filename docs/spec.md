@@ -229,7 +229,7 @@ viewer.on('sectionChange', e => {});
 viewer.on('ended', () => {});
 ```
 
-Auto-scroll moves at the speed of the written tempo, including tempo changes and rit. lines. It keeps the playing beat about one third into the screen, so the next bars are always visible before the beat reaches them. In Wrapped layout it moves the current line up to the top third and keeps the next line in view. Because the music is unrolled, the cursor only moves forward; an explicit jump glides to its target instead of snapping.
+Auto-scroll moves at one steady pace, worked out from the length of the piece. The focal point is halfway across the view (halfway down in Wrapped layout): the view waits until the music reaches it, then moves evenly so that the end of the piece would reach it as the piece ends, and stops once the last bar is in view. The reader can scroll by hand at any time, for players who are faster or slower than written. The song stands still meanwhile and goes on from the music left at the focal point, or from the very start when the view is back at the start. A thin line at the playing beat is optional and off by default. The Flutter viewer does not do this yet; see the [backlog](backlog.md).
 
 ## Data model and file format
 

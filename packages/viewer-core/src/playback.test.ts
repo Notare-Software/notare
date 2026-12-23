@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Layout } from './display-list.js';
-import { autoScrollTarget, jumpTargetMs, Playback, positionAt } from './playback.js';
+import { jumpTargetMs, Playback, positionAt } from './playback.js';
 
 const root = new URL('../../../', import.meta.url);
 const load = (name: string): Layout =>
@@ -76,6 +76,22 @@ describe('Playback', () => {
     expect(() => p.setTempoScale(0)).toThrow(RangeError);
   });
 
+  it('stands still while held, and goes on from there', () => {
+    const c = clock();
+    const p = new Playback(timeline, c.now);
+    p.play();
+    c.advance(1000);
+    p.hold();
+    c.advance(1000);
+    expect(p.ms).toBe(1000);
+    expect(p.playing).toBe(true);
+    p.jumpTo({ ms: 5000 });
+    c.advance(1000);
+    p.release();
+    c.advance(500);
+    expect(p.ms).toBe(5500);
+  });
+
   it('emits position, sectionChange and ended', () => {
     const c = clock();
     const p = new Playback(timeline, c.now);
@@ -112,24 +128,5 @@ describe('Playback', () => {
     p.timeline = load('harbor-lights-phone').timeline;
     expect(p.ms).toBe(ms);
     expect(p.position!.bar).toBe(positionAt(timeline, ms)!.bar);
-  });
-});
-
-describe('autoScrollTarget', () => {
-  it('keeps the beat one third in on Panorama', () => {
-    const layout = load('harbor-lights-desktop');
-    const pos = positionAt(layout.timeline, layout.timeline.totalMs / 2)!;
-    const t = autoScrollTarget('panorama', layout.timeline, pos, 10, { width: 900, height: 600 });
-    expect(t.left).toBeCloseTo(pos.x * 10 - 300, 5);
-    expect(t.top).toBeNull();
-    expect(autoScrollTarget('panorama', layout.timeline, positionAt(layout.timeline, 0)!, 10, { width: 900, height: 600 }).left).toBe(0);
-  });
-
-  it('moves the current line into the top third on Wrapped', () => {
-    const layout = load('harbor-lights-phone');
-    const pos = positionAt(layout.timeline, layout.timeline.totalMs)!;
-    const t = autoScrollTarget('wrapped', layout.timeline, pos, 6, { width: 390, height: 600 });
-    expect(t.top).toBeCloseTo(layout.timeline.lines[pos.line]!.top * 6 - 100, 5);
-    expect(t.left).toBeNull();
   });
 });
