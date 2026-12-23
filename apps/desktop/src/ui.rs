@@ -9,8 +9,8 @@ use iced::widget::{
     Space, button, checkbox, column, container, mouse_area, opaque, row, scrollable, stack, text,
 };
 use iced::{Alignment, Element, Length};
-use notare_engine::edit::{EntryMode, InfoField};
-use notare_engine::input::Popover;
+use notare_engine::edit::{EntryMode, InfoField, section_label};
+use notare_engine::input::{Popover, key_label, time_text};
 
 use crate::app::{
     DragTarget, Editor, Message, Mode, Panel, PopoverMessage, PreviewMessage, ScoreMessage,
@@ -20,7 +20,7 @@ use crate::board::BlockKind;
 use crate::commands::Cmd;
 use crate::icons::Icon;
 use crate::painter::{BoardPainter, DEVICES, Palette};
-use crate::ribbon::{KEYS, TIMES, choice, targets};
+use crate::ribbon::{KEYS, TIMES, choice, plain_key, plain_time, targets};
 use crate::shell::Drag;
 use crate::style::{self, Btn, Look, text_size};
 use crate::widgets::{self, body, caption, heading, hint, hline, title};
@@ -237,7 +237,10 @@ fn arrangement(editor: &Editor) -> Element<'_, Message> {
         let (icon, note) = if repeat {
             (
                 Icon::LinkedRepeat,
-                Some(format!("linked to {}", section.name)),
+                Some(format!(
+                    "linked to {}",
+                    section_label(score, &entry.section_id)
+                )),
             )
         } else if section.ending_of.is_some() {
             (Icon::AlternateEnding, Some("ending".to_owned()))
@@ -250,7 +253,7 @@ fn arrangement(editor: &Editor) -> Element<'_, Message> {
         } else {
             look.chrome.text_secondary
         };
-        let mut label = column![body(section.name.clone())];
+        let mut label = column![body(section_label(score, &entry.section_id))];
         if let Some(note) = note {
             label = label.push(caption(look, note));
         }
@@ -449,15 +452,13 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
         BlockKind::Shelf => "On the Shelf, not in the arrangement",
     };
     let keys: Vec<_> = KEYS.iter().map(|(f, l)| choice(*f, *l)).collect();
-    let key_now = keys.iter().find(|k| k.value == section.key.fifths).cloned();
+    let key_now = plain_key(section).and_then(|now| keys.iter().find(|k| k.value == now).cloned());
     let times: Vec<_> = TIMES
         .iter()
         .map(|(b, t)| choice((*b, *t), format!("{b}/{t}")))
         .collect();
-    let time_now = times
-        .iter()
-        .find(|t| t.value == (section.time.beats, section.time.beat_type))
-        .cloned();
+    let time_now =
+        plain_time(section).and_then(|now| times.iter().find(|t| t.value == now).cloned());
     let pickups = pickup_buttons(look, section);
     let label = |s: &'static str| caption(look, s);
     let group = |items: Vec<Element<'static, Message>>| column(items).spacing(6);
@@ -473,7 +474,11 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
         );
     }
     let col = column![
-        column![title(section.name.clone()), hint(look, kind)].spacing(2),
+        column![
+            title(section_label(score, &block.section)),
+            hint(look, kind)
+        ]
+        .spacing(2),
         group(vec![
             label("Name").into(),
             widgets::field(look, "Section name", &editor.forms.name)
@@ -487,6 +492,7 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
                 widgets::dropdown(look, keys, key_now, |c| Message::Section(
                     SectionMessage::Key(c.value)
                 ))
+                .placeholder(key_label(&section.key))
                 .width(Length::Fill)
             ]
             .spacing(6)
@@ -496,6 +502,7 @@ fn inspector(editor: &Editor) -> Element<'_, Message> {
                 widgets::dropdown(look, times, time_now, |c| Message::Section(
                     SectionMessage::Time(c.value.0, c.value.1)
                 ))
+                .placeholder(time_text(*section.time))
                 .width(Length::Fill)
             ]
             .spacing(6)

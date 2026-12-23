@@ -2,8 +2,9 @@
 //! Undo shows for them.
 
 use notare_model::{
-    AccidentalDisplay, Articulation, BarlineType, BeamMode, ChordSymbol, Clef, Fraction, Grace,
-    Instrument, Pitch, Section, StemDirection, Syllabic, Tempo, TextType, TimeSignature,
+    AccidentalDisplay, ArpeggioKind, Articulation, BarlineType, BeamMode, ChordSymbol, Clef,
+    Fraction, Grace, Instrument, Key, Notehead, Pitch, Placement, Section, StemDirection, Syllabic,
+    Tempo, TextType, TimeSignature, TremoloKind,
 };
 
 /// Where in a section a command works: a staff and a voice (0 to 3).
@@ -63,6 +64,24 @@ pub enum InfoField {
     Dedication,
 }
 
+/// What [`Command::SetNote`] changes on one note of a chord, or on all of
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoteChange {
+    /// The shape of the notehead; `None` for the usual one.
+    Head(Option<Notehead>),
+    /// The notehead in brackets, or not.
+    Ghost(bool),
+    /// The fingering; `None` or empty removes it.
+    Fingering(Option<String>),
+    /// Tied to the next note, or not.
+    Tie(bool),
+    /// A tie that leads to no note, or none.
+    LetRing(bool),
+    /// The side the tie curves to; `None` is automatic.
+    TieSide(Option<Placement>),
+}
+
 /// One editing action.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -105,7 +124,7 @@ pub enum Command {
     /// Adds an empty section after an arrangement entry (or at the end), with
     /// the key, time and tempo of the section before it.
     AddSection {
-        /// Name.
+        /// Name; empty for a section without one.
         name: String,
         /// Arrangement index to insert after; `None` appends.
         after: Option<usize>,
@@ -114,7 +133,7 @@ pub enum Command {
     RenameSection {
         /// Section id.
         section: String,
-        /// New name.
+        /// New name; empty leaves the section without one.
         name: String,
     },
     /// Sets or clears the pick-up length.
@@ -128,8 +147,8 @@ pub enum Command {
     SetKey {
         /// Section id.
         section: String,
-        /// Sharps (+) or flats (-).
-        fifths: i8,
+        /// The key, at concert pitch.
+        key: Key,
     },
     /// Sets the time signature at the start of a section.
     SetTime {
@@ -151,8 +170,9 @@ pub enum Command {
         section: String,
         /// Position (after the start).
         at: Fraction,
-        /// The new key, or `None` to remove the change at `at`.
-        fifths: Option<i8>,
+        /// The new key at concert pitch, or `None` to remove the change at
+        /// `at`.
+        key: Option<Key>,
     },
     /// Adds, replaces or removes a time signature change inside a section.
     SetTimeChange {
@@ -390,6 +410,39 @@ pub enum Command {
         /// The articulation.
         articulation: Articulation,
     },
+    /// Changes one note of an event, or every note of it.
+    SetNote {
+        /// Section id.
+        section: String,
+        /// Event id.
+        event: String,
+        /// Index of the note in the event; `None` for all its notes.
+        note: Option<usize>,
+        /// What changes.
+        change: NoteChange,
+    },
+    /// Sets or removes the tremolo of events.
+    SetTremolo {
+        /// Section id.
+        section: String,
+        /// Event ids. For a tremolo between two notes, the first of the two.
+        events: Vec<String>,
+        /// The kind and the number of strokes (`None` for the usual three);
+        /// `None` removes the tremolo.
+        tremolo: Option<(TremoloKind, Option<u8>)>,
+    },
+    /// Sets or removes the arpeggio sign before chords.
+    SetArpeggio {
+        /// Section id.
+        section: String,
+        /// Event ids.
+        events: Vec<String>,
+        /// The kind of sign; `None` removes it.
+        kind: Option<ArpeggioKind>,
+        /// The last staff the sign runs down to, for chords on several staves
+        /// of an instrument.
+        to_staff: Option<String>,
+    },
     /// Adds a grace note before an event.
     AddGrace {
         /// Section id.
@@ -504,6 +557,18 @@ pub enum Command {
         section: String,
         /// Where the bar goes (a bar start).
         at: Fraction,
+    },
+    /// Inserts an empty bar of any length at a position, or adds it after the
+    /// music when nothing starts there.
+    InsertIrregularBar {
+        /// Section id.
+        section: String,
+        /// The staff that holds the bar's rest after the last bar.
+        staff: String,
+        /// Where the bar goes (a bar start, or the end of the section).
+        at: Fraction,
+        /// How long it is.
+        length: Fraction,
     },
     /// Deletes `[from, to)` on every staff and closes the gap.
     DeleteBars {
@@ -743,6 +808,14 @@ impl Command {
             SetDuration { .. } => "Change duration",
             ToggleTie { .. } => "Tie",
             ToggleArticulation { .. } => "Articulation",
+            SetNote { change, .. } => match change {
+                NoteChange::Head(_) | NoteChange::Ghost(_) => "Notehead",
+                NoteChange::Fingering(_) => "Fingering",
+                NoteChange::Tie(_) | NoteChange::TieSide(_) => "Tie",
+                NoteChange::LetRing(_) => "Let ring",
+            },
+            SetTremolo { .. } => "Tremolo",
+            SetArpeggio { .. } => "Arpeggio",
             AddGrace { .. } => "Grace note",
             SetChordSymbol { .. } => "Chord Symbol",
             SetLyric { .. } => "Lyric",
@@ -753,7 +826,7 @@ impl Command {
             RemoveLine { .. } => "Delete line",
             SetLineEnd { .. } => "Line",
             SetClefChange { .. } => "Clef",
-            AddBar { .. } | InsertBar { .. } => "Add bar",
+            AddBar { .. } | InsertBar { .. } | InsertIrregularBar { .. } => "Add bar",
             DeleteBars { .. } => "Delete bars",
             Flip { .. } => "Flip",
             SetStem { .. } => "Stem",

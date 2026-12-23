@@ -3,8 +3,8 @@
 
 use std::borrow::Cow;
 
-use notare_engine::input::{Action, Gallery, PadLayout as Layout, Popover, tuplet_ratio};
-use notare_model::{Articulation, LineKind};
+use notare_engine::input::{Action, Gallery, NoteMark, PadLayout as Layout, Popover, tuplet_ratio};
+use notare_model::{ArpeggioKind, Articulation, BeamMode, LineKind};
 
 use super::{Cmd, duration};
 use crate::icons::{Glyph, Icon};
@@ -129,6 +129,7 @@ impl Entry {
 
 impl Cmd {
     #[rustfmt::skip] // One line for each command, however long.
+    #[expect(clippy::too_many_lines, reason = "one list")]
     fn entry(self) -> Entry {
         use Cmd::*;
         use Face::{Glyph as G, Icon as I, Text as T};
@@ -202,11 +203,22 @@ impl Cmd {
             MoveStaffDown => Entry::new("Move to staff below", I(Icon::ArrowDown), When::Selection).label("Staff below").action(Action::StaffDown),
             PadLayout(7) => Entry::new("Keypad: common notes", T("F7"), When::Editing).pad_layout(7).toggle(),
             PadLayout(8) => Entry::new("Keypad: more notes", T("F8"), When::Editing).pad_layout(8).toggle(),
+            PadLayout(9) => Entry::new("Keypad: beams and tremolos", T("F9"), When::Editing).pad_layout(9).toggle(),
+            PadLayout(11) => Entry::new("Keypad: jazz articulations and arpeggios", T("F11"), When::Editing).pad_layout(11).toggle(),
             PadLayout(n) => Entry::new("Keypad: articulations", T("F10"), When::Editing).pad_layout(n).toggle(),
             NextPadLayout => Entry::new("Next Keypad layout", T("+"), When::Editing).action(Action::NextPadLayout),
             LaptopKeys => Entry::new("Laptop keys", I(Icon::Keyboard), When::Own).toggle(),
             ShortLastBars => Entry::new("Allow a short last bar", I(Icon::Settings), When::Always).toggle(),
             Tie => Entry::new("Tie", G(Glyph::TIE), When::Editing).action(Action::Tie),
+            FlipTie => Entry::new("Flip tie", T("↕"), When::Selection).action(Action::FlipTies),
+            AutomaticTie => Entry::new("Automatic tie direction", G(Glyph::TIE), When::Selection).label("Auto tie").action(Action::AutomaticTies),
+            LetRing => Entry::new("Let ring", G(Glyph::TIE), When::Selection).action(Action::Mark(NoteMark::LetRing)),
+            Noteheads => Entry::new("Noteheads…", G(Glyph::CROSS_HEAD), When::Selection).action(Action::Gallery(Gallery::Noteheads)),
+            GhostNote => Entry::new("Notehead in brackets (ghost note)", T("(•)"), When::Selection).label("Ghost note").action(Action::Mark(NoteMark::Ghost)),
+            NoStem => Entry::new("No stem", G(Glyph::STEMLESS), When::Selection).action(Action::Mark(NoteMark::NoStem)),
+            Beam(0) => Entry::new("Begin a beam here", G(Glyph::BEAM_START), When::Selection).action(Action::Mark(NoteMark::Beam(BeamMode::Start))),
+            Beam(1) => Entry::new("Join the beam from the note before", G(Glyph::BEAM_JOIN), When::Selection).label("Join beam").action(Action::Mark(NoteMark::Beam(BeamMode::Middle))),
+            Beam(_) => Entry::new("No beam", G(Glyph::EIGHTH), When::Selection).action(Action::Mark(NoteMark::Beam(BeamMode::None))),
             KeyMap(p) => Entry::new(keymaps::of(p).name, I(Icon::Keyboard), When::Always).label(keymaps::of(p).label).toggle(),
             DurationCommits => Entry::new("Duration keys enter notes", I(Icon::Keyboard), When::Always).toggle(),
 
@@ -223,6 +235,27 @@ impl Cmd {
             Fermata => Entry::new("Fermata", G(Glyph::FERMATA), When::Editing).action(Action::Articulation(Articulation::Fermata)),
             BreathMark => Entry::new("Breath mark", G(Glyph::BREATH), When::Editing).action(Action::Articulation(Articulation::BreathMark)),
             Caesura => Entry::new("Caesura", G(Glyph::CAESURA), When::Editing).action(Action::Articulation(Articulation::Caesura)),
+            Stress => Entry::new("Stressed note", G(Glyph::STRESS), When::Editing).label("Stress").action(Action::Articulation(Articulation::Stress)).toggle(),
+            Unstress => Entry::new("Unstressed note", G(Glyph::UNSTRESS), When::Editing).label("Unstress").action(Action::Articulation(Articulation::Unstress)).toggle(),
+            Scoop => Entry::new("Scoop", G(Glyph::SCOOP), When::Editing).action(Action::Articulation(Articulation::Scoop)),
+            Plop => Entry::new("Plop", G(Glyph::PLOP), When::Editing).action(Action::Articulation(Articulation::Plop)),
+            Fall => Entry::new("Fall", G(Glyph::FALL), When::Editing).action(Action::Articulation(Articulation::Fall)),
+            Doit => Entry::new("Doit", G(Glyph::DOIT), When::Editing).action(Action::Articulation(Articulation::Doit)),
+            MoreArticulations => Entry::new("More articulations…", G(Glyph::UP_BOW), When::Selection).label("More").action(Action::Gallery(Gallery::Articulations)),
+            Tremolo(n) => {
+                let strokes = [Glyph::TREMOLO_1, Glyph::TREMOLO_2, Glyph::TREMOLO_3, Glyph::TREMOLO_4, Glyph::TREMOLO_5];
+                let name = if n == 1 { "Tremolo of 1 stroke".to_owned() } else { format!("Tremolo of {n} strokes") };
+                Entry::new(name, G(strokes[usize::from(n.clamp(1, 5)) - 1]), When::Selection).action(Action::Mark(NoteMark::Strokes(n)))
+            }
+            TremoloWithNext => Entry::new("Tremolo with the next note", T("//"), When::Selection).label("With next").action(Action::Mark(NoteMark::TremoloWithNext)),
+            BuzzRoll => Entry::new("Buzz roll", G(Glyph::BUZZ_ROLL), When::Selection).action(Action::Mark(NoteMark::Buzz)),
+            Tremolos => Entry::new("Tremolo…", G(Glyph::TREMOLO_3), When::Editing).popover(Popover::Tremolos),
+            Arpeggio(0) => Entry::new("Arpeggio", G(Glyph::ARPEGGIO), When::Selection).action(Action::Mark(NoteMark::Arpeggio(ArpeggioKind::Plain))),
+            Arpeggio(1) => Entry::new("Arpeggio upwards", G(Glyph::ARPEGGIO_UP), When::Selection).action(Action::Mark(NoteMark::Arpeggio(ArpeggioKind::Up))),
+            Arpeggio(2) => Entry::new("Arpeggio downwards", G(Glyph::ARPEGGIO_DOWN), When::Selection).action(Action::Mark(NoteMark::Arpeggio(ArpeggioKind::Down))),
+            Arpeggio(_) => Entry::new("Not arpeggiated (bracket)", T("["), When::Selection).action(Action::Mark(NoteMark::Arpeggio(ArpeggioKind::Bracket))),
+            Fingering => Entry::new("Fingering…", T("1 3"), When::Editing).popover(Popover::Fingerings),
+            IrregularBar => Entry::new("Irregular bar…", T("3/8"), When::Place).popover(Popover::Bars),
             Slur => Entry::new("Slur", I(Icon::Slur), When::Selection).action(Action::Line(LineKind::Slur)),
             Ornaments => Entry::new("Ornaments…", T("tr"), When::Editing).popover(Popover::Ornaments),
             Holds => Entry::new("Holds and pauses…", G(Glyph::FERMATA), When::Editing).label("Holds").popover(Popover::Holds),

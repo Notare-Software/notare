@@ -90,6 +90,11 @@ fn shortcut(cmd: Cmd) -> Option<String> {
         ChordSymbol => shift('q'),
         RehearsalMark => shift('a'),
         NoteTools => shift('i'),
+        Fingering => shift('f'),
+        Tremolos => shift('r'),
+        Stress => "{".into(),
+        Unstress if cfg!(target_os = "macos") => "\"".into(),
+        Unstress => "@".into(),
         _ => return None,
     })
 }

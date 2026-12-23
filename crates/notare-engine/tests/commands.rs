@@ -11,12 +11,14 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use notare_engine::edit::{
-    Command, Document, EntryMode, InfoField, InsertScope, Loc, LyricTarget, Passage, parse_chord,
+    Command, Document, EntryMode, InfoField, InsertScope, Loc, LyricTarget, NoteChange, Passage,
+    parse_chord,
 };
 use notare_engine::templates;
 use notare_model::{
-    AccidentalDisplay, Articulation, BarlineType, BeamMode, Clef, Fraction, Grace, Pitch, Score,
-    StemDirection, Step, Syllabic, Tempo, TextType, TimeSignature, validate,
+    AccidentalDisplay, ArpeggioKind, Articulation, BarlineType, BeamMode, Clef, Fraction, Grace,
+    Key, KeyMode, Notehead, Pitch, Placement, Score, StemDirection, Step, Syllabic, Tempo,
+    TextType, TimeSignature, TremoloKind, validate,
 };
 use serde_json::Value;
 
@@ -74,6 +76,9 @@ commands!(
     SetDuration,
     ToggleTie,
     ToggleArticulation,
+    SetNote,
+    SetTremolo,
+    SetArpeggio,
     AddGrace,
     SetChordSymbol,
     SetLyric,
@@ -86,6 +91,7 @@ commands!(
     SetClefChange,
     AddBar,
     InsertBar,
+    InsertIrregularBar,
     DeleteBars,
     Flip,
     SetStem,
@@ -163,6 +169,16 @@ fn examples() -> Vec<(Score, Command)> {
         offset: None,
         extra: Default::default(),
     };
+    let key = |fifths| Key {
+        fifths,
+        ..Default::default()
+    };
+    let note = |change| SetNote {
+        section: chorus(),
+        event: "e1".into(),
+        note: Some(0),
+        change,
+    };
     let three_four = TimeSignature::new(3, 4);
 
     let morning = [
@@ -194,7 +210,7 @@ fn examples() -> Vec<(Score, Command)> {
         },
         SetKey {
             section: chorus(),
-            fifths: 2,
+            key: key(2),
         },
         SetTime {
             section: chorus(),
@@ -207,7 +223,10 @@ fn examples() -> Vec<(Score, Command)> {
         SetKeyChange {
             section: chorus(),
             at: f(1, 1),
-            fifths: Some(3),
+            key: Some(Key {
+                mode: Some(KeyMode::Major),
+                ..key(3)
+            }),
         },
         SetTimeChange {
             section: chorus(),
@@ -321,6 +340,35 @@ fn examples() -> Vec<(Score, Command)> {
             section: chorus(),
             event: "e1".into(),
             articulation: Articulation::Accent,
+        },
+        note(NoteChange::Head(Some(Notehead::Cross))),
+        note(NoteChange::Ghost(true)),
+        note(NoteChange::Fingering(Some("1-3".into()))),
+        note(NoteChange::Tie(true)),
+        note(NoteChange::LetRing(true)),
+        note(NoteChange::TieSide(Some(Placement::Below))),
+        SetTremolo {
+            section: chorus(),
+            events: ids(&["e1"]),
+            tremolo: Some((TremoloKind::Single, Some(2))),
+        },
+        SetArpeggio {
+            section: chorus(),
+            events: ids(&["e1"]),
+            kind: Some(ArpeggioKind::Up),
+            to_staff: None,
+        },
+        InsertIrregularBar {
+            section: chorus(),
+            staff: "s-voice".into(),
+            at: f(1, 1),
+            length: f(1, 2),
+        },
+        InsertIrregularBar {
+            section: chorus(),
+            staff: "s-voice".into(),
+            at: f(100, 1),
+            length: f(3, 8),
         },
         AddGrace {
             section: chorus(),

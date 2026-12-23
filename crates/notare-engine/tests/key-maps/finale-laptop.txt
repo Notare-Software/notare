@@ -34,6 +34,10 @@ F (on): edit: Note; caret s-voice voice 1 at 1/2; selected F5 1/8 at 3/8
 F (off): edit: Note; input on; selected F5 1/8 at 1/4
 Shift+F (on): edit: Add note to chord; selected E5 F5 G5 1/8 at 1/4
 Shift+F (off): edit: Add note to chord; selected E5 F5 G5 1/8 at 1/4
+Ctrl+F (on): says: Select a tied note first
+Ctrl+F (off): says: Select a tied note first
+Ctrl+Shift+F (on): says: Select a tied note first
+Ctrl+Shift+F (off): says: Select a tied note first
 G (on): edit: Note; caret s-voice voice 1 at 1/2; selected G5 1/8 at 3/8
 G (off): edit: Note; input on; selected G5 1/8 at 1/4
 Shift+G (on): edit: Add note to chord

@@ -20,7 +20,8 @@ Settled before building:
 1. **File format v1 stays.** Anything that needs file format v2 waits in the
    [backlog](backlog.md) and its keys do nothing: H (hide or show), Ctrl+F and
    Ctrl+Shift+F (flip a tie, and back) and Alt+/ (flatten a beam). 128th and
-   double whole notes fit in v1.
+   double whole notes fit in v1. (Before Phase 3 the format grew, and Ctrl+F
+   and Ctrl+Shift+F were added; the other two were decided against.)
 2. **Full keyboard is the default set.** Choosing Finale says that the Laptop
    Set exists; Notare never switches by itself.
 3. **Alt+E respells** in the Finale profile. Make alternate endings has no key
@@ -59,7 +60,7 @@ this profile follows Finale:
 | Key | Was planned app-wide as | Finale | In the Finale profile |
 | --- | --- | --- | --- |
 | Space | Hold and drag to pan | Hold Space and click a staff to play from that bar | Space+click plays from the clicked bar once playback exists (Phase 3); pan with middle-drag |
-| Ctrl+F | Find bar | Flip a tie (SmartFind in the Selection tool) | Ctrl+F does nothing until ties can be flipped (backlog); the Find bar has no key in this profile and opens from the Edit menu |
+| Ctrl+F | Find bar | Flip a tie (SmartFind in the Selection tool) | Ctrl+F flips a tie, since the markings added before Phase 3; the Find bar has no key in this profile and opens from the Edit menu |
 | Ctrl+Shift+Z | Redo | Undo history list | Redo stays on Ctrl+Y; Ctrl+Shift+Z opens the undo history |
 
 Finale binds none of the other Notare keys in question (F9 and F10 without
@@ -126,7 +127,7 @@ shows which one is active.
    notes of a chord, then to the staff above or below.
 10. **H** (hide or show) is in the backlog and does nothing yet.
 11. **Alt+G** makes the last note a grace note (Ctrl+G stays as well). Ctrl+F
-    and Ctrl+Shift+F (flip a tie, and back) are in the backlog.
+    and Ctrl+Shift+F flip a tie, and back; they were added before Phase 3.
 12. **Shift plus arrows** extend the selection while no caret is active.
     Finale's other Selection tool keys are dropped or in the backlog (decision
     6).

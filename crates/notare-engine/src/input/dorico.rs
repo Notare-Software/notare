@@ -24,7 +24,6 @@ const GRID: [i64; 7] = [64, 32, 16, 8, 4, 2, 1];
 
 impl NoteInput {
     /// The Dorico key map.
-    #[expect(clippy::too_many_lines, reason = "one key per line")]
     pub(super) fn dorico(
         &mut self,
         doc: &mut Document,
@@ -53,10 +52,6 @@ impl NoteInput {
                 Ok(Effect::Popover(popover(c).expect("checked")))
             }
             Letter('x') if shift_alt => Ok(Effect::Popover(Popover::SystemText)),
-            Letter('f') if shift => Ok(Effect::Status("Fingerings are not supported yet".into())),
-            Letter('r') if shift => Ok(Effect::Status(
-                "Tremolos and bar repeats are not supported yet".into(),
-            )),
             Symbol(';') if plain => Ok(Effect::Popover(Popover::Tuplet)),
             Symbol(':' | ';') if shift => {
                 self.dorico.tuplet_run = None;
@@ -737,6 +732,8 @@ fn popover(letter: char) -> Option<Popover> {
         'q' => Popover::Chords,
         'a' => Popover::RehearsalMark,
         'i' => Popover::NoteTools,
+        'f' => Popover::Fingerings,
+        'r' => Popover::Tremolos,
         _ => return None,
     })
 }
@@ -754,6 +751,11 @@ fn articulations(key: KeyPress) -> Option<&'static [Articulation]> {
         Symbol('#') => &[Articulation::Tenuto],
         Digit(3) if shift => &[Articulation::Tenuto],
         Symbol('\\') => &[Articulation::Tenuto],
+        Symbol('{') => &[Articulation::Stress],
+        Symbol('[') if shift => &[Articulation::Stress],
+        Symbol('@' | '"') => &[Articulation::Unstress],
+        Digit(2) if shift => &[Articulation::Unstress],
+        Symbol('\'') if shift => &[Articulation::Unstress],
         Symbol('[') if !shift => &[Articulation::Accent],
         Symbol(']') => &[Articulation::Staccato],
         Symbol('\'') if !shift => &[Articulation::Marcato],

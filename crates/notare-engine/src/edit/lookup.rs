@@ -1,7 +1,7 @@
 //! Finding things in a score by id, checking what a command is given, and
 //! making new ids.
 
-use notare_model::{Event, Score, Section, TimeSignature};
+use notare_model::{Event, Key, Score, Section, TimeSignature};
 
 use super::EditError;
 
@@ -71,8 +71,10 @@ pub(super) fn follows(score: &Score, staff: &str) -> bool {
     score.staff(staff).is_some_and(|(_, s)| s.follows.is_some())
 }
 
-pub(super) fn check_fifths(fifths: i8) -> Result<(), EditError> {
-    if (-7..=7).contains(&fifths) {
+pub(super) fn check_key(key: &Key) -> Result<(), EditError> {
+    if key.open && key.fifths != 0 {
+        Err(EditError::Invalid("an open key has no sharps or flats"))
+    } else if (-7..=7).contains(&key.fifths) {
         Ok(())
     } else {
         Err(EditError::Invalid("a key has at most 7 sharps or flats"))
@@ -89,6 +91,16 @@ pub(super) fn check_time(time: TimeSignature) -> Result<(), EditError> {
         Err(EditError::Invalid("not a time signature"))
     } else {
         Ok(())
+    }
+}
+
+/// What the editor calls a section: its name, or "Section 2" for the second
+/// section of the score when it has none.
+pub fn section_label(score: &Score, id: &str) -> String {
+    match score.sections.get_full(id) {
+        Some((i, _, s)) if s.name.trim().is_empty() => format!("Section {}", i + 1),
+        Some((_, _, s)) => s.name.clone(),
+        None => String::new(),
     }
 }
 
@@ -139,7 +151,11 @@ pub(super) fn unique_in<'a>(
 }
 
 pub(super) fn unique_section_id(score: &Score, name: &str) -> String {
-    let base = format!("sec-{}", slug(name));
+    let base = if name.is_empty() {
+        "sec-section".to_owned()
+    } else {
+        format!("sec-{}", slug(name))
+    };
     if !score.sections.contains_key(&base) {
         return base;
     }

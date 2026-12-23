@@ -6,10 +6,11 @@
 //! message to show under the field, which stays open.
 
 use notare_model::{
-    Articulation, BarlineType, Clef, Feel, Fraction, Line, LineKind, Score, Section, Tempo, Text,
-    TextType, TimeSignature, Transposition,
+    Articulation, BarlineType, BeatGroups, Clef, Feel, Fraction, Key, KeyMode, Line, LineKind,
+    Score, Section, Tempo, Text, TextType, TimeSignature, TimeSymbol, Transposition,
 };
 
+use super::note_marks::{parse_fingering, parse_note_ornament, parse_tremolo};
 use super::*;
 use crate::bars;
 
@@ -18,18 +19,22 @@ use crate::bars;
 pub enum Popover {
     /// `p`, `mp<f`, `cresc`.
     Dynamics,
-    /// `Eb`, `f#`.
+    /// `Eb`, `f#`, `open`.
     Key,
-    /// `3/4`, `4/4,1`.
+    /// `3/4`, `4/4,1`, `2+3/8`.
     Time,
     /// `Allegro`, `q=120`, `rit.`.
     Tempo,
     /// `bass`, `8va`.
     Clef,
-    /// `2`, `-2`, `||`.
+    /// `2`, `-2`, `3q`, `||`.
     Bars,
-    /// `tr`, `gliss`.
+    /// `tr`, `gliss`, `arp`, `scoop`.
     Ornaments,
+    /// `3`, `1,3,5`.
+    Fingerings,
+    /// `//`, `///2`, `z`.
+    Tremolos,
     /// `pizz`, `arco`.
     Techniques,
     /// `fermata`, `breath`.
@@ -75,7 +80,7 @@ pub enum Marking {
 
 impl Popover {
     /// Every popover, in menu order.
-    pub const ALL: [Popover; 16] = [
+    pub const ALL: [Popover; 18] = [
         Popover::Dynamics,
         Popover::Key,
         Popover::Time,
@@ -83,6 +88,8 @@ impl Popover {
         Popover::Clef,
         Popover::Bars,
         Popover::Ornaments,
+        Popover::Fingerings,
+        Popover::Tremolos,
         Popover::Techniques,
         Popover::Holds,
         Popover::StaffText,
@@ -104,6 +111,8 @@ impl Popover {
             Popover::Clef => "Clef or octave line",
             Popover::Bars => "Bars and barlines",
             Popover::Ornaments => "Ornaments",
+            Popover::Fingerings => "Fingering",
+            Popover::Tremolos => "Tremolo",
             Popover::Techniques => "Technique",
             Popover::Holds => "Holds and pauses",
             Popover::StaffText => "Staff text",
@@ -120,12 +129,14 @@ impl Popover {
     pub fn hint(self) -> &'static str {
         match self {
             Popover::Dynamics => "p, mf, sfz, mp<f, <, >, cresc, or any text",
-            Popover::Key => "Eb, f# (lower case is minor), 3 sharps, 2 flats",
-            Popover::Time => "3/4, 6/8, C, or 4/4,1 for a one-beat pick-up",
+            Popover::Key => "Eb, f# (lower case is minor), 3 sharps, open",
+            Popover::Time => "3/4, 2+3/8, C, or 4/4,1 for a one-beat pick-up",
             Popover::Tempo => "Allegro, q=120, Allegro q=120, rit., a tempo",
             Popover::Clef => "treble, bass, alto, tenor, 8va, 8vb",
-            Popover::Bars => "2 adds bars, -2 deletes bars, |, ||, |], dashed",
-            Popover::Ornaments => "tr, gliss",
+            Popover::Bars => "2 adds bars, -2 deletes bars, 3q adds a bar of 3 quarters, |, ||, |]",
+            Popover::Ornaments => "tr, gliss, arp, arpup, arpdown, scoop, fall",
+            Popover::Fingerings => "3, 1-2, or 1,3,5 from the lowest note of a chord",
+            Popover::Tremolos => "/, //, ///, or ///2 with the next note, z, 0 for none",
             Popover::Techniques => "pizz., arco, con sord.",
             Popover::Holds => "fermata, breath, caesura",
             Popover::StaffText => "Text above this staff",
@@ -148,6 +159,10 @@ impl Popover {
                 ("alto", "Alto clef"),
                 ("tenor", "Tenor clef"),
                 ("percussion", "Percussion clef"),
+                ("bass8vb", "Bass clef, octave down"),
+                ("soprano", "Soprano clef"),
+                ("mezzo-soprano", "Mezzo-soprano clef"),
+                ("baritone", "Baritone clef"),
                 ("8va", "8va"),
                 ("8vb", "8vb"),
                 ("15ma", "15ma"),
@@ -183,8 +198,31 @@ impl Popover {
                 ("||", "Double barline"),
                 ("|]", "Final barline"),
                 ("dashed", "Dashed barline"),
+                ("dotted", "Dotted barline"),
+                ("tick", "Tick barline"),
+                ("short", "Short barline"),
+                ("hidden", "Hidden barline"),
             ],
-            Popover::Ornaments => &[("tr", "Trill"), ("gliss", "Glissando")],
+            Popover::Ornaments => &[
+                ("tr", "Trill"),
+                ("gliss", "Glissando"),
+                ("arp", "Arpeggio"),
+                ("arpup", "Arpeggio upwards"),
+                ("arpdown", "Arpeggio downwards"),
+                ("nonarp", "Not arpeggiated"),
+                ("scoop", "Scoop"),
+                ("plop", "Plop"),
+                ("fall", "Fall"),
+                ("doit", "Doit"),
+            ],
+            Popover::Tremolos => &[
+                ("/", "One stroke"),
+                ("//", "Two strokes"),
+                ("///", "Three strokes"),
+                ("///2", "Three strokes, with the next note"),
+                ("z", "Buzz roll"),
+                ("0", "No tremolo"),
+            ],
             Popover::Holds => &[
                 ("fermata", "Fermata"),
                 ("breath", "Breath mark"),
@@ -198,6 +236,7 @@ impl Popover {
                             format!("{} major, {} minor", MAJOR[i], MINOR[i]),
                         )
                     })
+                    .chain([("open".to_owned(), "Open, no key signature".to_owned())])
                     .collect();
             }
             Popover::Time => {
@@ -217,7 +256,12 @@ impl Popover {
     /// waits for the note about to be typed at the caret.
     fn on_notes(self, text: &str) -> bool {
         match self {
-            Popover::Dynamics | Popover::Techniques | Popover::Ornaments | Popover::Holds => true,
+            Popover::Dynamics
+            | Popover::Techniques
+            | Popover::Ornaments
+            | Popover::Fingerings
+            | Popover::Tremolos
+            | Popover::Holds => true,
             Popover::Clef => ottava(text).is_some(),
             _ => false,
         }
@@ -232,14 +276,10 @@ const MINOR: [&str; 15] = [
     "A♭", "E♭", "B♭", "F", "C", "G", "D", "A", "E", "B", "F♯", "C♯", "G♯", "D♯", "A♯",
 ];
 
-const TIMES: [&str; 10] = [
-    "4/4", "3/4", "2/4", "2/2", "6/8", "3/8", "9/8", "12/8", "5/4", "7/8",
+const TIMES: [&str; 14] = [
+    "4/4", "3/4", "2/4", "2/2", "C", "C|", "6/8", "3/8", "9/8", "12/8", "5/4", "7/8", "2+3/8",
+    "2+2+3/8",
 ];
-
-/// What a popover can't do yet, as a message.
-fn unsupported(what: &str) -> String {
-    format!("{what} not supported yet")
-}
 
 // ---------------------------------------------------------------------------
 // Parsers
@@ -307,14 +347,22 @@ fn parse_dynamics(text: &str) -> Result<Dynamic, String> {
     })
 }
 
-/// A key signature in fifths: `Eb` or `Eb major`, `f#` or `F# minor`,
-/// `3 sharps`, `2b`.
-fn parse_key(text: &str) -> Result<i8, String> {
+/// A key signature: `Eb` or `Eb major`, `f#` or `F# minor`, `3 sharps`, `2b`,
+/// `open`. A number of sharps or flats says nothing about major or minor.
+fn parse_key(text: &str) -> Result<Key, String> {
+    let key = |fifths, mode| Key {
+        fifths,
+        mode,
+        ..Default::default()
+    };
     let wrong = || format!("“{text}” is not a key (try Eb, or f# for minor)");
     let plain = text.replace('♭', "b").replace('♯', "#");
     let lower = plain.to_lowercase();
     if matches!(lower.as_str(), "open" | "atonal" | "none") {
-        return Err(unsupported("Open key signatures are"));
+        return Ok(Key {
+            open: true,
+            ..Default::default()
+        });
     }
     if let Some(first) = lower.chars().next().filter(char::is_ascii_digit) {
         let n = first as i8 - b'0' as i8;
@@ -325,7 +373,11 @@ fn parse_key(text: &str) -> Result<i8, String> {
             _ if n == 0 => 0,
             _ => return Err(wrong()),
         };
-        return if n <= 7 { Ok(sign * n) } else { Err(wrong()) };
+        return if n <= 7 {
+            Ok(key(sign * n, None))
+        } else {
+            Err(wrong())
+        };
     }
     let mut chars = plain.chars();
     let letter = chars.next().ok_or_else(wrong)?;
@@ -349,7 +401,55 @@ fn parse_key(text: &str) -> Result<i8, String> {
     if fifths.abs() > 7 {
         return Err("That key has more than 7 sharps or flats".into());
     }
-    Ok(fifths as i8)
+    let mode = if minor {
+        KeyMode::Minor
+    } else {
+        KeyMode::Major
+    };
+    Ok(key(fifths as i8, Some(mode)))
+}
+
+/// A key the way [`parse_key`] reads it. `fifths` is the key as shown.
+fn key_text(key: &Key, fifths: i8) -> Option<String> {
+    if key.open {
+        return Some("open".to_owned());
+    }
+    let i = usize::try_from(fifths + 7).ok()?;
+    let name = if key.mode == Some(KeyMode::Minor) {
+        MINOR.get(i)?.to_lowercase()
+    } else {
+        (*MAJOR.get(i)?).to_owned()
+    };
+    Some(name.replace('♭', "b").replace('♯', "#"))
+}
+
+/// A key's name, such as "F♯ minor" or "Open key".
+pub fn key_label(key: &Key) -> String {
+    if key.open {
+        return "Open key".to_owned();
+    }
+    let (names, mode) = match key.mode {
+        Some(KeyMode::Minor) => (&MINOR, "minor"),
+        _ => (&MAJOR, "major"),
+    };
+    let name = usize::try_from(key.fifths + 7)
+        .ok()
+        .and_then(|i| names.get(i));
+    format!("{} {mode}", name.copied().unwrap_or("?"))
+}
+
+/// A time signature as it is typed: `3/4`, `2+3/8`, `C` or `C|`.
+pub fn time_text(t: TimeSignature) -> String {
+    let groups = t.groups.as_slice();
+    match t.symbol {
+        Some(TimeSymbol::Common) if (t.beats, t.beat_type) == (4, 4) => "C".to_owned(),
+        Some(TimeSymbol::Cut) if (t.beats, t.beat_type) == (2, 2) => "C|".to_owned(),
+        _ if groups.is_empty() => format!("{}/{}", t.beats, t.beat_type),
+        _ => {
+            let sum: Vec<String> = groups.iter().map(u8::to_string).collect();
+            format!("{}/{}", sum.join("+"), t.beat_type)
+        }
+    }
 }
 
 /// A time signature, and the pick-up after a comma in beats.
@@ -359,19 +459,34 @@ fn parse_time(text: &str) -> Result<(TimeSignature, Option<Fraction>), String> {
         Some((m, p)) => (m.trim(), Some(p.trim())),
         None => (text, None),
     };
-    if meter.contains('+') {
-        return Err(unsupported("Meters written in groups are"));
-    }
     if matches!(meter.to_lowercase().as_str(), "open" | "x") {
-        return Err(unsupported("Open meters are"));
+        return Err("Open meters are not supported".into());
     }
     let time = match meter {
-        "C" | "c" => TimeSignature::new(4, 4),
-        "C|" | "c|" | "¢" => TimeSignature::new(2, 2),
+        "C" | "c" => TimeSignature {
+            symbol: Some(TimeSymbol::Common),
+            ..TimeSignature::new(4, 4)
+        },
+        "C|" | "c|" | "¢" => TimeSignature {
+            symbol: Some(TimeSymbol::Cut),
+            ..TimeSignature::new(2, 2)
+        },
         _ => {
             let (a, b) = meter.split_once('/').ok_or_else(wrong)?;
-            let number = |t: &str| t.trim().parse().map_err(|_| wrong());
-            TimeSignature::new(number(a)?, number(b)?)
+            let number = |t: &str| t.trim().parse::<u8>().map_err(|_| wrong());
+            let groups: Vec<u8> = a.split('+').map(number).collect::<Result<_, _>>()?;
+            let beats = groups.iter().map(|g| u32::from(*g)).sum();
+            let time = TimeSignature::new(beats, u32::from(number(b)?));
+            if groups.contains(&0) {
+                return Err(wrong());
+            }
+            match groups.as_slice() {
+                [_] => time,
+                many => TimeSignature {
+                    groups: BeatGroups::new(many).ok_or_else(wrong)?,
+                    ..time
+                },
+            }
         }
     };
     if time.beats == 0
@@ -589,7 +704,24 @@ fn ottava(text: &str) -> Option<LineKind> {
 enum BarsEntry {
     Add(usize),
     Delete(usize),
+    /// A bar of this length, whatever the meter.
+    Irregular(Fraction),
     Barline(BarlineType),
+}
+
+/// The length of an irregular bar: `3q` is three quarters, `2/4` the same as a
+/// bar of that meter.
+fn parse_length(text: &str) -> Option<Fraction> {
+    let length = if let Some((a, b)) = text.split_once('/') {
+        let den: i64 = b.trim().parse().ok()?;
+        (den > 0 && den <= 128 && den.count_ones() == 1)
+            .then(|| Some(Fraction::new(a.trim().parse::<u8>().ok()?.into(), den)))??
+    } else {
+        let at = text.find(|c: char| !c.is_ascii_digit())?;
+        let count: u8 = if at == 0 { 1 } else { text[..at].parse().ok()? };
+        parse_unit(text[at..].trim())? * i64::from(count)
+    };
+    (length > Fraction::ZERO && length <= Fraction::new(16, 1)).then_some(length)
 }
 
 fn parse_bars(text: &str) -> Result<BarsEntry, String> {
@@ -618,11 +750,8 @@ fn parse_bars(text: &str) -> Result<BarsEntry, String> {
             _ => Err("Type between 1 and 200 bars".into()),
         };
     }
-    let digits = text.trim_start_matches(['+', '-']);
-    if digits.starts_with(|c: char| c.is_ascii_digit())
-        && digits.ends_with(['q', 'e', 'x', 'h', 'w', '.'])
-    {
-        return Err(unsupported("Bars of a typed length are"));
+    if let Some(length) = parse_length(text.trim_start_matches('+')) {
+        return Ok(BarsEntry::Irregular(length));
     }
     Err(format!("“{text}” is not a number of bars or a barline"))
 }
@@ -735,7 +864,7 @@ impl NoteInput {
     }
 
     /// The note, not a rest, that starts at the caret.
-    fn note_at_caret(&self, score: &Score) -> Option<(String, String)> {
+    pub(super) fn note_at_caret(&self, score: &Score) -> Option<(String, String)> {
         let c = self.cursor.caret.as_ref()?;
         let e = score
             .sections
@@ -760,7 +889,10 @@ impl NoteInput {
                 }
                 Ok(())
             }
+            Popover::Ornaments if parse_note_ornament(&text.to_lowercase()).is_some() => Ok(()),
             Popover::Ornaments => ornament(text).map(|_| ()),
+            Popover::Fingerings => parse_fingering(text).map(|_| ()),
+            Popover::Tremolos => parse_tremolo(text).map(|_| ()),
             Popover::Holds => hold(text).map(|_| ()),
             _ => Ok(()),
         }
@@ -944,6 +1076,16 @@ impl NoteInput {
         out: &mut Commands,
     ) -> Result<(), String> {
         const SELECT: &str = "Select a note or a bar first";
+        let entry = match popover {
+            Popover::Fingerings => Some(parse_fingering(text)?),
+            Popover::Tremolos => Some(parse_tremolo(text)?),
+            Popover::Ornaments => parse_note_ornament(&text.to_lowercase()),
+            _ => None,
+        };
+        if let Some(entry) = entry {
+            out.list.extend(self.entry_commands(score, &entry)?);
+            return Ok(());
+        }
         if popover.on_notes(text) {
             let (section, spans) = self
                 .spans(score, local, popover == Popover::Holds)
@@ -965,14 +1107,14 @@ impl NoteInput {
             Popover::Key => {
                 // Typed as it is shown on this staff; stored at concert.
                 let shown = parse_key(text)?;
-                let fifths = match self.shown(score, &loc.staff) {
-                    Some(t) => transpose::transposed_key(shown, t),
-                    None => shown,
+                let fifths = match self.shown(score, &loc.staff).filter(|_| !shown.open) {
+                    Some(t) => transpose::transposed_key(shown.fifths, t),
+                    None => shown.fifths,
                 };
                 out.list.push(Command::SetKeyChange {
                     section,
                     at: bar,
-                    fifths: Some(fifths),
+                    key: Some(Key { fifths, ..shown }),
                 });
             }
             Popover::Time => {
@@ -1285,6 +1427,21 @@ impl NoteInput {
                     to,
                 }]
             }
+            BarsEntry::Irregular(length) => {
+                // At the caret's bar, or after the bar selected.
+                let at = match self.cursor.range.as_ref().filter(|_| !self.active) {
+                    _ if self.active => start,
+                    Some(r) if edit::bar_at(s, r.to).0 == r.to => r.to,
+                    Some(r) => edit::bar_at(s, r.to).1,
+                    None => end,
+                };
+                vec![Command::InsertIrregularBar {
+                    section,
+                    staff: loc.staff.clone(),
+                    at,
+                    length,
+                }]
+            }
             BarsEntry::Barline(style) => {
                 // The barline at the caret, or the one that ends the
                 // selection's bar.
@@ -1369,7 +1526,6 @@ impl NoteInput {
         marking: &Marking,
     ) -> Option<(Popover, String)> {
         let s = score.sections.get(section)?;
-        let time_text = |t: TimeSignature| format!("{}/{}", t.beats, t.beat_type);
         Some(match marking {
             Marking::Text(id) => {
                 let t = s.texts.iter().find(|t| t.id == *id)?;
@@ -1382,8 +1538,7 @@ impl NoteInput {
             Marking::Key(at) => {
                 let staff = all_staves(score).into_iter().next()?;
                 let fifths = self.shown_key(score, s, &staff, *at);
-                let name = MAJOR[usize::try_from(fifths + 7).ok()?];
-                (Popover::Key, name.replace('♭', "b").replace('♯', "#"))
+                (Popover::Key, key_text(s.whole_key_at(*at), fifths)?)
             }
             Marking::Time(at) => {
                 let pickup = s
@@ -1514,7 +1669,7 @@ impl NoteInput {
                     commands.list.push(Command::SetKeyChange {
                         section: section.clone(),
                         at: *at,
-                        fifths: None,
+                        key: None,
                     });
                 }
                 (!remove).then_some(Popover::Key)
@@ -1604,15 +1759,13 @@ fn ornament(text: &str) -> Result<LineKind, String> {
     let word = lower.split_whitespace().next().unwrap_or_default();
     let known = [
         ("tr", "Trill intervals are"),
-        ("arp", "Arpeggios are"),
-        ("arpeggio", "Arpeggios are"),
         ("mor", "Mordents are"),
         ("mordent", "Mordents are"),
         ("turn", "Turns are"),
     ];
     Err(known.iter().find(|(w, _)| *w == word).map_or_else(
-        || format!("“{text}” is not an ornament (try tr or gliss)"),
-        |(_, what)| unsupported(what),
+        || format!("“{text}” is not an ornament (try tr, gliss or arp)"),
+        |(_, what)| format!("{what} not supported"),
     ))
 }
 
@@ -1706,9 +1859,17 @@ mod tests {
             ("bb", -5),
         ];
         for (text, fifths) in keys {
-            assert_eq!(parse_key(text), Ok(fifths), "{text}");
+            assert_eq!(parse_key(text).map(|k| k.fifths), Ok(fifths), "{text}");
         }
-        for text in ["H", "open", "8#", "g#maj", "Ebb"] {
+        assert_eq!(parse_key("f#").unwrap().mode, Some(KeyMode::Minor));
+        assert_eq!(parse_key("Eb").unwrap().mode, Some(KeyMode::Major));
+        assert_eq!(parse_key("3#").unwrap().mode, None);
+        assert!(parse_key("open").unwrap().open);
+        for text in ["C", "Eb", "f#", "bb", "open"] {
+            let key = parse_key(text).unwrap();
+            assert_eq!(key_text(&key, key.fifths).as_deref(), Some(text));
+        }
+        for text in ["H", "8#", "g#maj", "Ebb"] {
             assert!(parse_key(text).is_err(), "{text}");
         }
     }
@@ -1717,11 +1878,16 @@ mod tests {
     fn meters_are_read() {
         let time = |beats, beat_type| TimeSignature::new(beats, beat_type);
         assert_eq!(parse_time("3/4"), Ok((time(3, 4), None)));
-        assert_eq!(parse_time("C|"), Ok((time(2, 2), None)));
+        for text in ["3/4", "C", "C|", "2+3/8", "2+2+3/8", "12/8"] {
+            assert_eq!(time_text(parse_time(text).unwrap().0), text);
+        }
+        let grouped = parse_time("2+3/8").unwrap().0;
+        assert_eq!((grouped.beats, grouped.beat_type), (5, 8));
+        assert_eq!(grouped.groups.as_slice(), [2, 3]);
         assert_eq!(parse_time("4/4,1"), Ok((time(4, 4), Some(f(1, 4)))));
         assert_eq!(parse_time("4/4, 1.5"), Ok((time(4, 4), Some(f(3, 8)))));
         assert_eq!(parse_time("6/8,1"), Ok((time(6, 8), Some(f(1, 8)))));
-        for text in ["3", "3/5", "0/4", "2+3/8", "4/4,4", "x"] {
+        for text in ["3", "3/5", "0/4", "2+/8", "2+0/8", "4/4,4", "x"] {
             assert!(parse_time(text).is_err(), "{text}");
         }
     }
@@ -1775,7 +1941,11 @@ mod tests {
             parse_bars("||"),
             Ok(BarsEntry::Barline(BarlineType::Double))
         );
-        for text in ["2q", "0", "|:", "many"] {
+        assert_eq!(parse_bars("2q"), Ok(BarsEntry::Irregular(f(1, 2))));
+        assert_eq!(parse_bars("+3e"), Ok(BarsEntry::Irregular(f(3, 8))));
+        assert_eq!(parse_bars("q."), Ok(BarsEntry::Irregular(f(3, 8))));
+        assert_eq!(parse_bars("5/8"), Ok(BarsEntry::Irregular(f(5, 8))));
+        for text in ["0q", "3/5", "0", "|:", "many"] {
             assert!(parse_bars(text).is_err(), "{text}");
         }
         assert_eq!(parse_tuplet("3:2"), Ok(([3, 2], None)));
@@ -1808,7 +1978,10 @@ mod tests {
                     Popover::Time => parse_time(&text).is_ok(),
                     Popover::Tempo => parse_tempo(&text).is_ok(),
                     Popover::Bars => parse_bars(&text).is_ok(),
-                    Popover::Ornaments => ornament(&text).is_ok(),
+                    Popover::Ornaments => {
+                        ornament(&text).is_ok() || parse_note_ornament(&text).is_some()
+                    }
+                    Popover::Tremolos => parse_tremolo(&text).is_ok(),
                     Popover::Holds => hold(&text).is_ok(),
                     Popover::Dynamics => parse_dynamics(&text).is_ok(),
                     _ => false,

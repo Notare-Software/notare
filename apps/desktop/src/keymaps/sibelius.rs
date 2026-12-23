@@ -50,7 +50,9 @@ fn shortcut(cmd: Cmd) -> Option<String> {
     use Cmd::*;
     let mac = cfg!(target_os = "macos");
     let f8 = |key: &str| format!("F8, Keypad {key}");
+    let f9 = |key: &str| format!("F9, Keypad {key}");
     let f10 = |key: &str| format!("F10, Keypad {key}");
+    let f11 = |key: &str| format!("F11, Keypad {key}");
     Some(match cmd {
         NoteInput => "N".into(),
         Duration(6) => f8("1"),
@@ -89,6 +91,17 @@ fn shortcut(cmd: Cmd) -> Option<String> {
         Fermata => f10("6"),
         BreathMark => f10("1"),
         Caesura => f10("2"),
+        Tremolo(n) => f9(&n.to_string()),
+        BuzzRoll => f9("6"),
+        TremoloWithNext => f9("Enter"),
+        Beam(n) => f9(&(n + 7).to_string()),
+        Arpeggio(3) => f11("3"),
+        Arpeggio(n) => f11(&(n + 7).to_string()),
+        Scoop => f11("4"),
+        Fall => f11("5"),
+        Doit => f11("6"),
+        Plop => f11("1"),
+        IrregularBar => alt("B"),
         Slur => "S".into(),
         Hairpin => "H".into(),
         Diminuendo => display(press(KeyCode::Letter('h'), true, false, false)),
@@ -140,6 +153,30 @@ fn grid(layout: Layout) -> Grid {
             [None, None, Some(Duration(7)), None],
             [Some(Duration(6)), None, None, Some(Tie)],
             [Some(BarRest), None, Some(DoubleDot), None],
+        ],
+        Layout::Beams => [
+            [Some(NoteInput), None, None, None],
+            [Some(Beam(0)), Some(Beam(1)), Some(Beam(2)), next],
+            [Some(Tremolo(4)), Some(Tremolo(5)), Some(BuzzRoll), None],
+            [
+                Some(Tremolo(1)),
+                Some(Tremolo(2)),
+                Some(Tremolo(3)),
+                Some(TremoloWithNext),
+            ],
+            [None, None, None, None],
+        ],
+        Layout::Jazz => [
+            [Some(NoteInput), None, None, None],
+            [
+                Some(Arpeggio(0)),
+                Some(Arpeggio(1)),
+                Some(Arpeggio(2)),
+                next,
+            ],
+            [Some(Scoop), Some(Fall), Some(Doit), None],
+            [Some(Plop), None, Some(Arpeggio(3)), Some(Tie)],
+            [None, None, None, None],
         ],
         Layout::Articulations => [
             [Some(NoteInput), None, None, None],

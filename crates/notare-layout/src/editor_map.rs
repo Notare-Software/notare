@@ -17,6 +17,8 @@ pub struct EditorMap {
     /// Every event drawn, except grace notes. A rest that only fills a gap
     /// has a [`notare_engine::bars::gap_rest_id`].
     pub events: Vec<EventBox>,
+    /// Every notehead of those events.
+    pub notes: Vec<NoteBox>,
     /// Every text, line, clef and signature that can be selected.
     pub marks: Vec<MarkBox>,
 }
@@ -111,6 +113,27 @@ impl BarBox {
             }
         }
     }
+}
+
+/// One notehead.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoteBox {
+    /// Arrangement entry index (in performance order).
+    pub entry: usize,
+    /// Staff id.
+    pub staff: String,
+    /// Event id.
+    pub event: String,
+    /// Its place in the event's notes.
+    pub note: usize,
+    /// Left edge.
+    pub left: f32,
+    /// Top edge.
+    pub top: f32,
+    /// Right edge.
+    pub right: f32,
+    /// Bottom edge.
+    pub bottom: f32,
 }
 
 /// One drawn event.

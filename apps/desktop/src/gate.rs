@@ -914,7 +914,7 @@ fn sibelius_window_keys() {
     plain(&mut ed, KeyCode::Symbol(','));
     assert!(ed.shell.palette.is_some());
     plain(&mut ed, KeyCode::Escape);
-    // F9 is free; Ctrl+Alt+N is the Arrangement panel.
+    // F9 is a Keypad layout; Ctrl+Alt+N is the Arrangement panel.
     let before = ed.prefs.arrangement_panel;
     plain(&mut ed, KeyCode::F(9));
     assert_eq!(ed.prefs.arrangement_panel, before);

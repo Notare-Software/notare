@@ -57,6 +57,7 @@ impl Rect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MarkKind {
     Lyric,
+    Fingering,
     Dynamic,
     Hairpin,
     Expression,
@@ -122,6 +123,20 @@ pub(crate) struct Out {
     pub barlines: Vec<(f32, f32)>,
     /// What the editor can select, with the arrangement entry it is in.
     pub refs: Vec<(usize, MarkRef, Rect)>,
+    /// Every notehead, for the editor.
+    pub heads: Vec<Head>,
+    /// The arrangement entry being drawn.
+    pub entry: usize,
+}
+
+/// One notehead of an event.
+#[derive(Debug, Clone)]
+pub(crate) struct Head {
+    pub entry: usize,
+    pub event: String,
+    /// Its place in the event's notes.
+    pub note: usize,
+    pub rect: Rect,
 }
 
 impl Out {
@@ -433,6 +448,10 @@ impl Out {
                 .into_iter()
                 .map(|(entry, what, r)| (entry, what, r.shifted(dx, dy))),
         );
+        other.heads.extend(self.heads.into_iter().map(|h| Head {
+            rect: h.rect.shifted(dx, dy),
+            ..h
+        }));
         for item in self.items {
             other.items.push(shift(item, dx, dy));
         }

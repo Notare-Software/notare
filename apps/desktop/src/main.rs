@@ -15,6 +15,8 @@ mod files;
 #[cfg(test)]
 mod gate;
 #[cfg(test)]
+mod gate_marks;
+#[cfg(test)]
 mod gate_popovers;
 #[cfg(test)]
 mod gate_ribbon;

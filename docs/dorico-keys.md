@@ -64,6 +64,8 @@ This page is generated; see `apps/desktop/src/cheat_sheet.rs`.
 | Marcato | `'` |
 | Tenuto | `#`, `Shift+3`, `\` |
 | Staccatissimo | `}`, `Shift+]` |
+| Stressed | `{`, `Shift+[` |
+| Unstressed (on macOS, `"`) | `@`, `Shift+2`, `"`, `Shift+'` |
 | Tenuto and staccato | `~`, `` Shift+` ``, `|`, `Shift+\` |
 
 ## Popovers
@@ -71,12 +73,12 @@ This page is generated; see `apps/desktop/src/cheat_sheet.rs`.
 | | Keys |
 | --- | --- |
 | Dynamics and hairpins: `p`, `mp<f`, `cresc` | `Shift+D` |
-| Key signature: `Eb`, `f#` | `Shift+K` |
-| Time signature and pick-up: `3/4`, `4/4,1` | `Shift+M` |
+| Key signature: `Eb`, `f#` for F♯ minor, `open` | `Shift+K` |
+| Time signature and pick-up: `3/4`, `2+3/8`, `C`, `4/4,1` | `Shift+M` |
 | Tempo: `Allegro`, `q=120`, `rit.` | `Shift+T` |
 | Clef or octave line: `bass`, `8va` | `Shift+C` |
-| Bars and barlines: `2` adds two bars, `-1` deletes one | `Shift+B` |
-| Ornaments: `tr`, `gliss` | `Shift+O` |
+| Bars and barlines: `2` adds two bars, `-1` deletes one, `2q` adds an irregular bar | `Shift+B` |
+| Ornaments: `tr`, `gliss`, `arp`, `fall` | `Shift+O` |
 | Playing techniques: `pizz.`, `arco` | `Shift+P` |
 | Holds and pauses: `fermata`, `breath`, `caesura` | `Shift+H` |
 | Staff text | `Shift+X` |
@@ -85,7 +87,8 @@ This page is generated; see `apps/desktop/src/cheat_sheet.rs`.
 | Chord Symbols: Space and Tab move on, with Shift back | `Shift+Q` |
 | Rehearsal Mark | `Shift+A` |
 | Add intervals or transpose: `3`, `-6`, `t3` | `Shift+I` |
-| Fingering, and tremolos and bar repeats: not supported yet | `Shift+F`, `Shift+R` |
+| Fingering, one for each note of a chord: `1,3,5` | `Shift+F` |
+| Tremolos: `///`, `///2` between two notes, `z` a buzz roll | `Shift+R` |
 
 ## Changing the selection, or the note just typed
 

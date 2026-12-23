@@ -292,6 +292,47 @@ impl Glyph {
     /// Caesura.
     pub const CAESURA: Glyph = Glyph('\u{E4D1}');
 
+    /// Cross notehead.
+    pub const CROSS_HEAD: Glyph = Glyph('\u{E0A9}');
+    /// A notehead alone.
+    pub const STEMLESS: Glyph = Glyph('\u{E0A4}');
+    /// A beam that begins.
+    pub const BEAM_START: Glyph = Glyph('\u{E1F3}');
+    /// A beam that goes on.
+    pub const BEAM_JOIN: Glyph = Glyph('\u{E1F8}');
+    /// Stressed.
+    pub const STRESS: Glyph = Glyph('\u{E4B6}');
+    /// Unstressed.
+    pub const UNSTRESS: Glyph = Glyph('\u{E4B8}');
+    /// Up-bow.
+    pub const UP_BOW: Glyph = Glyph('\u{E612}');
+    /// Tremolo, one stroke.
+    pub const TREMOLO_1: Glyph = Glyph('\u{E220}');
+    /// Tremolo, two strokes.
+    pub const TREMOLO_2: Glyph = Glyph('\u{E221}');
+    /// Tremolo, three strokes.
+    pub const TREMOLO_3: Glyph = Glyph('\u{E222}');
+    /// Tremolo, four strokes.
+    pub const TREMOLO_4: Glyph = Glyph('\u{E223}');
+    /// Tremolo, five strokes.
+    pub const TREMOLO_5: Glyph = Glyph('\u{E224}');
+    /// Buzz roll.
+    pub const BUZZ_ROLL: Glyph = Glyph('\u{E22A}');
+    /// Scoop.
+    pub const SCOOP: Glyph = Glyph('\u{E5D0}');
+    /// Plop.
+    pub const PLOP: Glyph = Glyph('\u{E5E0}');
+    /// Fall.
+    pub const FALL: Glyph = Glyph('\u{E5D7}');
+    /// Doit.
+    pub const DOIT: Glyph = Glyph('\u{E5D4}');
+    /// Arpeggio.
+    pub const ARPEGGIO: Glyph = Glyph('\u{E63C}');
+    /// Arpeggio upwards.
+    pub const ARPEGGIO_UP: Glyph = Glyph('\u{E634}');
+    /// Arpeggio downwards.
+    pub const ARPEGGIO_DOWN: Glyph = Glyph('\u{E635}');
+
     /// How large the glyph is drawn relative to a button face, so that
     /// small marks (dots, articulations) read and tall ones (clefs, barlines)
     /// fit.
@@ -299,6 +340,7 @@ impl Glyph {
         match self {
             Glyph::DOT | Glyph::STACCATO => 2.2,
             Glyph::ACCENT | Glyph::TENUTO | Glyph::STACCATISSIMO | Glyph::MARCATO => 1.5,
+            Glyph::STRESS | Glyph::UNSTRESS | Glyph::UP_BOW => 1.5,
             Glyph::BREATH | Glyph::CAESURA => 1.2,
             Glyph::TIE => 1.4,
             Glyph::TREBLE => 0.5,

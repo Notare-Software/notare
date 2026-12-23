@@ -2,12 +2,12 @@
 //! moving them.
 
 use notare_model::{
-    AccidentalDisplay, Articulation, BeamMode, Fraction, Grace, Note, Pitch, Score, StemDirection,
-    Tuplet,
+    AccidentalDisplay, Arpeggio, ArpeggioKind, Articulation, BeamMode, Fraction, Grace, Note,
+    Notehead, Pitch, Score, StemDirection, Tremolo, TremoloKind, Tuplet,
 };
 
-use super::command::{EntryMode, InsertScope, Loc};
-use super::lookup::{check_own_music, event_mut, find_event, section_mut, unique_in};
+use super::command::{EntryMode, InsertScope, Loc, NoteChange};
+use super::lookup::{check_own_music, check_staff, event_mut, find_event, section_mut, unique_in};
 use super::place::{
     Attached, bar_at, clear_range, ensure_voice, forget_events, insert_sorted, next_event_number,
     note, notes, place, rest_event, shift_after, tuplet_of,
@@ -341,6 +341,115 @@ pub(super) fn toggle_articulation(
         ev.articulations.remove(i);
     } else {
         ev.articulations.push(articulation);
+    }
+    Ok(Outcome::default())
+}
+
+/// The most letters a fingering may have.
+const FINGERING: usize = 12;
+
+pub(super) fn set_note(
+    score: &mut Score,
+    section: String,
+    event: String,
+    note: Option<usize>,
+    change: NoteChange,
+) -> Result<Outcome, EditError> {
+    let ev = event_mut(score, &section, &event)?;
+    if ev.notes.is_empty() {
+        return Err(EditError::Invalid("a rest has no notes"));
+    }
+    let notes = match note {
+        None => ev.notes.as_mut_slice(),
+        Some(i) => std::slice::from_mut(
+            ev.notes
+                .get_mut(i)
+                .ok_or(EditError::Invalid("no such note in the chord"))?,
+        ),
+    };
+    if let NoteChange::Fingering(Some(text)) = &change
+        && text.chars().count() > FINGERING
+    {
+        return Err(EditError::Invalid("a fingering is a few letters at most"));
+    }
+    for n in notes {
+        match &change {
+            NoteChange::Head(head) => n.head = head.filter(|h| *h != Notehead::Normal),
+            NoteChange::Ghost(ghost) => n.ghost = *ghost,
+            NoteChange::Fingering(text) => {
+                n.fingering = text.clone().filter(|t| !t.trim().is_empty());
+            }
+            NoteChange::Tie(tie) => {
+                n.tie = *tie;
+                n.let_ring &= !tie;
+            }
+            NoteChange::LetRing(ring) => {
+                n.let_ring = *ring;
+                n.tie &= !ring;
+            }
+            NoteChange::TieSide(side) => n.tie_side = *side,
+        }
+    }
+    Ok(Outcome::default())
+}
+
+pub(super) fn set_tremolo(
+    score: &mut Score,
+    section: String,
+    events: Vec<String>,
+    tremolo: Option<(TremoloKind, Option<u8>)>,
+) -> Result<Outcome, EditError> {
+    if tremolo.is_some_and(|(_, s)| s.is_some_and(|s| !(1..=5).contains(&s))) {
+        return Err(EditError::Invalid("a tremolo has 1 to 5 strokes"));
+    }
+    let s = section_mut(score, &section)?;
+    for id in &events {
+        let (staff, voice, i) = find_event(s, id).ok_or_else(|| EditError::NoEvent(id.clone()))?;
+        let voice = &mut s.staves.get_mut(&staff).expect("found").voices[voice];
+        if tremolo.is_some_and(|(kind, _)| kind == TremoloKind::WithNext) {
+            let e = &voice[i];
+            let next = voice[i + 1..].iter().find(|n| n.grace.is_none());
+            if !next.is_some_and(|n| {
+                !n.notes.is_empty() && n.at == e.at + e.dur && n.dur == e.dur && e.grace.is_none()
+            }) {
+                return Err(EditError::Invalid(
+                    "a tremolo between two notes needs a next note as long as this one",
+                ));
+            }
+        }
+        let e = &mut voice[i];
+        if e.notes.is_empty() && tremolo.is_some() {
+            return Err(EditError::Invalid("a rest has no tremolo"));
+        }
+        e.tremolo = tremolo.map(|(kind, strokes)| Tremolo {
+            kind,
+            strokes: strokes.filter(|_| kind != TremoloKind::Buzz),
+            extra: Default::default(),
+        });
+    }
+    Ok(Outcome::default())
+}
+
+pub(super) fn set_arpeggio(
+    score: &mut Score,
+    section: String,
+    events: Vec<String>,
+    kind: Option<ArpeggioKind>,
+    to_staff: Option<String>,
+) -> Result<Outcome, EditError> {
+    if let Some(to) = &to_staff {
+        check_staff(score, to)?;
+    }
+    for id in &events {
+        let e = event_mut(score, &section, id)?;
+        if e.notes.is_empty() && kind.is_some() {
+            return Err(EditError::Invalid("a rest has no arpeggio"));
+        }
+        e.arpeggio = kind.map(|kind| Arpeggio {
+            kind,
+            to_staff: to_staff.clone(),
+            extra: Default::default(),
+        });
     }
     Ok(Outcome::default())
 }

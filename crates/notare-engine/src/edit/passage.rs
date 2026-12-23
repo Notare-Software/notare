@@ -110,6 +110,22 @@ fn default_stem(score: &Score, section: &Section, id: &str) -> Option<StemDirect
     })
 }
 
+/// Whether the tie of a note curves down when nothing overrides its side:
+/// away from the stem, and from the middle line for a note without one.
+pub fn tie_below(score: &Score, section: &Section, event: &str, note: &Note) -> bool {
+    let Some((staff, voice, i)) = find_event(section, event) else {
+        return true;
+    };
+    let e = &section.staves[&staff].voices[voice][i];
+    let stemless = e.dur >= Fraction::new(1, 1) || e.stem == Some(StemDirection::None);
+    if stemless && let Some(pitch) = note.pitch() {
+        let start = score.staff(&staff).map_or(Clef::Treble, |(_, s)| s.clef);
+        let middle = section.clef_at(&staff, start, e.at).middle_line();
+        return pitch.diatonic_index() < middle.diatonic_index();
+    }
+    e.stem.or_else(|| default_stem(score, section, event)) == Some(StemDirection::Up)
+}
+
 fn other_stem(d: StemDirection) -> StemDirection {
     match d {
         StemDirection::Up => StemDirection::Down,

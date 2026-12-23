@@ -2,16 +2,16 @@
 //! staves stacked down the page.
 
 use notare_engine::tempo::TempoMap;
-use notare_model::Score;
+use notare_model::{Fraction, Score};
 
 use crate::curves::SlurCurve;
 use crate::display::{DISPLAY_LIST_VERSION, DisplayList, Item};
-use crate::editor_map::{EditorMap, MarkBox};
+use crate::editor_map::{EditorMap, MarkBox, NoteBox};
 use crate::engrave::{GeomMap, LinePlan, Seq, TupletMark};
 use crate::out::Out;
 use crate::prepare::{BarPlan, StaffRef};
 use crate::timeline::{LineBox, Timeline};
-use crate::{LayoutMode, Options, check, engrave};
+use crate::{LayoutMode, Options, check, engrave, marks};
 
 /// A layout being made: the score, what to show of it, and its bars.
 pub(crate) struct Engraver<'a, 'b> {
@@ -84,11 +84,12 @@ impl Engraver<'_, '_> {
             }
         }
 
-        let stack = self.stack(lines, outs, &music, checks);
+        let stack = self.stack(lines, outs, &geoms, &music, checks);
         let width = lines.iter().map(|l| l.right).fold(0.0, f32::max) + 0.5;
         let timeline = self.timeline(lines, stack.boxes);
         let map = EditorMap {
             marks: stack.marks,
+            notes: stack.notes,
             ..self.editor_map(lines, &stack.staff_tops, &geoms)
         };
         (
@@ -109,11 +110,13 @@ impl Engraver<'_, '_> {
         &self,
         lines: &[LinePlan],
         mut outs: Vec<Vec<Out>>,
+        geoms: &[GeomMap],
         music: &[Vec<usize>],
         mut checks: Option<&mut Vec<check::StaffCheck>>,
     ) -> Stack {
         let mut list_out = Out::default();
         let mut marks = Vec::new();
+        let mut notes = Vec::new();
         let mut y = TOP_MARGIN;
         let mut boxes = Vec::new();
         let mut staff_tops: Vec<Vec<(usize, f32)>> = Vec::new();
@@ -153,8 +156,19 @@ impl Engraver<'_, '_> {
                         bottom: top + r.y1,
                     });
                 }
+                notes.extend(std::mem::take(&mut out.heads).into_iter().map(|h| NoteBox {
+                    entry: h.entry,
+                    staff: self.staves[s].staff.id.clone(),
+                    event: h.event,
+                    note: h.note,
+                    left: h.rect.x0,
+                    top: top + h.rect.y0,
+                    right: h.rect.x1,
+                    bottom: top + h.rect.y1,
+                }));
                 out.append_to(&mut list_out, 0.0, top);
             }
+            self.wide_arpeggios(&mut list_out, li, &tops, geoms);
             self.connect(&mut list_out, line, &tops);
             boxes.push(LineBox {
                 top: line_top,
@@ -169,9 +183,89 @@ impl Engraver<'_, '_> {
             items: list_out.items,
             height: y - LINE_GAP + TOP_MARGIN,
             marks,
+            notes,
             boxes,
             staff_tops,
         }
+    }
+}
+
+impl Engraver<'_, '_> {
+    /// Arpeggio signs that go on to another staff, on line `li` with its
+    /// staves at `tops`.
+    fn wide_arpeggios(&self, out: &mut Out, li: usize, tops: &[(usize, f32)], geoms: &[GeomMap]) {
+        for (entry, performed) in self.order.iter().enumerate() {
+            let section = performed.section;
+            for &(s, top) in tops {
+                let Some(content) = section.staves.get(&self.staves[s].staff.id) else {
+                    continue;
+                };
+                for event in content.voices.iter().flatten() {
+                    let Some(arpeggio) = &event.arpeggio else {
+                        continue;
+                    };
+                    let Some(to_staff) = &arpeggio.to_staff else {
+                        continue;
+                    };
+                    let on_line = |s: usize, id: &str| {
+                        geoms[s]
+                            .get(&(entry, id.to_owned()))
+                            .filter(|g| g.line == li && !g.is_rest)
+                    };
+                    let Some(g) = on_line(s, &event.id) else {
+                        continue;
+                    };
+                    let (mut left, mut y0, mut y1) = (g.left, top + g.top, top + g.bottom);
+                    let other = tops
+                        .iter()
+                        .find(|t| self.staves[t.0].staff.id == *to_staff)
+                        .zip(section.staves.get(to_staff));
+                    if let Some((&(s, top), content)) = other {
+                        let there = content.voices.iter().flatten();
+                        for e in there.filter(|e| e.at == event.at && e.grace.is_none()) {
+                            if let Some(g) = on_line(s, &e.id) {
+                                left = left.min(g.left);
+                                y0 = y0.min(top + g.top);
+                                y1 = y1.max(top + g.bottom);
+                            }
+                        }
+                    }
+                    marks::draw_arpeggio(out, arpeggio.kind, left, y0, y1);
+                }
+            }
+        }
+    }
+
+    /// The line a place in an arrangement entry is on, and its x.
+    pub(crate) fn point(
+        &self,
+        lines: &[LinePlan],
+        entry: usize,
+        at: Fraction,
+    ) -> Option<(usize, f32)> {
+        let b = self.bar_of(entry, at)?;
+        let li = lines.iter().position(|l| l.from <= b && b < l.to)?;
+        Some((li, lines[li].x(self.bars, b, at)))
+    }
+
+    /// The left edge of an arrangement entry's music.
+    pub(crate) fn entry_start(&self, lines: &[LinePlan], entry: usize) -> Option<(usize, f32)> {
+        let b = self.bars.iter().position(|b| b.entry_index == entry)?;
+        let li = lines.iter().position(|l| l.from <= b && b < l.to)?;
+        let line = &lines[li];
+        let x = if b == line.from {
+            line.left + line.header - 0.5
+        } else {
+            line.content_x(self.bars, b)
+        };
+        Some((li, x))
+    }
+
+    /// The barline at the end of an arrangement entry.
+    pub(crate) fn entry_end(&self, lines: &[LinePlan], entry: usize) -> Option<(usize, f32)> {
+        let b = self.bars.iter().rposition(|b| b.entry_index == entry)?;
+        let li = lines.iter().position(|l| l.from <= b && b < l.to)?;
+        Some((li, lines[li].end_x(self.bars, b)))
     }
 }
 
@@ -180,6 +274,7 @@ struct Stack {
     items: Vec<Item>,
     height: f32,
     marks: Vec<MarkBox>,
+    notes: Vec<NoteBox>,
     boxes: Vec<LineBox>,
     /// The staves on each line, with where their top line is.
     staff_tops: Vec<Vec<(usize, f32)>>,

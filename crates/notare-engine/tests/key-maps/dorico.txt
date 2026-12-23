@@ -29,8 +29,8 @@ Shift+Alt+E (on): edit: Note; caret s-voice voice 1 at 1/2; selected E6 1/8 at 3
 Ctrl+Alt+E (on): edit: Note; caret s-voice voice 1 at 1/2; selected E4 1/8 at 3/8
 F (on): edit: Note; caret s-voice voice 1 at 1/2; selected F5 1/8 at 3/8
 F (off): edit: Flip
-Shift+F (on): says: Fingerings are not supported yet
-Shift+F (off): says: Fingerings are not supported yet
+Shift+F (on): popover: Fingerings
+Shift+F (off): popover: Fingerings
 Shift+Alt+F (on): edit: Note; caret s-voice voice 1 at 1/2; selected F5 1/8 at 3/8
 Ctrl+Alt+F (on): edit: Note; caret s-voice voice 1 at 1/2; selected F4 1/8 at 3/8
 G (on): edit: Note; caret s-voice voice 1 at 1/2; selected G5 1/8 at 3/8
@@ -74,8 +74,8 @@ Shift+Q (on): popover: Chords
 Shift+Q (off): popover: Chords
 R (on): edit: Copy; caret s-voice voice 1 at 1/2; selected E5 G5 1/8 at 3/8
 R (off): edit: Copy; selected E5 G5 1/8 at 3/8
-Shift+R (on): says: Tremolos and bar repeats are not supported yet
-Shift+R (off): says: Tremolos and bar repeats are not supported yet
+Shift+R (on): popover: Tremolos
+Shift+R (off): popover: Tremolos
 S (on): edit: Line; open lines 1
 S (off): edit: Line
 Shift+S (on): state
@@ -99,6 +99,8 @@ Shift+Alt+X (off): popover: SystemText
 1 (off): edit: Change duration; selected E5 G5 1/128 at 1/4; duration 1/128 dots 0
 2 (on): state; duration 1/64 dots 0
 2 (off): edit: Change duration; selected E5 G5 1/64 at 1/4; duration 1/64 dots 0
+Shift+2 (on): state; articulations [Unstress]
+Shift+2 (off): edit: Articulation
 3 (on): state; duration 1/32 dots 0
 3 (off): edit: Change duration; selected E5 G5 1/32 at 1/4; duration 1/32 dots 0
 Shift+3 (on): state; articulations [Tenuto]
@@ -146,6 +148,8 @@ Shift+: (on): state
 Shift+: (off): state
 ' (on): state; articulations [Marcato]
 ' (off): edit: Articulation
+Shift+' (on): state; articulations [Unstress]
+Shift+' (off): edit: Articulation
 Shift+` (on): state; articulations [Tenuto, Staccato]
 Shift+` (off): edit: Articulation
 ~ (on): state; articulations [Tenuto, Staccato]
@@ -154,6 +158,8 @@ Shift+~ (on): state; articulations [Tenuto, Staccato]
 Shift+~ (off): edit: Articulation
 [ (on): state; articulations [Accent]
 [ (off): edit: Articulation
+Shift+[ (on): state; articulations [Stress]
+Shift+[ (off): edit: Articulation
 Alt+[ (on): state; grid 1/16
 Alt+[ (off): state; grid 1/16
 ] (on): state; articulations [Staccato]
@@ -162,14 +168,26 @@ Shift+] (on): state; articulations [Staccatissimo]
 Shift+] (off): edit: Articulation
 Alt+] (on): state; grid 1/4
 Alt+] (off): state; grid 1/4
+{ (on): state; articulations [Stress]
+{ (off): edit: Articulation
+Shift+{ (on): state; articulations [Stress]
+Shift+{ (off): edit: Articulation
 } (on): state; articulations [Staccatissimo]
 } (off): edit: Articulation
 Shift+} (on): state; articulations [Staccatissimo]
 Shift+} (off): edit: Articulation
+" (on): state; articulations [Unstress]
+" (off): edit: Articulation
+Shift+" (on): state; articulations [Unstress]
+Shift+" (off): edit: Articulation
 # (on): state; articulations [Tenuto]
 # (off): edit: Articulation
 Shift+# (on): state; articulations [Tenuto]
 Shift+# (off): edit: Articulation
+@ (on): state; articulations [Unstress]
+@ (off): edit: Articulation
+Shift+@ (on): state; articulations [Unstress]
+Shift+@ (off): edit: Articulation
 | (on): state; articulations [Tenuto, Staccato]
 | (off): edit: Articulation
 Shift+| (on): state; articulations [Tenuto, Staccato]

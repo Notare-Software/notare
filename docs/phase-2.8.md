@@ -88,8 +88,8 @@ does with them:
 
 Articulations, pressed before or after the note: `[` accent, `]` staccato,
 `'` marcato, `#` or `\` tenuto, `}` staccatissimo, `~` or `|`
-tenuto-staccato. Stressed (`{`) and unstressed (`@`, or `"` on macOS) do
-nothing until the file format has them; see the [backlog](backlog.md).
+tenuto-staccato, `{` stressed, `@` (or `"` on macOS) unstressed. The last two
+were added before Phase 3.
 
 ### Editing
 
@@ -129,19 +129,19 @@ Shift+Tab by bar.
 | Popover | Dorico key | Entries to parse first |
 | --- | --- | --- |
 | Dynamics | Shift+D | `p` to `fff`, `sfz`, `mp<f`, `<`, `>`, `cresc`, `dim` |
-| Key signature | Shift+K | `Eb`, `f#` (lower case is minor) |
-| Time signature and pick-up | Shift+M | `3/4`, `6/8`, `C`, `4/4,1` |
+| Key signature | Shift+K | `Eb`, `f#` (lower case is minor), `open` |
+| Time signature and pick-up | Shift+M | `3/4`, `6/8`, `2+3/8`, `C`, `4/4,1` |
 | Tempo | Shift+T | `Allegro`, `q=120`, `rit.`, `a tempo` |
 | Clef and octave lines | Shift+C | `treble`, `bass`, `alto`, `8va` |
-| Bars and barlines | Shift+B | `2`, `-2`, `\|`, `\|\|`, `\|]`, `dashed` |
-| Ornaments and glissandi | Shift+O | `tr`, `gliss` |
+| Bars and barlines | Shift+B | `2`, `-2`, `2q` (an irregular bar), `\|`, `\|\|`, `\|]`, `dashed` |
+| Ornaments and glissandi | Shift+O | `tr`, `gliss`, `arp`, `fall` |
 | Playing techniques | Shift+P | `pizz`, `arco` |
 | Holds and pauses | Shift+H | `fermata`, `caesura`, `breath` |
-| Repeats and tremolos | Shift+R | waits for file format v2 |
+| Tremolos | Shift+R | `///`, `///2` (between two notes), `z` |
 | Text (staff, system) | Shift+X, Shift+Alt+X | free text |
 | Lyrics | Shift+L | Space ends a word, `-` continues it, `_` joins two words on one note |
 | Chord symbols | Shift+Q | `Cmaj7`, `F#m7b5`, `G/B` |
-| Fingering | Shift+F | waits for file format v2 |
+| Fingering | Shift+F | `3`, `1,3,5` |
 | Rehearsal mark | Shift+A | (Return adds the next mark) |
 | Note tools (add intervals, transpose) | Shift+I | `3`, `-6`, `t3`, `t-min6` |
 
@@ -170,16 +170,14 @@ Finale also opens Dynamics with X and Alt+X, its own expression keys. A
 popover with no key there is still on the ribbon, in the menus and in the
 Command palette, which open the same popover in every key map.
 
-### Waiting for file format v2
+### Added before Phase 3
 
-File format v1 stayed frozen in this phase; it has since grown to hold these,
-except bar repeats and the other ornaments, which were decided against. Entries that need something it
-does not hold are in the [backlog](backlog.md): fingerings (Shift+F),
-tremolos and bar repeats (Shift+R), arpeggios, ornaments other than a plain
-trill, stressed and unstressed marks, meters written in groups (`2+3/8`),
-short bars in the middle of a section (`2q`) and an open key signature.
-Shift+F and Shift+R say so in the status bar, and a popover says so when one
-of these is typed into it.
+File format v1 stayed frozen in this phase, so fingerings, tremolos, arpeggios,
+stressed and unstressed marks, grouped meters, irregular bars and open keys
+waited. The format has since grown to hold them, and their keys and popover
+entries work. Bar repeats and ornaments other than a plain trill were
+[decided against](backlog.md#decided-against); a popover says so when one is
+typed into it.
 
 ## 3. Work, in priority order
 

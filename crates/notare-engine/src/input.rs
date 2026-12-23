@@ -8,7 +8,7 @@
 //! Each key map is one file (`sibelius.rs`, `finale.rs`, `dorico.rs`) and owns
 //! all of its keys, so changing one never moves a key in another. What a key map must
 //! answer besides that is in `profile.rs`. The other files hold what the key
-//! maps share: `lines.rs`, `tuplets.rs`, `graces.rs`, `passage.rs`,
+//! maps share: `lines.rs`, `note_marks.rs`, `tuplets.rs`, `graces.rs`, `passage.rs`,
 //! `gallery.rs`, `popover.rs` and, for typing and changing notes, this one.
 //!
 //! Pitches are typed as the player reads them. When the editor shows
@@ -17,7 +17,7 @@
 
 use notare_model::{
     Articulation, Clef, Fraction, Grace, Line, LineKind, Pitch, STEPS, Score, Section, Step,
-    TimeSignature, Transposition, key_alter,
+    Transposition, key_alter,
 };
 
 use crate::bars::{self, SectionBar};
@@ -32,6 +32,7 @@ mod finale;
 mod gallery;
 mod graces;
 mod lines;
+mod note_marks;
 mod passage;
 mod popover;
 mod profile;
@@ -45,8 +46,9 @@ mod tuplets;
 pub use action::Action;
 pub use finale::ArticulationKey;
 pub use gallery::{Gallery, gallery_items};
+pub use note_marks::NoteMark;
 pub use passage::{Clip, Range};
-pub use popover::{Marking, Popover, next_mark};
+pub use popover::{Marking, Popover, key_label, next_mark, time_text};
 pub use profile::{KeyUse, Profile};
 pub use rests::extent;
 pub use sibelius::PadLayout;
@@ -260,27 +262,23 @@ pub fn diatonic_shift(pitch: Pitch, steps: i32, fifths: i8) -> Pitch {
     }
 }
 
-/// The length of a beat: a dotted value in compound meters such as 6/8.
-fn beat_length(time: TimeSignature) -> Fraction {
-    let compound = time.beat_type >= 8 && time.beats > 3 && time.beats.is_multiple_of(3);
-    Fraction::new(if compound { 3 } else { 1 }, i64::from(time.beat_type))
-}
-
 /// Where a bar's beats fall. A pick-up's count back from the barline after it.
 fn beats(bar: &SectionBar) -> Vec<Fraction> {
-    let beat = beat_length(bar.time);
-    let mut at = bar.start;
+    let full = bar.time.bar_length();
+    let mut bar_start = bar.start;
     if bar.pickup {
-        let mut left = bar.length;
-        while left > beat {
-            left = left - beat;
-        }
-        at = at + left;
+        bar_start = bar.end() - full;
     }
     let mut out = vec![bar.start];
-    while at < bar.end() {
-        out.push(at);
-        at = at + beat;
+    // An irregular bar can go on past a full bar of its meter.
+    while bar_start < bar.end() {
+        let beats = bars::beat_starts(bar.time).into_iter();
+        out.extend(
+            beats
+                .map(|b| bar_start + b)
+                .filter(|at| *at > bar.start && *at < bar.end()),
+        );
+        bar_start = bar_start + full;
     }
     out
 }
@@ -990,6 +988,9 @@ impl NoteInput {
     }
 
     fn tie(&mut self, doc: &mut Document) -> Result<Effect, EditError> {
+        if let Some(done) = self.tie_one(doc) {
+            return done;
+        }
         let Some((section, event)) = self.cursor.selected.clone() else {
             return Ok(Effect::Unhandled);
         };
@@ -1060,6 +1061,19 @@ impl NoteInput {
             return Ok(Effect::Unhandled);
         };
         let pieces = self.pieces_of(doc.score(), &section, &event);
+        // The chosen note of a chord goes alone.
+        if let Some((id, note)) = self.cursor.chord_note.take()
+            && pieces.contains(&id)
+            && event_ref(doc.score(), &section, &id)?.notes.len() > 1
+        {
+            let commands = pieces.into_iter().map(|event| Command::RemovePitch {
+                section: section.clone(),
+                event,
+                note,
+            });
+            let out = doc.apply_all("Delete note", commands.collect::<Vec<_>>())?;
+            return Ok(Effect::Edited(out.into_iter().next().unwrap_or_default()));
+        }
         let event = pieces.first().cloned().unwrap_or(event);
         let prev = neighbour(doc.score(), &section, &event, false);
         let commands = pieces.into_iter().map(|event| Command::DeleteEvent {

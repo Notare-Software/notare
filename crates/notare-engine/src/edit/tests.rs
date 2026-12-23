@@ -1,6 +1,6 @@
 //! Tests of the commands together, on the fixture scores.
 
-use notare_model::{Event, Grace, Pitch, Step};
+use notare_model::{Event, Grace, Key, Pitch, Step};
 
 use super::endings::endings_of;
 use super::place::plain_values;
@@ -70,7 +70,10 @@ fn failed_commands_change_nothing() {
     let err = doc
         .apply(Command::SetKey {
             section: "sec-verse".into(),
-            fifths: 9,
+            key: Key {
+                fifths: 9,
+                ..Default::default()
+            },
         })
         .unwrap_err();
     assert!(matches!(err, EditError::Invalid(_)));

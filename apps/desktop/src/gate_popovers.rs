@@ -5,7 +5,7 @@
 use iced::keyboard::Modifiers;
 use notare_engine::input::{Action, KeyCode, KeyPress, Marking, Mods, Popover, Profile};
 use notare_engine::templates::Template;
-use notare_model::{Clef, Fraction, Step, TimeSignature};
+use notare_model::{Clef, Fraction, Step};
 
 use crate::app::{
     Editor, FileMessage, InputMessage, Message, OverlayMessage, PopoverMessage, SectionMessage,
@@ -305,12 +305,14 @@ fn a_mistake_stays_in_the_field_with_the_reason() {
     let before = ed.doc.score().clone();
     for (cmd, text) in [
         (Cmd::TimeSignature, "3"),
-        (Cmd::TimeSignature, "2+3/8"),
+        (Cmd::TimeSignature, "2+x/8"),
         (Cmd::KeySignature, "H"),
-        (Cmd::KeySignature, "open"),
+        (Cmd::KeySignature, "opened"),
         (Cmd::Clef, "banjo"),
-        (Cmd::Barline, "2q"),
-        (Cmd::Ornaments, "arp"),
+        (Cmd::Barline, "2w3"),
+        (Cmd::Ornaments, "turn"),
+        (Cmd::Fingering, "thumb?"),
+        (Cmd::Tremolos, "//////"),
         (Cmd::ChordSymbol, "hello"),
     ] {
         let _ = ed.update(Message::Run(cmd));
@@ -344,7 +346,8 @@ fn the_list_under_the_field() {
     assert_eq!(ed.text_entry.as_ref().unwrap().value, last.0);
     plain(&mut ed, KeyCode::Enter);
     let t = &ed.doc.score().sections[&section].time;
-    assert_eq!(*t, TimeSignature::new(7, 8));
+    assert_eq!(notare_engine::input::time_text(**t), last.0);
+    assert_eq!((t.beats, t.beat_type), (7, 8));
 }
 
 /// Every row of every list can be entered.
@@ -731,10 +734,11 @@ fn dorico_window_keys_and_caret() {
     assert_ne!(ed.prefs.arrangement_panel, left);
     keys(&mut ed, KeyCode::Digit(0), false, true, false);
     assert!(!ed.prefs.inspector_panel && !ed.prefs.arrangement_panel);
-    // Shift+F and Shift+R say why nothing happens.
-    for c in ['f', 'r'] {
+    // Shift+F and Shift+R open their popovers.
+    for (c, popover) in [('f', Popover::Fingerings), ('r', Popover::Tremolos)] {
         shift(&mut ed, c);
-        assert!(ed.status.contains("not supported yet"), "{}", ed.status);
+        assert_eq!(ed.text_entry.as_ref().map(|t| t.popover), Some(popover));
+        let _ = ed.update(Message::Overlay(OverlayMessage::FieldEscape));
     }
     // A double-click on a staff starts input there.
     let section = ed.selected_section().unwrap().to_owned();
