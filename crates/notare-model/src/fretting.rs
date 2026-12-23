@@ -18,8 +18,16 @@ pub struct Fretted {
 const LEFT_OUT: u32 = 10_000;
 
 impl Tuning {
+    /// The sounding MIDI pitch of a fret counted from the capo, up to
+    /// [`LAST_FRET`].
+    pub fn midi_at(&self, string: u8, fret: u8) -> Option<i32> {
+        let open = self.strings.get(usize::from(string).checked_sub(1)?)?;
+        let from_nut = u16::from(fret) + u16::from(self.capo);
+        (from_nut <= u16::from(LAST_FRET)).then(|| open.midi() + i32::from(from_nut))
+    }
+
     /// The fret for a sounding MIDI pitch on a string, up to [`LAST_FRET`].
-    fn fret_for(&self, string: u8, midi: i32) -> Option<u8> {
+    pub fn fret_for(&self, string: u8, midi: i32) -> Option<u8> {
         let open = self.strings.get(usize::from(string).checked_sub(1)?)?;
         let fret = u8::try_from(midi - open.midi() - i32::from(self.capo)).ok()?;
         (u16::from(fret) + u16::from(self.capo) <= u16::from(LAST_FRET)).then_some(fret)

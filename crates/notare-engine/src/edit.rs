@@ -14,6 +14,7 @@
 //! | `command.rs`, `document.rs` | The commands, and undo and redo |
 //! | `score.rs`, `sections.rs`, `endings.rs` | Instruments, views, sections and the arrangement |
 //! | `notes.rs`, `time.rs` | Notes and rests, and moving them in time |
+//! | `fretted.rs` | Frets, tunings and tab staves |
 //! | `stretches.rs`, `passage.rs` | Bars and passages |
 //! | `markings.rs`, `chords.rs` | Everything written around the notes |
 //! | `place.rs`, `lookup.rs`, `tidy.rs` | What the commands share |
@@ -24,6 +25,7 @@ mod chords;
 mod command;
 mod document;
 mod endings;
+mod fretted;
 mod lookup;
 mod markings;
 mod notes;
@@ -42,6 +44,8 @@ pub use command::{
     Command, EntryMode, InfoField, InsertScope, Loc, LyricTarget, NoteChange, Passage,
 };
 pub use document::{Document, UNDO_LIMIT};
+pub(crate) use fretted::tuning_in;
+pub use fretted::{TabView, fret_pitch, tuning_of};
 pub use lookup::{find_event, section_label, slug};
 pub use passage::tie_below;
 pub use place::{bar_at, bar_starts, fill_last_bar, is_plain, tied_chain};
@@ -209,6 +213,14 @@ fn run(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
             note,
             change,
         } => notes::set_note(score, section, event, note, change),
+        SetFret {
+            section,
+            events,
+            string,
+            fret,
+        } => fretted::set_fret(score, section, events, string, fret),
+        SetTabView { instrument, view } => fretted::set_tab_view(score, &instrument, view),
+        SetTuning { instrument, tuning } => fretted::set_tuning(score, &instrument, &tuning),
         SetTremolo {
             section,
             events,

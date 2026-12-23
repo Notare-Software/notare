@@ -88,11 +88,7 @@ impl Editor {
         let Some(s) = score.sections.get(&section) else {
             return;
         };
-        let staves = score
-            .instruments
-            .iter()
-            .flat_map(|i| i.staves.iter().map(|st| st.id.clone()))
-            .collect();
+        let staves = notare_engine::input::music_staves(score);
         self.input.stop();
         self.input.cursor.range = Some(notare_engine::input::Range {
             section,

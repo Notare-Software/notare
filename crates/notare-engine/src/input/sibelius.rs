@@ -200,6 +200,33 @@ impl NoteInput {
         }
     }
 
+    /// The keys that work differently on a tab staff: the number row types
+    /// frets, and the arrows choose the string during input. With laptop keys
+    /// on, `=` and `-` change the duration.
+    pub(super) fn sibelius_tab(
+        &mut self,
+        doc: &mut Document,
+        key: KeyPress,
+        tab: &TabCaret,
+        last: Option<&tab::Digit>,
+    ) -> Option<Result<Effect, EditError>> {
+        use KeyCode::*;
+        if key.mods != Mods::default() {
+            return None;
+        }
+        match key.code {
+            Digit(d) => Some(self.type_fret(doc, tab, d, last)),
+            Up | Down if self.active => {
+                self.step_string(doc.score(), tab, key.code == Up);
+                Some(Ok(Effect::State))
+            }
+            Symbol(c @ ('=' | '+' | '-')) if self.prefs.laptop => {
+                Some(self.step_duration(doc, c != '-'))
+            }
+            _ => None,
+        }
+    }
+
     /// Laptop keys: the main number row acts as the Keypad, and intervals
     /// move to Shift (above) and Shift+Alt (below). `None` for a key they
     /// leave alone.

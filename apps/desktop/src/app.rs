@@ -72,6 +72,8 @@ pub struct Forms {
     pub new_section: String,
     /// New view name.
     pub new_view: String,
+    /// The strings being typed for an instrument, by its id.
+    pub tuning: Option<(String, String)>,
 }
 
 /// The editor.

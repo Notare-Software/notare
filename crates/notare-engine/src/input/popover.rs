@@ -1536,7 +1536,7 @@ impl NoteInput {
                 line_text(l)?
             }
             Marking::Key(at) => {
-                let staff = all_staves(score).into_iter().next()?;
+                let staff = music_staves(score).into_iter().next()?;
                 let fifths = self.shown_key(score, s, &staff, *at);
                 (Popover::Key, key_text(s.whole_key_at(*at), fifths)?)
             }
@@ -1607,7 +1607,7 @@ impl NoteInput {
         there.active = false;
         there.cursor.deselect();
         let place = |there: &mut NoteInput, staff: Option<String>, at: Fraction| {
-            if let Some(staff) = staff.or_else(|| all_staves(score).into_iter().next()) {
+            if let Some(staff) = staff.or_else(|| music_staves(score).into_iter().next()) {
                 there.cursor.caret = Some(Caret {
                     loc: Loc {
                         section: section.clone(),

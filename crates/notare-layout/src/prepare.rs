@@ -63,6 +63,10 @@ impl<'a> StaffRef<'a> {
 
     /// The clef in force at a position in a section.
     pub fn clef_at(&self, section: &Section, at: Fraction) -> Clef {
+        // A clef change from when the staff showed notation has no use on tab.
+        if self.is_tab() {
+            return self.staff.clef;
+        }
         section.clef_at(&self.staff.id, self.staff.clef, at)
     }
 }
@@ -868,7 +872,7 @@ fn space_bar(
             onsets.push(chord.at);
         }
     }
-    for staff in staves {
+    for staff in staves.iter().filter(|s| !s.is_tab()) {
         if let Some(content) = section.staves.get(&staff.staff.id) {
             for change in &content.clef_changes {
                 if change.at >= start

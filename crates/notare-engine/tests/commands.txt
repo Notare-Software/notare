@@ -1819,6 +1819,87 @@ Duplicate (Duplicate section)
   + /sections/sec-a-end3/time/beatType 8
   + /sections/sec-a-end3/time/beats 6
 
+SetFret (Fret)
+  event: sec-riff g4
+  + /sections/sec-riff/staves/s-tab/voices[0][g4]/notes[1]/pitch/alter 0
+  + /sections/sec-riff/staves/s-tab/voices[0][g4]/notes[1]/pitch/octave 5
+  + /sections/sec-riff/staves/s-tab/voices[0][g4]/notes[1]/pitch/step "E"
+  + /sections/sec-riff/staves/s-tab/voices[0][g4]/notes[1]/string 1
+
+SetNote (String)
+  + /sections/sec-riff/staves/s-tab/voices[0][g2]/notes[0]/string 5
+
+SetTabView (Tab staff)
+  ~ /instruments[i-gtr]/staves[s-tab]/clef "tab" => "treble8vb"
+  ~ /instruments[i-gtr]/staves[s-tab]/staffType "tab" => "standard"
+  + /instruments[i-gtr]/staves[s-tab-tab]/clef "tab"
+  + /instruments[i-gtr]/staves[s-tab-tab]/follows "s-tab"
+  + /instruments[i-gtr]/staves[s-tab-tab]/id "s-tab-tab"
+  + /instruments[i-gtr]/staves[s-tab-tab]/index 1
+  + /instruments[i-gtr]/staves[s-tab-tab]/staffType "tab"
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[0]/alter 0
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[0]/octave 4
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[0]/step "E"
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[1]/alter 0
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[1]/octave 3
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[1]/step "B"
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[2]/alter 0
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[2]/octave 3
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[2]/step "G"
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[3]/alter 0
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[3]/octave 3
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[3]/step "D"
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[4]/alter 0
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[4]/octave 2
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[4]/step "A"
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[5]/alter 0
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[5]/octave 2
+  + /instruments[i-gtr]/staves[s-tab-tab]/tuning/strings[5]/step "E"
+
+SetTabView (Tab staff)
+  - /instruments[i-uke]/staves[s-uke-tab]/clef "tab"
+  - /instruments[i-uke]/staves[s-uke-tab]/follows "s-uke"
+  - /instruments[i-uke]/staves[s-uke-tab]/id "s-uke-tab"
+  - /instruments[i-uke]/staves[s-uke-tab]/index 1
+  - /instruments[i-uke]/staves[s-uke-tab]/staffType "tab"
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[0]/alter 0
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[0]/octave 4
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[0]/step "A"
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[1]/alter 0
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[1]/octave 4
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[1]/step "E"
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[2]/alter 0
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[2]/octave 4
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[2]/step "C"
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[3]/alter 0
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[3]/octave 4
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[3]/step "G"
+
+SetTabView (Tab staff)
+  - /instruments[i-uke]/staves[s-uke-tab]/clef "tab"
+  - /instruments[i-uke]/staves[s-uke-tab]/follows "s-uke"
+  - /instruments[i-uke]/staves[s-uke-tab]/id "s-uke-tab"
+  - /instruments[i-uke]/staves[s-uke-tab]/index 1
+  - /instruments[i-uke]/staves[s-uke-tab]/staffType "tab"
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[0]/alter 0
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[0]/octave 4
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[0]/step "A"
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[1]/alter 0
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[1]/octave 4
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[1]/step "E"
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[2]/alter 0
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[2]/octave 4
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[2]/step "C"
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[3]/alter 0
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[3]/octave 4
+  - /instruments[i-uke]/staves[s-uke-tab]/tuning/strings[3]/step "G"
+  ~ /instruments[i-uke]/staves[s-uke]/clef "treble" => "tab"
+  ~ /instruments[i-uke]/staves[s-uke]/staffType "standard" => "tab"
+
+SetTuning (Tuning)
+  + /instruments[i-uke]/staves[s-uke-tab]/tuning/capo 2
+  + /instruments[i-uke]/staves[s-uke]/tuning/capo 2
+
 RemoveInstrument (Remove instrument)
   ~ /brackets[0]/instruments ["i-voice","i-sax"] => ["i-voice"]
   ~ /instruments[i-bass]/index 3 => 2

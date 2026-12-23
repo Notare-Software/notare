@@ -405,6 +405,7 @@ pub(super) fn set_note(
                 n.tie &= !ring;
             }
             NoteChange::TieSide(side) => n.tie_side = *side,
+            NoteChange::String(string) => n.string = *string,
         }
     }
     Ok(Outcome::default())

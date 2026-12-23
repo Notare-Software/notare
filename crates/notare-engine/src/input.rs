@@ -9,7 +9,7 @@
 //! all of its keys, so changing one never moves a key in another. What a key map must
 //! answer besides that is in `profile.rs`. The other files hold what the key
 //! maps share: `lines.rs`, `note_marks.rs`, `tuplets.rs`, `graces.rs`, `passage.rs`,
-//! `gallery.rs`, `popover.rs` and, for typing and changing notes, this one.
+//! `gallery.rs`, `popover.rs`, `tab.rs` and, for typing and changing notes, this one.
 //!
 //! Pitches are typed as the player reads them. When the editor shows
 //! instrument pitch, a note typed on a B-flat trumpet staff is stored a major
@@ -39,6 +39,7 @@ mod profile;
 mod rests;
 mod sibelius;
 mod state;
+mod tab;
 #[cfg(test)]
 mod tests;
 mod tuplets;
@@ -53,6 +54,7 @@ pub use profile::{KeyUse, Profile};
 pub use rests::extent;
 pub use sibelius::PadLayout;
 pub use state::{Cursor, DoricoState, InputPrefs, NextNote};
+pub use tab::{TabCaret, TabState, music_staff};
 pub use tuplets::{parse_ratio, tuplet_ratio};
 
 /// A key on the numeric keypad.
@@ -175,6 +177,8 @@ pub struct NoteInput {
     pub next: NextNote,
     /// What only Dorico's key map uses.
     pub dorico: DoricoState,
+    /// Typing on tab staves.
+    pub tab: TabState,
     /// True while note input is on (Sibelius: after N; Finale: the caret is shown).
     pub active: bool,
     /// Overwrite or Insert.
@@ -198,6 +202,7 @@ impl Default for NoteInput {
             cursor: Cursor::default(),
             next: NextNote::default(),
             dorico: DoricoState::default(),
+            tab: TabState::default(),
             active: false,
             mode: EntryMode::Overwrite,
             articulation_key: None,
@@ -500,6 +505,22 @@ impl NoteInput {
     }
 
     fn try_key(&mut self, doc: &mut Document, key: KeyPress) -> Result<Effect, EditError> {
+        let last = self.tab.digit.take();
+        // The letter after Finale's articulation key is not a tab key.
+        if self.articulation_key.is_none()
+            && let Some(tab) = self.tab(doc.score())
+        {
+            let done = match self.prefs.profile {
+                Profile::Sibelius => self.sibelius_tab(doc, key, &tab, last.as_ref()),
+                Profile::FinaleSimple | Profile::FinaleLaptop => {
+                    self.finale_tab(doc, key, &tab, last.as_ref())
+                }
+                Profile::Dorico => self.dorico_tab(doc, key, &tab, last.as_ref()),
+            };
+            if let Some(effect) = done {
+                return effect;
+            }
+        }
         match self.prefs.profile {
             Profile::Sibelius => self.sibelius(doc, key),
             Profile::FinaleSimple | Profile::FinaleLaptop => self.finale(doc, key),
@@ -1444,12 +1465,15 @@ fn respell(p: Pitch) -> Pitch {
     p
 }
 
-/// Every staff of the score, top to bottom.
-fn all_staves(score: &Score) -> Vec<String> {
+/// Every staff with music of its own, top to bottom: not the tab staves that
+/// follow another staff.
+pub fn music_staves(score: &Score) -> Vec<String> {
     score
         .instruments
         .iter()
-        .flat_map(|i| i.staves.iter().map(|s| s.id.clone()))
+        .flat_map(|i| &i.staves)
+        .filter(|s| s.follows.is_none())
+        .map(|s| s.id.clone())
         .collect()
 }
 

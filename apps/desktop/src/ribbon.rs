@@ -75,6 +75,7 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                 vec![
                     P(Picker::Instrument),
                     S(vec![RemoveInstrument, InstrumentUp, InstrumentDown]),
+                    S(vec![TabStaff, TabOnly]),
                 ],
             ),
             group(
@@ -148,6 +149,7 @@ pub fn groups(tab: Tab) -> Vec<Group> {
                     L(Repeat),
                     S(vec![Respell, Flip, SwapVoices]),
                     S(vec![MoveStaffUp, MoveStaffDown, NoteTools]),
+                    S(vec![StringUp, StringDown]),
                 ],
             ),
             group("Noteheads", vec![L(Noteheads), S(vec![GhostNote, NoStem])]),

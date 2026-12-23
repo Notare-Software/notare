@@ -6,9 +6,9 @@
 //! sheet can't drift from the app. Write them again with
 //! `UPDATE_CHEAT_SHEET=1 cargo test -p notare-desktop cheat_sheet`.
 
-use notare_engine::edit::{Document, Loc};
+use notare_engine::edit::{Command, Document, Loc, TabView};
 use notare_engine::input::{Caret, Effect, KeyCode, KeyPress, NoteInput, PadKey, Profile};
-use notare_engine::templates::{Template, new_score};
+use notare_engine::templates::{self, Template, new_score};
 use notare_model::Fraction;
 
 use KeyCode::*;
@@ -622,6 +622,69 @@ fn written(keys: &[KeyPress]) -> String {
     }
 }
 
+/// The keys that are different on a tab staff, in both of Finale's sets.
+fn finale_tab_keys() -> Vec<Row> {
+    use With::*;
+    vec![
+        ("Choose a string", run(Nothing, (1..=8).map(Digit))),
+        (
+            "Go to the string above or below",
+            run(Nothing, [Up, Down].into_iter()),
+        ),
+        (
+            "Enter a fret on the string and move on",
+            run(Nothing, (0..=9).map(pad)),
+        ),
+        ("Enter frets 10 to 19", run(Ctrl, (0..=9).map(pad))),
+        (
+            "Enter a fret without a keypad",
+            run(CtrlShift, (0..=9).map(Digit)),
+        ),
+        (
+            "Enter fret 0",
+            vec![k(Nothing, Enter), k(Nothing, Pad(PadKey::Enter))],
+        ),
+        (
+            "Choose a string, and add the next fret to the last note",
+            run(Alt, (1..=8).map(Digit)),
+        ),
+        (
+            "Choose a duration: 0 a 128th, 5 a quarter, 7 a whole",
+            run(CtrlAlt, (0..=8).map(pad)),
+        ),
+        (
+            "Change the last note's duration",
+            run(CtrlAlt, (0..=8).map(Digit)),
+        ),
+        (
+            "Play the last note on the string above or below",
+            run(Alt, [Up, Down].into_iter()),
+        ),
+    ]
+}
+
+/// The keys that are different on a tab staff in Dorico's key map.
+fn dorico_tab_keys() -> Vec<Row> {
+    use With::*;
+    vec![
+        (
+            "Enter a fret on the string; two digits typed quickly are one fret",
+            run(Nothing, (0..=9).map(Digit)),
+        ),
+        ("The same, with a keypad", run(Nothing, (0..=9).map(pad))),
+        (
+            "Enter a note by name, at its lowest fret on the string",
+            run(Nothing, ('a'..='g').map(Letter)),
+        ),
+        (
+            "Go to the string above or below, then to the next staff",
+            run(Nothing, [Up, Down].into_iter()),
+        ),
+        ("A longer duration", vec![k(Nothing, Symbol('='))]),
+        ("A shorter duration", vec![k(Nothing, Symbol('-'))]),
+    ]
+}
+
 fn sheet() -> String {
     let mut out = String::from(
         "# Finale keys\n\n\
@@ -645,6 +708,12 @@ fn sheet() -> String {
             };
             out += &format!("| {what} | {} | {} |\n", written(a), written(b));
         }
+    }
+    out += "\n## On a tab staff\n\nThese keys are different there. The others work as above. In the Laptop Set,\n\
+        two digits typed quickly are one fret: Ctrl+Shift with 1 and 2 for 12.\n\n\
+        | | Both |\n| --- | --- |\n";
+    for (what, keys) in finale_tab_keys() {
+        out += &format!("| {what} | {} |\n", written(&keys));
     }
     out += "\n## Window\n\n| | Both |\n| --- | --- |\n";
     let mut seen = Vec::new();
@@ -691,6 +760,11 @@ fn dorico_sheet() -> String {
         for (what, keys) in rows {
             out += &format!("| {what} | {} |\n", written(&keys));
         }
+    }
+    out += "\n## On a tab staff\n\nThese keys are different there, during note input. The others work as\nabove: Space moves on.\n\n\
+        | | Keys |\n| --- | --- |\n";
+    for (what, keys) in dorico_tab_keys() {
+        out += &format!("| {what} | {} |\n", written(&keys));
     }
     out += "\n## Window\n\n| | Keys |\n| --- | --- |\n";
     let keys: Vec<_> = window_keys(Profile::Dorico)
@@ -759,9 +833,79 @@ fn works(profile: Profile, key: KeyPress) -> bool {
         .any(|active| pressed(profile, key, active) != Effect::Unhandled)
 }
 
+/// What a key does with two notes typed on a guitar, with the caret on its
+/// tab staff or on the notation.
+fn pressed_on_a_guitar(profile: Profile, key: KeyPress, tab: bool) -> Option<String> {
+    let mut doc = Document::new(new_score(Template::Blank, "T"));
+    let instrument = templates::instrument("Acoustic Guitar").unwrap();
+    doc.apply(Command::AddInstrument { instrument }).unwrap();
+    doc.apply(Command::SetTabView {
+        instrument: "i-acoustic-guitar".into(),
+        view: TabView::Both,
+    })
+    .unwrap();
+    let mut input = NoteInput::default();
+    input.prefs.profile = profile;
+    input.start(Caret {
+        loc: Loc {
+            section: doc.score().arrangement[0].section_id.clone(),
+            staff: "s-acoustic-guitar".into(),
+            voice: 0,
+        },
+        at: Fraction::ZERO,
+        pitch: None,
+    });
+    for letter in ['c', 'd'] {
+        input.key(&mut doc, press(Letter(letter), false, false, false));
+    }
+    if tab {
+        input.enter_staff(doc.score(), "s-acoustic-guitar-tab", Some(2));
+    }
+    let effect = input.key(&mut doc, key);
+    // Which string is chosen counts too, but notation has none.
+    let string = input.tab(doc.score()).map_or(2, |t| t.string);
+    let staff = input.shown_staff(doc.score()) != Some("s-acoustic-guitar-tab".into());
+    let music = notare_model::save_string(doc.score());
+    let after = format!("{:?} {:?} {string} {music}", input.cursor, input.next);
+    (effect != Effect::Unhandled).then(|| format!("{after} {}", staff == tab))
+}
+
+/// The tab sections list the keys that do something else on a tab staff.
 #[test]
-fn the_sheets_list_exactly_the_keys_that_work() {
-    let codes: Vec<KeyCode> = ('a'..='z')
+fn the_sheets_list_the_keys_that_differ_on_tab() {
+    let mut wrong = Vec::new();
+    for (profile, rows) in [
+        (Profile::FinaleSimple, finale_tab_keys()),
+        (Profile::FinaleLaptop, finale_tab_keys()),
+        (Profile::Dorico, dorico_tab_keys()),
+    ] {
+        let listed: Vec<KeyPress> = rows.into_iter().flat_map(|(_, keys)| keys).collect();
+        for code in codes() {
+            for bits in 0..8 {
+                let key = press(code, bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
+                // These go to the next staff, which is another one from here.
+                if matches!(code, Up | Down) && key.mods.command {
+                    continue;
+                }
+                let tab = pressed_on_a_guitar(profile, key, true);
+                let differs = tab != pressed_on_a_guitar(profile, key, false);
+                let name = display(key);
+                match listed.contains(&key) {
+                    true if tab.is_none() => {
+                        wrong.push(format!("{profile:?}: {name} does nothing"))
+                    }
+                    false if differs => wrong.push(format!("{profile:?}: {name} is not listed")),
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Every key without its modifiers.
+fn codes() -> Vec<KeyCode> {
+    ('a'..='z')
         .map(Letter)
         .chain((0..=9).map(Digit))
         .chain((0..=9).map(pad))
@@ -783,7 +927,12 @@ fn the_sheets_list_exactly_the_keys_that_work() {
             Up, Down, Left, Right, PageUp, PageDown, Home, End, Enter, Escape, Delete, Backspace,
             Tab, Space,
         ])
-        .collect();
+        .collect()
+}
+
+#[test]
+fn the_sheets_list_exactly_the_keys_that_work() {
+    let codes = codes();
     let mut wrong = Vec::new();
     for (profile, groups) in [
         (Profile::FinaleSimple, note_keys(false)),

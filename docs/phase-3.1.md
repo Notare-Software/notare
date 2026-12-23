@@ -13,8 +13,8 @@ and both viewers.
 | # | What it adds | State |
 | --- | --- | --- |
 | 1 | Tab and drum staves drawn in the editor and both viewers; the new instruments in the Add instrument list | Done |
-| 2 | Entering tab: strings and frets in all three key maps, adding and removing a tab staff, tunings, capo | Next |
-| 3 | Entering drums: keys in all three key maps, a list of the drums beside the canvas, a dialog for the drum map | Planned |
+| 2 | Entering tab: strings and frets in all three key maps, adding and removing a tab staff, tunings, capo | Done |
+| 3 | Entering drums: keys in all three key maps, a list of the drums beside the canvas, a dialog for the drum map | Next |
 | 4 | Chord Diagrams: shapes for guitar and ukulele, and an editor for others | Planned |
 
 ## Decisions
@@ -48,14 +48,36 @@ and both viewers.
   harmonic is in angle brackets. A tied note is not repeated. A slash has no
   fret.
 
+- **Where the notes are.** A tab staff below its notation has no notes of its
+  own. The caret is shown on the tab staff, and what is typed there goes on the
+  notation staff with its string.
+- **Staves.** Tab staff and Tab only are on Home › Instruments and in the
+  Command palette. Turning them on and off changes no note.
+- **Tuning and capo.** They are in the Score panel, below each guitar and bass:
+  the common tunings, a field for any other (`D2 A2 D3 G3 B3 E4`, from the
+  lowest string) and the capo. A new tuning or capo keeps the notes and changes
+  the frets.
+
 ### Keys
+
+These apply while the caret or the selection is on a tab staff.
 
 | | Sibelius | Finale | Dorico |
 | --- | --- | --- | --- |
 | String | Up, Down | Number row | Up, Down |
-| Fret | Number row; two digits typed quickly for 10 and up | Keypad, or Ctrl+Shift+number; Ctrl+keypad adds 10 | Number row; two digits typed quickly for 10 and up |
+| Fret | Number row; two digits typed quickly for 10 and up | Keypad, or Ctrl+Shift+number; Ctrl+keypad adds 10; in the Laptop Set two digits typed quickly | Number row; two digits typed quickly for 10 and up |
 | Duration | Keypad; `=` and `-` in laptop mode | Ctrl+Alt+keypad, or Ctrl+Alt+Shift+number | `=` longer, `-` shorter |
+| Chord | Another string before moving on | Alt+string, then the fret | Another string before moving on |
 | Move on | Right | By itself | Space or Right |
+
+A digit within half a second of another makes one fret with it. Outside note
+input a fret changes the selected note. In every key map, Play on the string
+above and below (Note Input › Edit) keep the pitch and change the string;
+Finale has Alt+Up and Alt+Down for them. In Dorico's a letter enters the note
+of that name at its lowest fret on the string.
+
+A click on a tab staff during note input chooses the place and the string; the
+fret is typed.
 
 ## Percussion
 

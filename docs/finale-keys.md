@@ -104,6 +104,24 @@ This page is generated; see `apps/desktop/src/cheat_sheet.rs`.
 | Technique | `Ctrl+T` | `Ctrl+T` |
 | Rehearsal Mark | `Ctrl+R` | `Ctrl+R` |
 
+## On a tab staff
+
+These keys are different there. The others work as above. In the Laptop Set,
+two digits typed quickly are one fret: Ctrl+Shift with 1 and 2 for 12.
+
+| | Both |
+| --- | --- |
+| Choose a string | `1` to `8` |
+| Go to the string above or below | `Up`, `Down` |
+| Enter a fret on the string and move on | `Keypad 0` to `Keypad 9` |
+| Enter frets 10 to 19 | `Ctrl+Keypad 0` to `Ctrl+Keypad 9` |
+| Enter a fret without a keypad | `Ctrl+Shift+0` to `Ctrl+Shift+9` |
+| Enter fret 0 | `Return`, `Keypad Enter` |
+| Choose a string, and add the next fret to the last note | `Alt+1` to `Alt+8` |
+| Choose a duration: 0 a 128th, 5 a quarter, 7 a whole | `Ctrl+Alt+Keypad 0` to `Ctrl+Alt+Keypad 8` |
+| Change the last note's duration | `Ctrl+Alt+0` to `Ctrl+Alt+8` |
+| Play the last note on the string above or below | `Alt+Up`, `Alt+Down` |
+
 ## Window
 
 | | Both |
