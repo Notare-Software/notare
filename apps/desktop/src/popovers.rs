@@ -85,6 +85,7 @@ pub fn marking(m: &MarkBox) -> Marking {
         MarkRef::RehearsalMark(at) => Marking::RehearsalMark(at),
         MarkRef::Chord(at) => Marking::Chord(at),
         MarkRef::Instrument(at) => Marking::Instrument(m.staff.clone(), at),
+        MarkRef::Cue(id) => Marking::Cue(m.staff.clone(), id),
     }
 }
 
@@ -271,7 +272,8 @@ impl Editor {
         let Some(entry) = &self.text_entry else {
             return;
         };
-        let n = entry.popover.choices().len() as isize;
+        let choices = self.input.choices(self.doc.score(), entry.popover);
+        let n = choices.len() as isize;
         if n == 0 {
             return;
         }
@@ -286,7 +288,8 @@ impl Editor {
     /// Puts a row of the list in the field.
     pub(crate) fn choose(&mut self, i: usize) {
         if let Some(entry) = &mut self.text_entry
-            && let Some((text, _)) = entry.popover.choices().into_iter().nth(i)
+            && let choices = self.input.choices(self.doc.score(), entry.popover)
+            && let Some((text, _)) = choices.into_iter().nth(i)
         {
             entry.value = text;
             entry.choice = Some(i);

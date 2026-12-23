@@ -3,6 +3,7 @@
 use notare_model::{Fraction, LineKind, Syllabic, TextType};
 use std::collections::HashMap;
 
+use crate::cues::CueMusic;
 use crate::display::{Align, TextStyle};
 use crate::draw::Engraver;
 use crate::editor_map::MarkRef;
@@ -10,7 +11,10 @@ use crate::engrave::{EvGeom, GeomMap, LinePlan, Seq};
 use crate::out::{MarkKind, Out, Rect};
 use crate::placement::{Row, pad};
 use crate::prepare::{CHORD_SIZE, LYRIC_SIZE, StaffRef};
-use crate::{diagram, metrics, prepare, smufl, text};
+use crate::{cues, diagram, metrics, prepare, smufl, text};
+
+/// The size of Technique and plain text.
+const TEXT_SIZE: f32 = 1.4;
 
 /// A text on this staff, and where it goes.
 struct Placed {
@@ -20,6 +24,7 @@ struct Placed {
     style: TextStyle,
     key: Option<(usize, String)>,
     entry: usize,
+    size: f32,
     /// What it is, if it can be selected.
     what: Option<MarkRef>,
 }
@@ -43,7 +48,7 @@ impl Placed {
                 draw_expression(o, &self.text, x, 0.0);
             }
             MarkKind::Expression => draw_expression(o, &self.text, self.x, 0.0),
-            _ => o.text(&self.text, self.x, 0.0, 1.4, Align::Start, self.style),
+            _ => o.text(&self.text, self.x, 0.0, self.size, Align::Start, self.style),
         };
         match &self.what {
             Some(what) => out.selectable(self.entry, what.clone(), draw),
@@ -73,6 +78,10 @@ struct StaffRows<'e> {
     staff: &'e StaffRef<'e>,
     geoms: &'e GeomMap,
     voice0: &'e [Seq],
+    /// The cue notes of the staff.
+    cues: &'e CueMusic,
+    /// The staff's place among those shown.
+    s: usize,
     /// The middle of each notehead: ((entry, event, note), y).
     heads: Vec<((usize, String, usize), f32)>,
     /// The arrangement entries on this line.
@@ -83,6 +92,7 @@ impl Engraver<'_, '_> {
     /// Everything above and below one staff on one line except the system
     /// rows: placed nearest the staff first, in the order of the vertical
     /// tables in `docs/layout-rules.md`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn rows(
         &self,
         out: &mut Out,
@@ -91,6 +101,7 @@ impl Engraver<'_, '_> {
         s: usize,
         geoms: &GeomMap,
         voice0: &[Seq],
+        cues: &CueMusic,
     ) {
         let line = &lines[li];
         let mut entries: Vec<usize> = (line.from..line.to)
@@ -105,6 +116,8 @@ impl Engraver<'_, '_> {
             staff: &self.staves[s],
             geoms,
             voice0,
+            cues,
+            s,
             heads: out
                 .heads
                 .iter()
@@ -130,7 +143,9 @@ impl StaffRows<'_> {
         // ---- Above the staff ----
         // 3. Fingerings, then Technique and plain text.
         self.fingerings(out);
+        self.texts_above(out, &self.cue_names());
         self.texts_above(out, &texts.above);
+        self.cue_labels(out);
         // 4. Ottava lines (8va and 15ma above, 8vb and 15mb below).
         ottava_above.above(out, pad::SPAN);
         // 5. Trills, rit. and accel.
@@ -146,7 +161,13 @@ impl StaffRows<'_> {
         // 3. Ottava lines below.
         ottava_below.below(out, pad::SPAN);
         // 4. Lyrics, nearest the notes.
-        self.lyrics(out);
+        self.lyrics(out, self.geoms, self.voice0, LYRIC_SIZE);
+        self.lyrics(
+            out,
+            &self.cues.geoms,
+            &self.cues.seqs[0],
+            LYRIC_SIZE * cues::SIZE,
+        );
         // 5. Dynamics, hairpins and text, below the lyrics.
         self.dynamics_below(out, &texts.below);
         // 6. Pedal lines, below everything else.
@@ -191,9 +212,103 @@ impl StaffRows<'_> {
                 style: TextStyle::Technique,
                 key: None,
                 entry: bars[b].entry_index,
+                size: TEXT_SIZE,
                 what: name.stored.then_some(MarkRef::Instrument(name.at)),
             })
             .collect()
+    }
+
+    /// The names over cue notes.
+    fn cue_names(&self) -> Vec<Placed> {
+        let bars = self.engraver.bars;
+        let on_line = (self.line.from..self.line.to).flat_map(|b| {
+            let names = &bars[b].cues[self.s].names;
+            names.iter().map(move |name| (b, name))
+        });
+        on_line
+            .map(|(b, (at, name))| Placed {
+                x: self.line.x(bars, b, *at),
+                head_w: metrics::NOTEHEAD_BLACK.advance,
+                text: name.clone(),
+                style: TextStyle::Plain,
+                key: None,
+                entry: bars[b].entry_index,
+                size: cues::NAME_SIZE,
+                what: None,
+            })
+            .collect()
+    }
+
+    /// The labels that show the editor where the cues of this staff are.
+    fn cue_labels(&self, out: &mut Out) {
+        let Engraver { score, options, .. } = self.engraver;
+        if !options.cue_labels {
+            return;
+        }
+        let mut row = Row::default();
+        for &entry in &self.entries {
+            let section = self.engraver.order[entry].section;
+            let content = section.staves.get(&self.staff.staff.id);
+            for cue in content.into_iter().flat_map(|c| &c.cues) {
+                let Some((x0, x1, starts, ends)) = self.stretch(entry, cue.at, cue.at + cue.dur)
+                else {
+                    continue;
+                };
+                let size = cues::NAME_SIZE;
+                let named = |full| format!("Cue: {}", cues::label(score, section, cue, full));
+                let width = |name: &str| 0.8 + text::text_width(name, size, false);
+                let full = named(true);
+                let fits = x0 + width(&full) < x1;
+                let name = if fits { full } else { named(false) };
+                row.add(MarkKind::Technique, |o| {
+                    o.selectable(entry, MarkRef::Cue(cue.id.clone()), |o| {
+                        let mut x = x0;
+                        if starts {
+                            o.line(x0, -0.4, x0, 0.5, 0.16);
+                            o.text(&name, x0 + 0.4, 0.0, size, Align::Start, TextStyle::Plain);
+                            x += width(&name);
+                        }
+                        if x1 > x {
+                            o.line(x, -0.4, x1, -0.4, 0.16);
+                        }
+                        if ends {
+                            o.line(x1, -0.4, x1, 0.5, 0.16);
+                        }
+                    });
+                });
+            }
+        }
+        row.above(out, pad::SPAN);
+    }
+
+    /// Where a stretch of an arrangement entry is on this line: its x from
+    /// and to, and whether it starts and ends here.
+    fn stretch(
+        &self,
+        entry: usize,
+        from: Fraction,
+        to: Fraction,
+    ) -> Option<(f32, f32, bool, bool)> {
+        let bars = self.engraver.bars;
+        let on_line = |b: &usize| {
+            let bar = &bars[*b];
+            bar.entry_index == entry && bar.start() < to && bar.end() > from
+        };
+        let first = (self.line.from..self.line.to).find(on_line)?;
+        let last = (self.line.from..self.line.to).rfind(on_line)?;
+        let starts = bars[first].start() <= from;
+        let ends = to <= bars[last].end();
+        let x0 = if starts {
+            self.line.x(bars, first, from)
+        } else {
+            self.line.left + self.line.header
+        };
+        let x1 = if ends && to < bars[last].end() {
+            self.line.x(bars, last, to)
+        } else {
+            self.line.end_x(bars, last)
+        };
+        Some((x0, x1 - 0.5, starts, ends))
     }
 
     /// Text on this staff: Technique and plain text above, Expression
@@ -248,6 +363,7 @@ impl StaffRows<'_> {
                     },
                     key: key.filter(|_| expression),
                     entry,
+                    size: TEXT_SIZE,
                     what: Some(MarkRef::Text(t.id.clone())),
                 };
                 if below {
@@ -516,8 +632,9 @@ impl StaffRows<'_> {
         diagrams.above(out, pad::DIAGRAMS);
     }
 
-    /// Lyrics with their hyphens and extender lines.
-    fn lyrics(&self, out: &mut Out) {
+    /// The lyrics of the notes in `geoms`, with their hyphens and extender
+    /// lines.
+    fn lyrics(&self, out: &mut Out, geoms: &GeomMap, voice0: &[Seq], size: f32) {
         let mut lyric_row = Row::default();
         for &entry in &self.entries {
             let performed = &self.engraver.order[entry];
@@ -529,8 +646,8 @@ impl StaffRows<'_> {
             let mut placed: Vec<(&notare_model::Lyric, EvGeom, usize)> = lyrics
                 .iter()
                 .filter_map(|l| {
-                    let g = self.geoms.get(&(entry, l.event.clone()))?;
-                    let idx = self.voice0.iter().position(|q| {
+                    let g = geoms.get(&(entry, l.event.clone()))?;
+                    let idx = voice0.iter().position(|q| {
                         q.entry == entry && q.id.as_deref() == Some(l.event.as_str())
                     })?;
                     Some((l, *g, idx))
@@ -540,24 +657,17 @@ impl StaffRows<'_> {
             for (k, (lyric, g, idx)) in placed.iter().enumerate() {
                 let next = placed.get(k + 1);
                 let cx = g.x + g.head_w / 2.0;
-                let w = text::text_width(&lyric.text, LYRIC_SIZE, false);
+                let w = text::text_width(&lyric.text, size, false);
                 if g.line == self.li {
                     lyric_row.add(MarkKind::Lyric, |o| {
-                        o.text(
-                            &lyric.text,
-                            cx,
-                            0.0,
-                            LYRIC_SIZE,
-                            Align::Center,
-                            TextStyle::Lyric,
-                        )
+                        o.text(&lyric.text, cx, 0.0, size, Align::Center, TextStyle::Lyric)
                     });
                 }
                 let hyphen = matches!(lyric.syllabic, Some(Syllabic::Begin | Syllabic::Middle));
                 let end_x = cx + w / 2.0;
                 if hyphen {
                     if let Some((nl, ng, _)) = next {
-                        let nw = text::text_width(&nl.text, LYRIC_SIZE, false);
+                        let nw = text::text_width(&nl.text, size, false);
                         let start = ng.x + ng.head_w / 2.0 - nw / 2.0;
                         if g.line == self.li && ng.line == self.li {
                             let mid = (end_x + start) / 2.0;
@@ -570,8 +680,8 @@ impl StaffRows<'_> {
                     }
                 } else if lyric.extend && g.line == self.li {
                     // Through the following notes up to the next syllable.
-                    let stop = next.map_or(self.voice0.len(), |n| n.2);
-                    let last = self.voice0[*idx..stop]
+                    let stop = next.map_or(voice0.len(), |n| n.2);
+                    let last = voice0[*idx..stop]
                         .iter()
                         .take_while(|q| q.entry == entry)
                         .filter(|q| !q.geom.is_rest && q.geom.line == self.li)

@@ -114,14 +114,13 @@ verse as a linked repeat with its own lyrics.
 `fixtures/studio-session.notare.json` uses everything the format has gained since
 then: a flute that changes to piccolo and has cue notes, a guitar with a tuning,
 a tab staff, Chord Diagrams and fingerings, a drum map, an irregular bar, grouped
-beats, an open key, a section without a name, and every new marking. Cue notes
-are not drawn yet.
+beats, an open key, a section without a name, and every new marking.
 
 `fixtures/porch-jam.notare.json` is for tab and percussion: an electric guitar
 with only a tab staff, a ukulele whose tab staff follows its notation without a
 stored string, a drum kit in two voices and a tambourine on one line.
 
-`fixtures/winter-roads.notare.json` is for parts: a flute with long rests, who
+`fixtures/winter-roads.notare.json` is for parts: a flute with long rests and cue notes, who
 takes a piccolo for the last notes, beside a clarinet and a cello. The flute's
 part is also laid out and drawn alone, as `parts` in
 `fixtures/goldens/devices.json` says.

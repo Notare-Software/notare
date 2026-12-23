@@ -121,6 +121,9 @@ commands!(
     SetBarline,
     AddTextAt,
     SetText,
+    AddCue,
+    SetCueRange,
+    RemoveCue,
 );
 
 fn f(n: i64, d: i64) -> Fraction {
@@ -153,6 +156,37 @@ fn harbor_lights() -> Score {
 
 fn porch_jam() -> Score {
     load(include_str!("../../../fixtures/porch-jam.notare.json"))
+}
+
+fn winter_roads() -> Score {
+    load(include_str!("../../../fixtures/winter-roads.notare.json"))
+}
+
+/// Cue notes in the flute's part.
+fn cue_examples() -> Vec<Command> {
+    use Command::*;
+    let (verse, flute) = (|| "sec-verse".to_owned(), || "s-fl".to_owned());
+    vec![
+        AddCue {
+            section: verse(),
+            staff: flute(),
+            from: "s-cl".into(),
+            at: f(1, 1),
+            dur: f(1, 1),
+        },
+        SetCueRange {
+            section: verse(),
+            staff: flute(),
+            id: "cue1".into(),
+            at: f(4, 1),
+            dur: f(1, 1),
+        },
+        RemoveCue {
+            section: verse(),
+            staff: flute(),
+            id: "cue1".into(),
+        },
+    ]
 }
 
 /// Strings, frets and tab staves.
@@ -690,6 +724,7 @@ fn examples() -> Vec<(Score, Command)> {
         .chain(tab_examples().into_iter().map(|c| (porch_jam(), c)))
         .chain(diagram_examples().into_iter().map(|c| (porch_jam(), c)))
         .chain(drum_examples().into_iter().map(|c| (porch_jam(), c)))
+        .chain(cue_examples().into_iter().map(|c| (winter_roads(), c)))
         .chain(harbor.into_iter().map(|c| (harbor_lights(), c)))
         .collect()
 }

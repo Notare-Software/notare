@@ -153,6 +153,7 @@ impl Cmd {
             Copy => Entry::new("Copy", I(Icon::Copy), When::EditAndSelection),
             Paste => Entry::new("Paste", I(Icon::ClipboardPaste), When::Own),
             PasteLinked => Entry::later("Paste as linked repeat", I(Icon::LinkedRepeat), "Paste as a linked repeat arrives in Phase 3").label("Linked"),
+            PasteAsCue => Entry::new("Paste as cue", I(Icon::ClipboardPaste), When::Own),
             SelectSection => Entry::new("Select section", I(Icon::SquareDashed), When::Own).label("Section"),
             SelectAll => Entry::new("Select all", I(Icon::SquareDashed), When::EditAndSection),
             Find => Entry::new("Find…", I(Icon::Search), When::Always),
@@ -284,6 +285,8 @@ impl Cmd {
             Tempo => Entry::new("Tempo", I(Icon::Gauge), When::Place).popover(Popover::Tempo),
             StaffText => Entry::new("Staff text", I(Icon::Type), When::Place).popover(Popover::StaffText),
             SystemText => Entry::new("System text", I(Icon::Type), When::Place).popover(Popover::SystemText),
+            Cue => Entry::new("Cue from instrument…", T("cue"), When::Place).label("Cue").popover(Popover::Cue),
+            AddCueNotes => Entry::new("Add cue notes…", I(Icon::ListPlus), When::Own).label("Add to players"),
             TextStyles => Entry::later("Text styles", I(Icon::Type), "Text styles arrive with the page view in Phase 4"),
 
             // ---- Sections

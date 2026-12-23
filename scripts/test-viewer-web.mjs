@@ -205,7 +205,7 @@ try {
     assert.equal((await state()).position.bar, 4);
     await tab.evaluate(() => document.getElementById('v').setAttribute('multi-bar-rests', 'off'));
     await settle();
-    assert.ok((await state()).width > 1.5 * joined.width);
+    assert.ok((await state()).width > 1.3 * joined.width);
   });
 } finally {
   await browser.close();

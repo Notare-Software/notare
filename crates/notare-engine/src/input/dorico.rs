@@ -787,6 +787,7 @@ fn popover(letter: char) -> Option<Popover> {
         'i' => Popover::NoteTools,
         'f' => Popover::Fingerings,
         'r' => Popover::Tremolos,
+        'u' => Popover::Cue,
         _ => return None,
     })
 }

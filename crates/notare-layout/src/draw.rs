@@ -4,6 +4,7 @@
 use notare_engine::tempo::TempoMap;
 use notare_model::{Fraction, Score};
 
+use crate::cues::CueMusic;
 use crate::curves::SlurCurve;
 use crate::display::{DISPLAY_LIST_VERSION, DisplayList, Item};
 use crate::editor_map::{EditorMap, MarkBox, NoteBox};
@@ -43,6 +44,7 @@ impl Engraver<'_, '_> {
         let mut geoms: Vec<GeomMap> = vec![GeomMap::new(); ns];
         let mut seqs: Vec<[Vec<Seq>; 4]> = (0..ns).map(|_| Default::default()).collect();
         let mut tuplets: Vec<Vec<TupletMark>> = vec![Vec::new(); ns];
+        let mut cues: Vec<CueMusic> = (0..ns).map(|s| self.cue_music(lines, s)).collect();
         for (li, line) in lines.iter().enumerate() {
             let mut row = Vec::new();
             for s in 0..ns {
@@ -58,6 +60,7 @@ impl Engraver<'_, '_> {
                     &mut seqs[s],
                     &mut tuplets[s],
                     self.options,
+                    cues[s].on_line(li),
                 );
                 row.push(out);
             }
@@ -72,6 +75,15 @@ impl Engraver<'_, '_> {
             self.ties(&mut outs, lines, s, &seqs[s]);
             let slurs = self.slurs(&mut outs, lines, s, &geoms[s]);
             draw_tuplets(&mut outs, s, &mut tuplets[s], &slurs);
+            for (li, row) in outs.iter_mut().enumerate() {
+                if let Some(small) = cues[s].take(li) {
+                    small.append_to(&mut row[s], 0.0, 0.0);
+                }
+            }
+            // Notes that are stored as cues have their marks like any other.
+            let small = cues[s].geoms.iter();
+            let stored = small.filter(|((entry, id), _)| self.stored_on(s, *entry, id));
+            geoms[s].extend(stored.map(|(key, g)| (key.clone(), *g)));
         }
         let mut music: Vec<Vec<usize>> = vec![vec![0; ns]; lines.len()];
         for (li, line) in lines.iter().enumerate() {
@@ -83,9 +95,17 @@ impl Engraver<'_, '_> {
                 music[li][s] = out.ink.len();
                 if self.staves[s].frets_only() {
                     // The staff it follows has the marks on the notes.
-                    self.rows(out, lines, li, s, &GeomMap::new(), &[]);
+                    self.rows(
+                        out,
+                        lines,
+                        li,
+                        s,
+                        &GeomMap::new(),
+                        &[],
+                        &CueMusic::default(),
+                    );
                 } else {
-                    self.rows(out, lines, li, s, &geoms[s], &seqs[s][0]);
+                    self.rows(out, lines, li, s, &geoms[s], &seqs[s][0], &cues[s]);
                 }
             }
             if let Some(&top) = line.staves.first() {
@@ -289,7 +309,12 @@ struct Stack {
 }
 
 /// Draws the tuplets of staff `s`, outside its slurs.
-fn draw_tuplets(outs: &mut [Vec<Out>], s: usize, tuplets: &mut [TupletMark], slurs: &[SlurCurve]) {
+pub(crate) fn draw_tuplets(
+    outs: &mut [Vec<Out>],
+    s: usize,
+    tuplets: &mut [TupletMark],
+    slurs: &[SlurCurve],
+) {
     for mark in tuplets {
         // Move the bracket out past any slur on its side beneath it.
         for slur in slurs

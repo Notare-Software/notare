@@ -218,6 +218,7 @@ pub fn groups(tab: Tab) -> Vec<Group> {
             group("Rehearsal Mark", vec![L(RehearsalMark)]),
             group("Tempo", vec![L(Tempo)]),
             group("Text", vec![L(StaffText), L(SystemText)]),
+            group("Cue notes", vec![L(Cue), S(vec![AddCueNotes, PasteAsCue])]),
             group("Text styles", vec![L(TextStyles)]),
         ],
         Tab::Sections => vec![

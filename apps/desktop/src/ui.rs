@@ -25,7 +25,7 @@ use crate::ribbon::{KEYS, TIMES, choice, plain_key, plain_time, targets};
 use crate::shell::Drag;
 use crate::style::{self, Btn, Look, text_size};
 use crate::widgets::{self, body, caption, heading, hint, hline, title};
-use crate::{diagrams, drums, menus, overlays, ribbon, surface};
+use crate::{cues, diagrams, drums, menus, overlays, ribbon, surface};
 
 /// The id of the popover's field, focused when it opens.
 pub const TEXT_ENTRY: &str = "text-entry";
@@ -67,6 +67,7 @@ pub fn view(editor: &Editor) -> Element<'_, Message> {
         overlays::preferences(editor),
         drums::dialog(editor),
         diagrams::dialog(editor),
+        cues::dialog(editor),
         overlays::about(editor),
     ]
     .into_iter()
@@ -726,7 +727,7 @@ fn popover(editor: &Editor) -> Option<Element<'_, Message>> {
     const LIST: f32 = 200.0;
     let entry = editor.text_entry.as_ref()?;
     let look = editor.look();
-    let choices = entry.popover.choices();
+    let choices = editor.input.choices(editor.doc.score(), entry.popover);
     let mut card = column![
         row![
             heading(entry.popover.title()).color(style::color(look.chrome.accent)),

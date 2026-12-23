@@ -44,6 +44,8 @@ pub enum MarkRef {
     Chord(Fraction),
     /// The change of instrument of the staff's player at a position.
     Instrument(Fraction),
+    /// The label of a cue on the staff, by id.
+    Cue(String),
 }
 
 /// Where a [`MarkRef`] is drawn.

@@ -110,6 +110,7 @@ impl Editor {
                 if self.shell.list.take().is_none()
                     && self.shell.drum_map.take().is_none()
                     && self.shell.diagram.take().is_none()
+                    && self.shell.cues.take().is_none()
                     && self.shell.find.take().is_none()
                     && self.shell.context.take().is_none()
                     && self.shell.palette.take().is_none()

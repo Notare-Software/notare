@@ -221,6 +221,7 @@ fn strip(score: &Score, section_id: &str, entry: Option<usize>, options: &BoardO
         staff_space: Some(1.0),
         // Every bar can be edited.
         multi_bar_rests: false,
+        cue_labels: true,
         ..Default::default()
     };
     let (layout, map) = notare_layout::layout_for_editor(&sub, &layout_options);

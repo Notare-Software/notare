@@ -43,6 +43,15 @@ impl Rect {
         }
     }
 
+    pub fn scaled(self, scale: f32) -> Rect {
+        Rect {
+            x0: self.x0 * scale,
+            x1: self.x1 * scale,
+            y0: self.y0 * scale,
+            y1: self.y1 * scale,
+        }
+    }
+
     pub fn shifted(self, dx: f32, dy: f32) -> Rect {
         Rect {
             x0: self.x0 + dx,
@@ -113,8 +122,11 @@ impl Mark {
 /// Items plus their vertical bounds, the box of everything drawn (the
 /// skyline), the marks placed and the bar lines, so marks can be stacked
 /// without collisions.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub(crate) struct Out {
+    /// The distance between two staff lines, 1 unless the music is drawn to
+    /// be made smaller than its staff.
+    pub gap: f32,
     pub items: Vec<Item>,
     /// Smallest y drawn (highest point), if anything was drawn.
     pub top: Option<f32>,
@@ -144,7 +156,43 @@ pub(crate) struct Head {
     pub rect: Rect,
 }
 
+impl Default for Out {
+    fn default() -> Self {
+        Out {
+            gap: 1.0,
+            items: Vec::new(),
+            top: None,
+            bottom: None,
+            ink: Vec::new(),
+            marks: Vec::new(),
+            barlines: Vec::new(),
+            refs: Vec::new(),
+            heads: Vec::new(),
+            entry: 0,
+        }
+    }
+}
+
 impl Out {
+    /// For music that [`Out::append_scaled`] makes smaller by `scale`, on a
+    /// staff that keeps its size.
+    pub fn smaller(scale: f32) -> Out {
+        Out {
+            gap: 1.0 / scale,
+            ..Out::default()
+        }
+    }
+
+    /// y of a staff position (half spaces above the bottom line).
+    pub fn y_of(&self, pos: i32) -> f32 {
+        (8 - pos) as f32 * 0.5 * self.gap
+    }
+
+    /// y of the middle line of a staff of five.
+    pub fn middle(&self) -> f32 {
+        2.0 * self.gap
+    }
+
     fn extend(&mut self, y1: f32, y2: f32) {
         let (a, b) = if y1 < y2 { (y1, y2) } else { (y2, y1) };
         self.top = Some(self.top.map_or(a, |t| t.min(a)));
@@ -446,29 +494,35 @@ impl Out {
 
     /// Moves everything by `(dx, dy)` and appends it to `other`.
     pub fn append_to(self, other: &mut Out, dx: f32, dy: f32) {
+        self.append_scaled(other, 1.0, dx, dy);
+    }
+
+    /// Scales everything by `scale`, moves it by `(dx, dy)` and appends it to
+    /// `other`.
+    pub fn append_scaled(self, other: &mut Out, scale: f32, dx: f32, dy: f32) {
         if let (Some(t), Some(b)) = (self.top, self.bottom) {
-            other.extend(t + dy, b + dy);
+            other.extend(t * scale + dy, b * scale + dy);
         }
+        let rect = |r: Rect| r.scaled(scale).shifted(dx, dy);
+        other.ink.extend(self.ink.into_iter().map(rect));
+        other.marks.extend(self.marks.into_iter().map(|m| Mark {
+            kind: m.kind,
+            rect: rect(m.rect),
+            parts: m.parts.into_iter().map(rect).collect(),
+        }));
+        let barlines = self.barlines.into_iter();
+        let barlines = barlines.map(|(a, b)| (a * scale + dx, b * scale + dx));
+        other.barlines.extend(barlines);
+        let refs = self.refs.into_iter();
         other
-            .ink
-            .extend(self.ink.into_iter().map(|r| r.shifted(dx, dy)));
-        other
-            .marks
-            .extend(self.marks.iter().map(|m| m.shifted(dx, dy)));
-        other
-            .barlines
-            .extend(self.barlines.into_iter().map(|(a, b)| (a + dx, b + dx)));
-        other.refs.extend(
-            self.refs
-                .into_iter()
-                .map(|(entry, what, r)| (entry, what, r.shifted(dx, dy))),
-        );
+            .refs
+            .extend(refs.map(|(entry, what, r)| (entry, what, rect(r))));
         other.heads.extend(self.heads.into_iter().map(|h| Head {
-            rect: h.rect.shifted(dx, dy),
+            rect: rect(h.rect),
             ..h
         }));
         for item in self.items {
-            other.items.push(shift(item, dx, dy));
+            other.items.push(placed(item, scale, dx, dy));
         }
     }
 }
@@ -513,8 +567,9 @@ pub(crate) fn text_box(
     Rect::new(x0, x0 + w, y - size * 0.75, y + size * 0.25)
 }
 
-/// Moves an item.
-pub(crate) fn shift(item: Item, dx: f32, dy: f32) -> Item {
+/// An item made larger by `k`, then moved.
+fn placed(item: Item, k: f32, dx: f32, dy: f32) -> Item {
+    let (px, py) = (|x: f32| x * k + dx, |y: f32| y * k + dy);
     match item {
         Item::Glyph {
             codepoint,
@@ -523,9 +578,9 @@ pub(crate) fn shift(item: Item, dx: f32, dy: f32) -> Item {
             scale,
         } => Item::Glyph {
             codepoint,
-            x: x + dx,
-            y: y + dy,
-            scale,
+            x: px(x),
+            y: py(y),
+            scale: scale * k,
         },
         Item::Line {
             x1,
@@ -534,11 +589,11 @@ pub(crate) fn shift(item: Item, dx: f32, dy: f32) -> Item {
             y2,
             thickness,
         } => Item::Line {
-            x1: x1 + dx,
-            y1: y1 + dy,
-            x2: x2 + dx,
-            y2: y2 + dy,
-            thickness,
+            x1: px(x1),
+            y1: py(y1),
+            x2: px(x2),
+            y2: py(y2),
+            thickness: thickness * k,
         },
         Item::Text {
             text,
@@ -549,9 +604,9 @@ pub(crate) fn shift(item: Item, dx: f32, dy: f32) -> Item {
             style,
         } => Item::Text {
             text,
-            x: x + dx,
-            y: y + dy,
-            size,
+            x: px(x),
+            y: py(y),
+            size: size * k,
             align,
             style,
         },
@@ -563,14 +618,8 @@ pub(crate) fn shift(item: Item, dx: f32, dy: f32) -> Item {
             ops: ops
                 .into_iter()
                 .map(|op| match op {
-                    PathOp::MoveTo { x, y } => PathOp::MoveTo {
-                        x: x + dx,
-                        y: y + dy,
-                    },
-                    PathOp::LineTo { x, y } => PathOp::LineTo {
-                        x: x + dx,
-                        y: y + dy,
-                    },
+                    PathOp::MoveTo { x, y } => PathOp::MoveTo { x: px(x), y: py(y) },
+                    PathOp::LineTo { x, y } => PathOp::LineTo { x: px(x), y: py(y) },
                     PathOp::CubicTo {
                         x1,
                         y1,
@@ -579,18 +628,18 @@ pub(crate) fn shift(item: Item, dx: f32, dy: f32) -> Item {
                         x,
                         y,
                     } => PathOp::CubicTo {
-                        x1: x1 + dx,
-                        y1: y1 + dy,
-                        x2: x2 + dx,
-                        y2: y2 + dy,
-                        x: x + dx,
-                        y: y + dy,
+                        x1: px(x1),
+                        y1: py(y1),
+                        x2: px(x2),
+                        y2: py(y2),
+                        x: px(x),
+                        y: py(y),
                     },
                     PathOp::Close => PathOp::Close,
                 })
                 .collect(),
             fill,
-            thickness,
+            thickness: thickness * k,
         },
     }
 }

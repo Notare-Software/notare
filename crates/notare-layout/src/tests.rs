@@ -299,8 +299,19 @@ fn chord_diagrams_where_they_are_turned_on() {
     assert_eq!(diagrams(&score, &id, 0), off, "N.C. has none");
 }
 
-fn winter_roads() -> Score {
+fn winter_roads_with_cues() -> Score {
     load(include_str!("../../../fixtures/winter-roads.notare.json"))
+}
+
+/// The score without its cue notes, which split long rests.
+fn winter_roads() -> Score {
+    let mut score = winter_roads_with_cues();
+    for section in score.sections.values_mut() {
+        for staff in section.staves.values_mut() {
+            staff.cues.clear();
+        }
+    }
+    score
 }
 
 /// The multi-bar rests of a part, as (first bar number, how many bars).

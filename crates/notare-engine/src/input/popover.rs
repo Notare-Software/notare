@@ -54,6 +54,8 @@ pub enum Popover {
     NoteTools,
     /// `3:2`, `5:4x`.
     Tuplet,
+    /// `Guitar`: the instrument whose music is shown as cue notes.
+    Cue,
 }
 
 /// Something written with a popover that is already in the score, which can
@@ -79,11 +81,13 @@ pub enum Marking {
     /// The change of instrument of a staff's player at a position. It has no
     /// popover: [`Gallery::InstrumentChange`] has the instruments.
     Instrument(String, Fraction),
+    /// A cue of a staff, by id.
+    Cue(String, String),
 }
 
 impl Popover {
     /// Every popover, in menu order.
-    pub const ALL: [Popover; 18] = [
+    pub const ALL: [Popover; 19] = [
         Popover::Dynamics,
         Popover::Key,
         Popover::Time,
@@ -102,6 +106,7 @@ impl Popover {
         Popover::RehearsalMark,
         Popover::NoteTools,
         Popover::Tuplet,
+        Popover::Cue,
     ];
 
     /// The popover's title.
@@ -125,6 +130,7 @@ impl Popover {
             Popover::RehearsalMark => "Rehearsal Mark",
             Popover::NoteTools => "Add intervals or transpose",
             Popover::Tuplet => "Tuplet",
+            Popover::Cue => "Cue",
         }
     }
 
@@ -149,10 +155,12 @@ impl Popover {
             Popover::RehearsalMark => "A, B, 1, Verse",
             Popover::NoteTools => "3 or -6 adds a note, t3 or t-min6 transposes",
             Popover::Tuplet => "3:2, 5:4, 3:2e for eighths",
+            Popover::Cue => "The instrument to show over these rests",
         }
     }
 
-    /// The list under the field: what each choice types, and its name.
+    /// The list under the field: what each choice types, and its name. That of
+    /// a cue has the score's instruments, from [`NoteInput::choices`].
     pub fn choices(self) -> Vec<(String, String)> {
         let list: &[(&str, &str)] = match self {
             Popover::Clef => &[
@@ -1089,6 +1097,10 @@ impl NoteInput {
             out.list.extend(self.entry_commands(score, &entry)?);
             return Ok(());
         }
+        if popover == Popover::Cue {
+            out.list.extend(self.cue_entry(score, text)?);
+            return Ok(());
+        }
         if popover.on_notes(text) {
             let (section, spans) = self
                 .spans(score, local, popover == Popover::Holds)
@@ -1593,6 +1605,13 @@ impl NoteInput {
                 (Popover::Chords, edit::chord_text(c))
             }
             Marking::Instrument(..) => return None,
+            Marking::Cue(..) => {
+                let cue = super::cue_of(score, section, marking)?;
+                (
+                    Popover::Cue,
+                    super::cues::cue_source_name(score, &cue.from)?,
+                )
+            }
         })
     }
 
@@ -1736,18 +1755,8 @@ impl NoteInput {
                 }
                 (!remove).then_some(Popover::Chords)
             }
-            Marking::Instrument(staff, at) => {
-                let Some((player, _)) = score.staff(staff).filter(|_| remove) else {
-                    return Err("Choose the instrument from the list".into());
-                };
-                commands.list.push(Command::ChangeInstrument {
-                    section: section.clone(),
-                    player: player.id.clone(),
-                    at: *at,
-                    until: None,
-                    to: None,
-                });
-                None
+            Marking::Instrument(..) | Marking::Cue(..) => {
+                there.rewrite_for_player(score, &section, marking, remove, &mut commands.list)?
             }
         };
         if let Some(popover) = popover {
@@ -1757,6 +1766,50 @@ impl NoteInput {
             .apply_all("Change marking", commands.list)
             .map_err(|e| e.to_string())?;
         Ok(Effect::Edited(out.into_iter().last().unwrap_or_default()))
+    }
+
+    /// Takes away a marking for one player: a change of instrument or a cue.
+    /// Selects where a cue is written again.
+    fn rewrite_for_player(
+        &mut self,
+        score: &Score,
+        section: &str,
+        marking: &Marking,
+        remove: bool,
+        commands: &mut Vec<Command>,
+    ) -> Result<Option<Popover>, String> {
+        let section = section.to_owned();
+        match marking {
+            Marking::Instrument(staff, at) => {
+                let Some((player, _)) = score.staff(staff).filter(|_| remove) else {
+                    return Err("Choose the instrument from the list".into());
+                };
+                commands.push(Command::ChangeInstrument {
+                    section,
+                    player: player.id.clone(),
+                    at: *at,
+                    until: None,
+                    to: None,
+                });
+                Ok(None)
+            }
+            Marking::Cue(staff, id) => {
+                let cue = super::cue_of(score, &section, marking).ok_or("It is gone")?;
+                commands.push(Command::RemoveCue {
+                    section: section.clone(),
+                    staff: staff.clone(),
+                    id: id.clone(),
+                });
+                self.cursor.range = Some(Range {
+                    section,
+                    staves: vec![staff.clone()],
+                    from: cue.at,
+                    to: cue.at + cue.dur,
+                });
+                Ok((!remove).then_some(Popover::Cue))
+            }
+            _ => Ok(None),
+        }
     }
 }
 

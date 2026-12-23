@@ -554,6 +554,10 @@ fn dorico_keys() -> Vec<(&'static str, Vec<Row>)> {
                     "Tremolos: `///`, `///2` between two notes, `z` a buzz roll",
                     letter(Shift, 'r'),
                 ),
+                (
+                    "Cue notes over the selected rests, by instrument: `Clarinet`",
+                    letter(Shift, 'u'),
+                ),
             ],
         ),
         (

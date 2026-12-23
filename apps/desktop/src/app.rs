@@ -3,6 +3,7 @@
 
 mod access;
 mod camera;
+mod cues;
 mod diagrams;
 mod drums;
 mod file;
@@ -35,12 +36,13 @@ use crate::popovers::TextEntry;
 use crate::prefs::Preferences;
 use crate::shell::Shell;
 
+pub use cues::{CueDraft, CueDrag};
 pub use diagrams::{DiagramDraft, FRETS};
 pub use drums::DrumMapDraft;
 pub use message::{
-    DiagramMessage, DragTarget, DrumMessage, EntryAction, FileMessage, InputMessage, Message,
-    OverlayMessage, PopoverMessage, PreviewMessage, ScoreMessage, SectionMessage, WindowMessage,
-    ZoomMessage,
+    CueMessage, DiagramMessage, DragTarget, DrumMessage, EntryAction, FileMessage, InputMessage,
+    Message, OverlayMessage, PopoverMessage, PreviewMessage, ScoreMessage, SectionMessage,
+    WindowMessage, ZoomMessage,
 };
 pub use preview::PreviewState;
 
@@ -105,6 +107,8 @@ pub struct Editor {
     pub scale: f32,
     hover: Option<Point>,
     drag: Option<(Point, Vector)>,
+    /// The end of a cue that the pointer holds.
+    pub cue_drag: Option<CueDrag>,
     /// The selected arrangement entry or shelf block.
     pub selected_block: Option<usize>,
     /// Edit or Preview.
@@ -173,6 +177,7 @@ impl Editor {
             scale: 1.0,
             hover: None,
             drag: None,
+            cue_drag: None,
             selected_block: None,
             mode: Mode::Edit,
             panel: Panel::Arrangement,
@@ -296,6 +301,7 @@ impl Editor {
             Message::Score(message) => return self.score_message(message),
             Message::Diagram(message) => return self.diagram_message(message),
             Message::Drums(message) => return self.drum_message(message),
+            Message::Cues(message) => return self.cue_message(message),
             Message::Preview(message) => return self.preview_message(message),
             Message::Popover(message) => return self.popover_message(message),
             Message::Overlay(message) => return self.overlay_message(message),

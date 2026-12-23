@@ -13,9 +13,9 @@ use notare_engine::input::Gallery;
 use notare_theme::{Mode as ChromeMode, PageTheme};
 
 use crate::app::{
-    DiagramDraft, DiagramMessage, DrumMapDraft, DrumMessage, Editor, EntryAction, FileMessage,
-    InputMessage, Message, Mode, OverlayMessage, Panel, PreviewMessage, ScoreMessage,
-    SectionMessage, ZoomMessage,
+    CueDraft, CueMessage, DiagramDraft, DiagramMessage, DrumMapDraft, DrumMessage, Editor,
+    EntryAction, FileMessage, InputMessage, Message, Mode, OverlayMessage, Panel, PreviewMessage,
+    ScoreMessage, SectionMessage, ZoomMessage,
 };
 use crate::board::BlockKind;
 use crate::commands::{Cmd, When, duration};
@@ -182,6 +182,8 @@ pub struct Shell {
     pub preferences: bool,
     /// The Drum map dialog, when open.
     pub drum_map: Option<DrumMapDraft>,
+    /// The Add Cue Notes dialog, when open.
+    pub cues: Option<CueDraft>,
     /// The Chord Diagram dialog, when open.
     pub diagram: Option<DiagramDraft>,
     /// A right-click menu: where (window coordinates) and its commands, with
@@ -211,6 +213,7 @@ impl Default for Shell {
             next_toast: 0,
             preferences: false,
             drum_map: None,
+            cues: None,
             diagram: None,
             context: None,
             pointer: Point::ORIGIN,
@@ -341,7 +344,8 @@ impl Editor {
                 self.input.cursor.caret.is_some() || self.input.cursor.selected.is_some()
             }
             MakeEndings => edit && self.endings_range().is_some(),
-            Paste => {
+            AddCueNotes => edit && self.can_give_cues(),
+            Paste | PasteAsCue => {
                 edit && self.clipboard.is_some()
                     && (self.input.cursor.range.is_some()
                         || self.input.cursor.selected.is_some()
@@ -598,6 +602,8 @@ impl Editor {
                 Message::Score(ScoreMessage::Staves(id, view))
             }
             DrumMap => Message::Drums(DrumMessage::Edit),
+            AddCueNotes => Message::Cues(CueMessage::Open),
+            PasteAsCue => return self.paste_as_cue(),
             ChordDiagram => Message::Diagram(DiagramMessage::Edit),
             ChordDiagrams => {
                 let Some(i) = self.current_instrument() else {
@@ -726,10 +732,11 @@ impl Editor {
             | Flip | SwapVoices | MoveStaffUp | MoveStaffDown | StringUp | StringDown | AddBar
             | InsertBar | DeleteBars | PadLayout(_) | NextPadLayout | ReinputPitches
             | ForceDuration | ChordMode | PitchFirst | KeySignature | TimeSignature | Tempo
-            | Barline | Ornaments | Holds | StaffText | SystemText | NoteTools | TupletRatio
-            | FlipTie | AutomaticTie | LetRing | Noteheads | GhostNote | NoStem | Beam(_)
-            | Stress | Unstress | Scoop | Plop | Fall | Doit | MoreArticulations | Tremolo(_)
-            | TremoloWithNext | BuzzRoll | Tremolos | Arpeggio(_) | Fingering | IrregularBar => {
+            | Barline | Ornaments | Holds | StaffText | SystemText | Cue | NoteTools
+            | TupletRatio | FlipTie | AutomaticTie | LetRing | Noteheads | GhostNote | NoStem
+            | Beam(_) | Stress | Unstress | Scoop | Plop | Fall | Doit | MoreArticulations
+            | Tremolo(_) | TremoloWithNext | BuzzRoll | Tremolos | Arpeggio(_) | Fingering
+            | IrregularBar => {
                 debug_assert!(false, "{cmd:?} has no action in the command table");
                 return Task::none();
             }

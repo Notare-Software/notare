@@ -51,6 +51,8 @@ fn window_keys() -> Vec<(KeyPress, Cmd)> {
             press(KeyCode::Letter('i'), true, true, true),
             ChangeInstrument,
         ),
+        // Sibelius's Paste as Cue.
+        (press(KeyCode::Letter('v'), true, true, true), PasteAsCue),
         // Sibelius leaves Alt+E free.
         (press(KeyCode::Letter('e'), false, false, true), MakeEndings),
     ]

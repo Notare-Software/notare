@@ -24,6 +24,7 @@ use notare_model::{Fraction, Score};
 
 mod chords;
 mod command;
+mod cues;
 mod diagrams;
 mod document;
 mod drums;
@@ -313,6 +314,21 @@ fn run(score: &mut Score, command: Command) -> Result<Outcome, EditError> {
             at,
             clef,
         } => markings::set_clef_change(score, section, staff, at, clef),
+        AddCue {
+            section,
+            staff,
+            from,
+            at,
+            dur,
+        } => cues::add_cue(score, section, staff, from, at, dur),
+        SetCueRange {
+            section,
+            staff,
+            id,
+            at,
+            dur,
+        } => cues::set_cue_range(score, section, staff, id, at, dur),
+        RemoveCue { section, staff, id } => cues::remove_cue(score, section, staff, id),
         AddBar { section, staff } => stretches::add_bar(score, section, staff),
         InsertBar { section, at } => stretches::insert_bar(score, section, at),
         InsertIrregularBar {

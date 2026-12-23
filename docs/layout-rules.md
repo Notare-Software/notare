@@ -144,6 +144,27 @@ Only in the part of one instrument, unless the reader turns them off.
 - The name beside the staff is that of the instrument in use where the line
   starts.
 
+## Cue notes
+
+- They are drawn only in the part of one instrument, at 70% of the usual size,
+  over the bars where the player rests. All of a cue's stems go one way, away
+  from the staff's middle, and the player's own rest moves to the other side.
+- The short name of the instrument that plays stands above the staff where the
+  cue starts.
+- They sound at their own pitch, so they are transposed for the reader. A cue
+  that needs more than three ledger lines in the reader's clef gets the clef that
+  needs the fewest. The reader's clef returns before the player's next note, or at
+  the end of the bar when none follows in it. After the last bar it is left out.
+- Rests, ties, slurs, tuplets, articulations, grace notes and lyrics come along.
+  Dynamics and other texts don't.
+- Drums on a staff with pitches, and any cue on a staff without five lines, show
+  only the rhythm, as crosses.
+- A note that is still held when the player comes in is cut off there.
+- A bar with cue notes is never part of a long rest.
+- An event stored with `cue` is small too, in the score as well as the part.
+- On the editor's canvas a bracket with "Cue: Clarinet" stands above the staff in
+  place of the notes. The name is short when the full one does not fit.
+
 ## Time signatures
 
 Every staff shows its time signature on one vertical line, past the widest key

@@ -57,6 +57,7 @@ impl Editor {
                     self.camera.offset = offset - Vector::new(at.x - start.x, at.y - start.y);
                     self.clamp_camera();
                 }
+                self.drag_cue(at);
                 self.hover = Some(at);
             }
             SurfaceEvent::Left => self.hover = None,
@@ -91,6 +92,7 @@ impl Editor {
                     }
                     let typing = self.input.active;
                     self.click(at, modifiers.shift());
+                    self.cue_drag = self.grip_cue(at);
                     // In Dorico a double-click on a staff starts note input.
                     if double
                         && !typing
@@ -124,6 +126,7 @@ impl Editor {
             SurfaceEvent::Released { .. } => {
                 self.drag = None;
                 self.shell.drag = None;
+                return self.drop_cue();
             }
         }
         Task::none()

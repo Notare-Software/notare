@@ -59,6 +59,8 @@ pub enum Message {
     Diagram(DiagramMessage),
     /// The list of drums and the Drum map dialog.
     Drums(DrumMessage),
+    /// The Add Cue Notes dialog.
+    Cues(CueMessage),
     /// What Preview shows.
     Preview(PreviewMessage),
     /// The open popover.
@@ -226,6 +228,19 @@ pub enum DrumMessage {
     /// Save the drum map and close the dialog.
     Save,
     /// Close the dialog and change nothing.
+    Cancel,
+}
+
+/// The Add Cue Notes dialog.
+#[derive(Debug, Clone)]
+pub enum CueMessage {
+    /// Open it for the selected music.
+    Open,
+    /// Tick a player, or take the tick off.
+    Tick(usize, bool),
+    /// Add the cues and close.
+    Save,
+    /// Close it.
     Cancel,
 }
 

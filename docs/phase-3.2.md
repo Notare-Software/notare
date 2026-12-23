@@ -13,7 +13,7 @@ Notare alone, and reads correctly in the editor's Preview and both viewers.
 | --- | --- | --- |
 | 1 | Multi-bar rests: drawing, scrolling, and the setting in Preview and both viewers | Done |
 | 2 | Instrument changes: drawing, the text written for them, Change Instrument in all three key maps | Done |
-| 3 | Cue notes: drawing, their label on the canvas, adding them in all three key maps | |
+| 3 | Cue notes: drawing, their label on the canvas, adding them in all three key maps | Done |
 
 ## Decisions
 
@@ -68,6 +68,29 @@ Notare alone, and reads correctly in the editor's Preview and both viewers.
 - **More instruments to add or change to:** Piccolo, Alto Flute, Oboe, English
   Horn, Clarinet in A, Bass Clarinet, Soprano, Tenor and Baritone Saxophone, and
   Flugelhorn.
+
+## Cue notes
+
+- **A cue is a link, not a copy.** It names a stretch of another staff, so it
+  follows every edit made there. It is never played.
+- **Adding one**, with the keys of the program you know:
+  - Sibelius: copy the music to hear, select the resting bars, and press
+    Ctrl+Shift+Alt+V (Paste as cue). One bar selected gets all that was copied.
+  - Finale: select the music to hear, choose Add cue notes, and tick the players
+    who get it.
+  - Dorico: select the resting bars, press Shift+U and type the instrument, such
+    as `Clarinet`. The instruments of the score are listed under the field.
+- **Every way works in every key map**, from the Text tab, the menus and the
+  Command palette.
+- **On the canvas** a label such as "Cue: Clarinet" stands over the resting bars.
+  Click it to select it. Drag either end to make it longer or shorter, or press
+  Shift+Left and Shift+Right for a beat and Ctrl+Shift+Left and Ctrl+Shift+Right
+  for a bar. Return or a double-click names another instrument, and Delete removes
+  the cue.
+- **Where its notes show.** Only while the player rests. When the player comes in
+  sooner, the cue stops there.
+- **Cues that meet** and come from the same staff become one.
+- **How they are drawn** is in the [layout rules](layout-rules.md#cue-notes).
 
 ## Not in this step
 

@@ -84,6 +84,8 @@ T (on): edit: Tie
 T (off): edit: Tie
 Shift+T (on): popover: Tempo
 Shift+T (off): popover: Tempo
+Shift+U (on): popover: Cue
+Shift+U (off): popover: Cue
 Alt+U (on): says: these notes are no longer than the grid; Alt+[ makes it finer
 Alt+U (off): says: these notes are no longer than the grid; Alt+[ makes it finer
 V (on): state

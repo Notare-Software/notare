@@ -4,7 +4,9 @@ use iced::Task;
 use notare_engine::edit::EntryMode;
 use notare_engine::input::{Action, Effect, KeyCode, KeyPress, KeyUse, PadKey, Popover, Profile};
 
-use super::{DiagramMessage, DrumMessage, Editor, InputMessage, Message, Mode, OverlayMessage};
+use super::{
+    CueMessage, DiagramMessage, DrumMessage, Editor, InputMessage, Message, Mode, OverlayMessage,
+};
 use crate::commands::Cmd;
 use crate::keymaps;
 use crate::shell::{ListKind, ListOverlay};
@@ -113,6 +115,15 @@ impl Editor {
                 _ => Task::none(),
             };
         }
+        if self.shell.cues.is_some() {
+            return match key.code {
+                KeyCode::Escape => self.update(Message::Cues(CueMessage::Cancel)),
+                KeyCode::Enter | KeyCode::Pad(PadKey::Enter) => {
+                    self.update(Message::Cues(CueMessage::Save))
+                }
+                _ => Task::none(),
+            };
+        }
         if self.shell.diagram.is_some() {
             return match key.code {
                 KeyCode::Escape => self.update(Message::Diagram(DiagramMessage::Cancel)),
@@ -162,6 +173,10 @@ impl Editor {
         // A selected marking: Delete removes it, and Return in Dorico opens
         // it again. Any other key goes back to the notes.
         if let Some((section, marking)) = self.selected_mark.take() {
+            if let Some(task) = self.cue_key(&section, &marking, key) {
+                self.selected_mark = Some((section, marking));
+                return task;
+            }
             match key.code {
                 KeyCode::Delete | KeyCode::Backspace => {
                     return self.remove_marking(&section, &marking);

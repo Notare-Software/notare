@@ -2344,6 +2344,27 @@ SetDrumMap (Drum map)
   + /instruments[i-drums]/staves[s-drums]/drums/cowbell/position 8
   + /instruments[i-drums]/staves[s-drums]/drums/cowbell/stem "up"
 
+AddCue (Add cue)
+  id: cue2
+  ~ /sections/sec-verse/staves/s-fl/cues[cue1]/index 0 => 1
+  + /sections/sec-verse/staves/s-fl/cues[cue2]/at [1,1]
+  + /sections/sec-verse/staves/s-fl/cues[cue2]/dur [1,1]
+  + /sections/sec-verse/staves/s-fl/cues[cue2]/from "s-cl"
+  + /sections/sec-verse/staves/s-fl/cues[cue2]/id "cue2"
+  + /sections/sec-verse/staves/s-fl/cues[cue2]/index 0
+
+SetCueRange (Change cue)
+  id: cue1
+  ~ /sections/sec-verse/staves/s-fl/cues[cue1]/at [3,1] => [4,1]
+  ~ /sections/sec-verse/staves/s-fl/cues[cue1]/dur [2,1] => [1,1]
+
+RemoveCue (Delete cue)
+  - /sections/sec-verse/staves/s-fl/cues[cue1]/at [3,1]
+  - /sections/sec-verse/staves/s-fl/cues[cue1]/dur [2,1]
+  - /sections/sec-verse/staves/s-fl/cues[cue1]/from "s-vc"
+  - /sections/sec-verse/staves/s-fl/cues[cue1]/id "cue1"
+  - /sections/sec-verse/staves/s-fl/cues[cue1]/index 0
+
 RemoveInstrument (Remove instrument)
   ~ /brackets[0]/instruments ["i-voice","i-sax"] => ["i-voice"]
   ~ /instruments[i-bass]/index 3 => 2
