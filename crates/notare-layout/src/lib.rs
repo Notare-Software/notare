@@ -47,7 +47,7 @@ use draw::Engraver;
 
 pub use display::{Align, DISPLAY_LIST_VERSION, DisplayList, Item, PathOp, TextStyle};
 pub use editor_map::{BarBox, EditorMap, EventBox, MarkBox, MarkRef, NoteBox, StaffBox};
-pub use info::{NamedItem, ScoreInfo, key_name, score_info, score_info_json};
+pub use info::{NamedItem, ScoreInfo, SongStart, key_name, score_info, score_info_json};
 pub use shape::STRING_GAP;
 pub use timeline::{BarMark, EntryMark, LineBox, RehearsalMarkPoint, TimePoint, Timeline};
 

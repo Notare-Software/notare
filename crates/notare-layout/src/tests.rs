@@ -1,6 +1,35 @@
 //! Tests of a whole layout.
 
 #[test]
+fn info_says_how_the_song_starts() {
+    let start = |json| {
+        let score = notare_model::load_str(json).unwrap().score;
+        super::score_info(&score, 0).start.unwrap()
+    };
+    // 4/4 at quarter = 92, with a quarter-note pick-up.
+    let song = start(include_str!("../../../fixtures/morning-song.notare.json"));
+    assert_eq!((song.beats, song.beat_type), (4, 4));
+    assert!((song.beat_ms - 60_000.0 / 92.0).abs() < 1e-9);
+    assert!((song.pickup_beats - 1.0).abs() < 1e-9);
+    // 6/8 at dotted quarter = 60: each eighth is a beat of the bar.
+    let song = start(include_str!("../../../fixtures/two-endings.notare.json"));
+    assert_eq!((song.beats, song.beat_type), (6, 8));
+    assert!((song.beat_ms - 1000.0 / 3.0).abs() < 1e-9);
+    assert!((song.pickup_beats - 1.0).abs() < 1e-9);
+    let song = start(include_str!("../../../fixtures/harbor-lights.notare.json"));
+    assert!(song.pickup_beats.abs() < 1e-9);
+
+    // No tempo, or an empty one: nothing to count.
+    let json = include_str!("../../../fixtures/morning-song.notare.json");
+    let mut score = notare_model::load_str(json).unwrap().score;
+    let tempo = &mut score.sections.get_mut("sec-verse").unwrap().tempo;
+    tempo.as_mut().unwrap().bpm = 0.0;
+    assert_eq!(super::score_info(&score, 0).start, None);
+    score.sections.get_mut("sec-verse").unwrap().tempo = None;
+    assert_eq!(super::score_info(&score, 0).start, None);
+}
+
+#[test]
 fn info_names_the_transposed_key() {
     let json = include_str!("../../../fixtures/harbor-lights.notare.json");
     let score = notare_model::load_str(json).unwrap().score;

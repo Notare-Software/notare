@@ -46,7 +46,9 @@ inside it.
 
 `scoreInfo` (web) and `NotareCore.scoreInfo` (Flutter) return the title
 block, the key after transposing, and the views and instruments a reader can
-pick, for building menus around the viewer.
+pick, for building menus around the viewer. On the web, its `start` also gives
+the meter, tempo and pickup the song starts with, for counting the players in;
+it is `null` when no tempo is written there.
 
 ## Playback and auto-scroll
 

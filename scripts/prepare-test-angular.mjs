@@ -1,10 +1,9 @@
 // Prepares apps/test-angular: builds @notare/viewer-core and
 // @notare/viewer-angular, packs them as they would be published, installs them
 // in the app, and copies the songs in samples/ with a list for its menu. The
-// WebAssembly core is built only when it is missing; run `pnpm build:wasm` after
-// changing the Rust code.
+// WebAssembly core is built only when it is missing or older than the Rust code.
 import { execSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +14,10 @@ const run = (command, cwd, stdio = 'inherit') => execSync(command, { cwd, stdio 
 const quiet = ['ignore', 'ignore', 'inherit'];
 const remove = (path) => rmSync(path, { recursive: true, force: true, maxRetries: 5 });
 
-if (!existsSync(join(root, 'packages/viewer-core/src/wasm/notare_wasm_bg.wasm'))) run('pnpm build:wasm', root);
+const wasm = join(root, 'packages/viewer-core/src/wasm/notare_wasm_bg.wasm');
+const sources = readdirSync(join(root, 'crates'), { recursive: true }).filter((file) => /\.(rs|toml)$/.test(file));
+const changed = Math.max(...['Cargo.lock', ...sources.map((file) => join('crates', file))].map((file) => statSync(join(root, file)).mtimeMs));
+if (!existsSync(wasm) || statSync(wasm).mtimeMs < changed) run('pnpm build:wasm', root);
 run('pnpm build', root);
 
 // Unpacked, because the lockfile would hold a checksum of a .tgz file, which

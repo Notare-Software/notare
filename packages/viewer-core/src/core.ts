@@ -82,8 +82,22 @@ export interface ScoreInfo {
   };
   /** The concert key after `transpose`, as a major key's tonic such as `"Bb"`. */
   key: string;
+  /** The meter and tempo the song starts with. `null` when no tempo is written there. */
+  start: SongStart | null;
   views: { id: string; name: string }[];
   instruments: { id: string; name: string }[];
+}
+
+/** How a song starts, for example to count the players in. */
+export interface SongStart {
+  /** Beats in a bar: the upper number of the time signature. */
+  beats: number;
+  /** The note value of a beat: the lower number of the time signature. */
+  beatType: number;
+  /** Milliseconds per beat at the written tempo. */
+  beatMs: number;
+  /** Length of the pickup bar in beats; 0 without one. */
+  pickupBeats: number;
 }
 
 /** The title block, key (after `transpose` half steps), views and instruments of a score. */
