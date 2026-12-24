@@ -229,6 +229,24 @@ jobs:
       - name: Set it up again over the earlier install
         run: pnpm app:angular:prepare --frozen-lockfile
       - run: pnpm -C apps/test-angular build
+      - name: Start its dev server
+        shell: pwsh
+        run: |
+          $server = Start-Process node -ArgumentList 'node_modules/@angular/cli/bin/ng.js', 'serve' -WorkingDirectory apps/test-angular -PassThru -NoNewWindow
+          $peak = 0
+          $ready = $false
+          foreach ($second in 1..60) {
+            Start-Sleep 1
+            $memory = (Get-Process node, esbuild -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB
+            $peak = [Math]::Max($peak, $memory)
+            if (-not $ready) {
+              try { $ready = (Invoke-WebRequest http://localhost:4200/main.js -TimeoutSec 5).StatusCode -eq 200 } catch { }
+            } elseif ($second -ge 20) { break }
+          }
+          $processor = (Get-Process -Id $server.Id).CPU
+          Stop-Process -Id $server.Id
+          "Ready: $ready. Peak memory of all Node.js processes: $([int]$peak) MB. Processor time: $([int]$processor) s after $second s."
+          if (-not $ready) { exit 1 }
 
   flutter:
     needs: changes
