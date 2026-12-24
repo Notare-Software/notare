@@ -10,6 +10,7 @@
   --text: light-dark(var(--notare-chrome-light-text-primary), var(--notare-chrome-dark-text-primary));
   --text-secondary: light-dark(var(--notare-chrome-light-text-secondary), var(--notare-chrome-dark-text-secondary));
   --accent: light-dark(var(--notare-chrome-light-accent-default), var(--notare-chrome-dark-accent-default));
+  --accent-tint: light-dark(var(--notare-chrome-light-accent-tint), var(--notare-chrome-dark-accent-tint));
   --on-accent: light-dark(var(--notare-chrome-light-text-on-accent), var(--notare-chrome-dark-text-on-accent));
   --error: light-dark(var(--notare-chrome-light-status-error), var(--notare-chrome-dark-status-error));
 }
