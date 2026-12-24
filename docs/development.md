@@ -66,8 +66,10 @@ The app does not link to the source of the viewers. `pnpm app:angular:prepare`,
 which `pnpm app:angular` runs first, builds both packages, packs them as they
 would be published and installs those, so the app also finds mistakes in the packaging.
 After changing a viewer, stop the app and run `pnpm app:angular` again. The same
-step copies the songs, so a file added to `samples/` appears in the menu. The
-app has its own `pnpm-lock.yaml`; after changing its `package.json`, run
+step copies the songs, so a file added to `samples/` appears in the menu. Name a
+score that may not be published, such as a copyrighted song, `local-*.notare`:
+it appears in the menu too, and Git ignores it. The app has its own
+`pnpm-lock.yaml`; after changing its `package.json`, run
 `pnpm app:angular:prepare --no-frozen-lockfile` and commit the lockfile.
 
 If the app stops starting, for example after the computer crashed during a

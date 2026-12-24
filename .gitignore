@@ -30,3 +30,6 @@ packages/viewer-core/src/wasm/
 
 # Golden renders and diffs
 /target/goldens/
+
+# Scores that may not be published, for the Angular test app
+/samples/local-*.notare
