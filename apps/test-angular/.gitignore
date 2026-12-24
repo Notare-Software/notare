@@ -1,0 +1,4 @@
+# Written by scripts/prepare-test-angular.mjs
+/packages/
+/public/songs/
+/public/favicon.svg

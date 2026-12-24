@@ -84,6 +84,7 @@ export class Playback {
   #timeline: Timeline;
   #now: () => number;
   #playing = false;
+  #held = false;
   #ms = 0;
   #startedAt = 0;
   #startMs = 0;
@@ -152,6 +153,18 @@ export class Playback {
     this.#playing = false;
   }
 
+  /** Stops the clock while the reader moves the music by hand. The song still counts as playing. */
+  hold(): void {
+    this.#sync();
+    this.#held = true;
+  }
+
+  /** Lets the clock go on after {@link hold}, from the current time. */
+  release(): void {
+    this.#held = false;
+    this.#restart();
+  }
+
   /** Moves to a target. Returns `false` when the song has no such place. */
   jumpTo(target: JumpTarget): boolean {
     const ms = jumpTargetMs(this.#timeline, target);
@@ -189,7 +202,7 @@ export class Playback {
   }
 
   #sync(): void {
-    if (!this.#playing) return;
+    if (!this.#playing || this.#held) return;
     const ms = this.#startMs + (this.#now() - this.#startedAt) * this.#tempoScale;
     this.#ms = Math.min(ms, this.#timeline.totalMs);
   }
@@ -202,25 +215,4 @@ export class Playback {
   #emit<K extends keyof PlaybackEvents>(type: K, event: PlaybackEvents[K]): void {
     for (const listener of this.#listeners[type]) listener(event);
   }
-}
-
-/**
- * Where auto-scroll puts the view for a position, in pixels: Panorama keeps
- * the beat one third in from the left; Wrapped moves the current line into
- * the top third, so the next line is in view below it. `null` leaves that
- * axis alone. The result is clamped at 0.
- */
-export function autoScrollTarget(
-  mode: 'panorama' | 'wrapped',
-  timeline: Timeline,
-  position: Position,
-  staffSpace: number,
-  viewport: { width: number; height: number },
-): { left: number | null; top: number | null } {
-  if (mode === 'panorama') {
-    return { left: Math.max(0, position.x * staffSpace - viewport.width / 3), top: null };
-  }
-  const line = timeline.lines[position.line];
-  if (!line) return { left: null, top: null };
-  return { left: null, top: Math.max(0, line.top * staffSpace - viewport.height / 6) };
 }

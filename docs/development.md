@@ -15,6 +15,7 @@
 | Rust core | `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --all` |
 | Desktop editor | `cargo run -p notare-desktop -- fixtures/morning-song.notare.json` |
 | Web packages | `pnpm install`, `pnpm build:wasm`, `pnpm build`, `pnpm typecheck`, `pnpm test`, then `pnpm test:browser` to drive `<notare-viewer>` in Chromium |
+| Angular test app | `pnpm app:angular` to open it, `pnpm test:angular-app` to drive it in Chromium; see [below](#angular-test-app) |
 | Flutter package | `cargo build -p notare-ffi`, `flutter pub get` at the root, then `flutter analyze` and `flutter test` in `packages/viewer-flutter` |
 | Schema | `pnpm check:schemas` (frozen versions unchanged), `pnpm validate:fixtures` |
 | Design tokens | `pnpm tokens` after editing `design/tokens.json`; `pnpm check:tokens` checks the generated files are current |
@@ -35,6 +36,44 @@ tokens change.
 After changing `crates/notare-ffi/src/api`, run
 `flutter_rust_bridge_codegen generate` in `packages/viewer-flutter` and commit
 the generated files.
+
+## Angular test app
+
+`apps/test-angular` shows the songs in `samples/` with `@notare/viewer-angular`:
+pick one from the menu, then Play, Pause and Rewind it to try auto-scroll. The
+theme follows the device until you pick Light or Dark. Turn
+the device or resize the window to change between Panorama and Wrapped. It is
+for testing and is not published.
+
+```sh
+pnpm install
+pnpm app:angular            # http://localhost:4200
+```
+
+The first run builds the WebAssembly core, which needs Rust and
+`wasm-bindgen-cli`. Later runs keep it: after changing the Rust code, run
+`pnpm build:wasm` first. When neither a viewer nor a song has changed,
+`ng serve` in `apps/test-angular` (or `pnpm start` there) is enough.
+
+To open it on a phone in the same network, run
+`pnpm -C apps/test-angular start --host 0.0.0.0` and go to this computer's
+address on port 4200.
+
+The app does not link to the source of the viewers. `pnpm app:angular:prepare`,
+which `pnpm app:angular` runs first, builds both packages, packs them as they
+would be published and installs those, so the app also finds mistakes in the packaging.
+After changing a viewer, stop the app and run `pnpm app:angular` again. The same
+step copies the songs, so a file added to `samples/` appears in the menu. The
+app has its own `pnpm-lock.yaml`; after changing its `package.json`, run
+`pnpm app:angular:prepare --no-frozen-lockfile` and commit the lockfile.
+
+If the app stops starting, for example after the computer crashed during a
+build, delete `apps/test-angular/node_modules` and `apps/test-angular/.angular`
+and run `pnpm app:angular` again. Angular's build cache is turned off in this
+app, so it no longer writes the second folder.
+
+`pnpm test:angular-app` builds the app and plays every song, sideways and
+downwards.
 
 ## Display list snapshots
 
@@ -100,7 +139,8 @@ decide which jobs run:
 | --- | --- |
 | `rust` | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fixtures/`, `schema/`, `fonts/`, `design/tokens.json` |
 | `desktop` (Linux, Windows) and `desktop-macos` | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fonts/` |
-| `web` | `packages/viewer-core/`, `packages/viewer-angular/`, pnpm files, `crates/`, `fixtures/`, `schema/`, `fonts/`, its scripts |
+| `web` | `packages/viewer-core/`, `packages/viewer-angular/`, `apps/test-angular/`, `samples/`, pnpm files, `crates/`, `fixtures/`, `schema/`, `fonts/`, its scripts |
+| `web-windows` | the same as `web`; sets up and builds the Angular test app on Windows |
 | `flutter` | `packages/viewer-flutter/`, `pubspec.yaml`, `crates/`, `fixtures/`, `schema/`, `fonts/` |
 | `schema` | `schema/`, `fixtures/`, `fonts/`, `design/tokens.json` (also checks the generated tokens) |
 | `dco` | every pull request |

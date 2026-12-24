@@ -18,7 +18,10 @@
     "check:tokens": "node scripts/gen-tokens.mjs --check",
     "goldens:web": "node scripts/render-goldens-web.mjs",
     "goldens:compare": "node scripts/compare-goldens.mjs",
-    "test:browser": "node scripts/test-viewer-web.mjs"
+    "test:browser": "node scripts/test-viewer-web.mjs",
+    "app:angular:prepare": "node scripts/prepare-test-angular.mjs",
+    "app:angular": "pnpm app:angular:prepare && pnpm -C apps/test-angular start",
+    "test:angular-app": "node scripts/test-angular-app.mjs"
   },
   "devDependencies": {
     "ajv": "^8.20.0",

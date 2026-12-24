@@ -1,12 +1,21 @@
+import { AutoScroll } from './autoscroll.js';
 import { layoutScore, type LayoutOptions, type ScoreSource } from './core.js';
 import type { DisplayList, Layout } from './display-list.js';
 import { loadFonts } from './fonts.js';
 import { paintDisplayList } from './paint.js';
-import { autoScrollTarget, type JumpTarget, Playback, type PlaybackEvents, type Position } from './playback.js';
+import { type JumpTarget, Playback, type PlaybackEvents, type Position } from './playback.js';
 import { resolveTheme, type ThemeColors, withOverrides } from './theme.js';
 
 /** How long an explicit jump glides, in milliseconds. */
 const GLIDE_MS = 450;
+
+/** How long the view must be still before auto-scroll takes over from the reader, in milliseconds. */
+const SETTLE_MS = 200;
+
+/** Pixels for a wheel that counts in lines. */
+const WHEEL_LINE = 33;
+
+const SCROLL_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 
 /**
  * `<notare-viewer>`: lays out a score with the shared core, paints it, and
@@ -23,6 +32,7 @@ const GLIDE_MS = 450;
  * - `layout`: `auto` (default, follows the viewer's orientation), `panorama` or `wrapped`.
  * - `zoom`: staff size multiplier.
  * - `staff-space`: pixels per staff space, overriding the automatic size and zoom.
+ * - `show-cursor`: present to show a thin line at the playing beat.
  * - `theme`: `system` (default), `light`, `dark` or `sepia`.
  *
  * Theming: the host page can override the theme's colors with CSS custom
@@ -34,7 +44,9 @@ const GLIDE_MS = 450;
  * height pick the orientation, the device class and the line width.
  *
  * Playback: {@link play}, {@link pause}, {@link jumpTo} and
- * {@link setTempoScale}. Events: `position`, `sectionChange` and `ended`
+ * {@link setTempoScale}. The view scrolls at a steady pace (see
+ * {@link AutoScroll}). When the reader scrolls by hand, auto-scroll stops and
+ * goes on from the place they leave it at. Events: `position`, `sectionChange` and `ended`
  * (as DOM `CustomEvent`s whose `detail` is the payload, or through {@link on}),
  * and `error` when the score cannot be laid out.
  */
@@ -46,8 +58,12 @@ export class NotareViewerElement extends HTMLElement {
   #playback: Playback | null = null;
   #tempoScale = 1;
   #frame = 0;
-  #glide: { from: number; to: number; axis: 'left' | 'top'; start: number } | null = null;
-  #lastLine = -1;
+  #glide: { from: number; start: number } | null = null;
+  #autoScroll: AutoScroll | null = null;
+  /** The offset auto-scroll last gave the view. Any other offset is the reader's. */
+  #offset = 0;
+  /** The reader is moving the music: `pressed` while a finger or the scroll bar is down. */
+  #manual: { moved: boolean; pressed: boolean; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
   #viewportKey = '';
   #resize: ResizeObserver | null = null;
   readonly #canvas: HTMLCanvasElement;
@@ -66,10 +82,11 @@ export class NotareViewerElement extends HTMLElement {
     this.#cursor = root.querySelector('.cursor')!;
     this.#themeStyle = document.createElement('style');
     root.append(this.#themeStyle);
+    this.#listenToReader();
   }
 
   static get observedAttributes(): string[] {
-    return ['staff-space', 'target', 'concert-pitch', 'multi-bar-rests', 'transpose', 'layout', 'zoom', 'theme'];
+    return ['staff-space', 'target', 'concert-pitch', 'multi-bar-rests', 'transpose', 'layout', 'zoom', 'show-cursor', 'theme'];
   }
 
   connectedCallback(): void {
@@ -84,6 +101,7 @@ export class NotareViewerElement extends HTMLElement {
     this.#resize = null;
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
+    this.#endManual();
     this.#playback?.pause();
   }
 
@@ -98,7 +116,15 @@ export class NotareViewerElement extends HTMLElement {
     return this.#score;
   }
 
+  /** Another score starts at its beginning, paused. Setting the same one again keeps the place. */
   set score(score: ScoreSource | null) {
+    if (score !== this.#score) {
+      this.#playback?.pause();
+      this.#playback = null;
+      this.#autoScroll = null;
+      this.#glide = null;
+      this.#endManual();
+    }
     this.#score = score;
     void this.#relayout();
   }
@@ -118,6 +144,9 @@ export class NotareViewerElement extends HTMLElement {
     this.#request++;
     this.#layout = null;
     this.#playback = null;
+    this.#autoScroll = null;
+    this.#glide = null;
+    this.#endManual();
     this.#list = list;
     void this.#paint();
   }
@@ -134,8 +163,10 @@ export class NotareViewerElement extends HTMLElement {
 
   /** Starts auto-scroll at the cursor. */
   play(): void {
-    if (!this.#playback) return;
-    this.#playback.play();
+    const playback = this.#playback;
+    if (!playback) return;
+    if (!playback.playing && playback.ms >= playback.timeline.totalMs) this.jumpTo({ ms: 0 });
+    playback.play();
     this.#tick();
   }
 
@@ -146,7 +177,13 @@ export class NotareViewerElement extends HTMLElement {
   /** Moves the cursor to an arrangement entry, bar or Rehearsal Mark; the view glides there. */
   jumpTo(target: JumpTarget): boolean {
     const ok = this.#playback?.jumpTo(target) ?? false;
-    if (ok) this.#follow(true);
+    if (ok) {
+      this.#endManual();
+      this.#autoScroll?.startAt(this.#playback!.ms);
+      this.#glide = { from: this.#scrolled, start: performance.now() };
+      this.#follow();
+      this.#tick();
+    }
     return ok;
   }
 
@@ -164,7 +201,8 @@ export class NotareViewerElement extends HTMLElement {
   }
 
   attributeChangedCallback(name: string): void {
-    if (name === 'theme' || name === 'staff-space' || this.#score === null) void this.#paint();
+    if (name === 'show-cursor') this.#moveCursor();
+    else if (name === 'theme' || name === 'staff-space' || this.#score === null) void this.#paint();
     else void this.#relayout();
   }
 
@@ -196,7 +234,11 @@ export class NotareViewerElement extends HTMLElement {
     const { width, height } = this.#viewport;
     // Only the width and the orientation change the layout.
     const key = `${Math.round(width)}:${width >= height ? 'l' : 'p'}`;
-    if (key === this.#viewportKey) return;
+    if (key === this.#viewportKey) {
+      // The browser may have moved the view to fit the new height.
+      if (!this.#manual) this.#offset = this.#scrolled;
+      return;
+    }
     this.#viewportKey = key;
     if (this.#score !== null) void this.#relayout();
   }
@@ -229,8 +271,21 @@ export class NotareViewerElement extends HTMLElement {
       }
     }
     await this.#paint();
-    this.#lastLine = -1;
-    this.#follow(false);
+    if (request !== this.#request) return;
+    this.#planScroll();
+  }
+
+  /** Plans auto-scroll for a new layout and shows the current place in it. */
+  #planScroll(): void {
+    const layout = this.#layout;
+    this.#endManual();
+    this.#glide = null;
+    this.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+    this.#autoScroll = layout
+      ? new AutoScroll(layout, this.staffSpace, layout.mode === 'panorama' ? this.clientWidth : this.clientHeight)
+      : null;
+    this.#autoScroll?.startAt(this.#playback?.ms ?? 0);
+    this.#follow();
   }
 
   #newPlayback(layout: Layout): Playback {
@@ -249,56 +304,136 @@ export class NotareViewerElement extends HTMLElement {
       const playback = this.#playback;
       if (!playback) return;
       playback.update();
-      this.#follow(false);
+      this.#follow();
       if (playback.playing || this.#glide) this.#frame = requestAnimationFrame(step);
     };
     this.#frame = requestAnimationFrame(step);
   };
 
-  /** Moves the cursor, and the view when playing or after a jump. */
-  #follow(jump: boolean): void {
-    const layout = this.#layout;
-    const playback = this.#playback;
-    const position = playback?.position;
-    if (!layout || !playback || !position) {
-      this.#cursor.style.display = 'none';
-      return;
-    }
+  /** Shows the cursor at the playing beat, when `show-cursor` asks for it. */
+  #moveCursor(): void {
+    const position = this.#playback?.position;
+    const line = position && this.#layout?.timeline.lines[position.line];
+    const visible = line && this.hasAttribute('show-cursor') && (this.playing || position.ms > 0);
+    this.#cursor.style.display = visible ? 'block' : 'none';
+    if (!visible) return;
     const s = this.staffSpace;
-    const line = layout.timeline.lines[position.line];
-    const visible = playback.playing || position.ms > 0;
-    this.#cursor.style.display = visible && line ? 'block' : 'none';
-    if (line) {
-      this.#cursor.style.left = `${position.x * s - 1}px`;
-      this.#cursor.style.top = `${line.top * s}px`;
-      this.#cursor.style.height = `${(line.bottom - line.top) * s}px`;
-    }
-    if (!playback.playing && !jump && !this.#glide) return;
-    const target = autoScrollTarget(layout.mode, layout.timeline, position, s, {
-      width: this.clientWidth,
-      height: this.clientHeight,
-    });
-    const axis = target.left !== null ? 'left' : 'top';
-    const to = target.left ?? target.top;
-    if (to === null) return;
-    const now = performance.now();
-    // Glide on a jump, and in Wrapped layout when the line changes.
-    if (jump || (layout.mode === 'wrapped' && position.line !== this.#lastLine && this.#lastLine >= 0)) {
-      this.#glide = { from: axis === 'left' ? this.scrollLeft : this.scrollTop, to, axis, start: now };
-      this.#tick();
-    }
-    this.#lastLine = position.line;
-    let value = to;
+    this.#cursor.style.left = `${position.x * s - 1}px`;
+    this.#cursor.style.top = `${line.top * s}px`;
+    this.#cursor.style.height = `${(line.bottom - line.top) * s}px`;
+  }
+
+  /** How far the view is scrolled, in the direction the layout scrolls. */
+  get #scrolled(): number {
+    return this.#layout?.mode === 'wrapped' ? this.scrollTop : this.scrollLeft;
+  }
+
+  set #scrolled(offset: number) {
+    if (this.#layout?.mode === 'wrapped') this.scrollTop = offset;
+    else this.scrollLeft = offset;
+    // Read back: the browser rounds it and stops at the end of the music.
+    this.#offset = this.#scrolled;
+  }
+
+  /** Moves the cursor and the view to the current time, unless the reader is moving the view. */
+  #follow(): void {
+    this.#moveCursor();
+    const playback = this.#playback;
+    if (!this.#autoScroll || !playback || this.#manual) return;
+    let offset = this.#autoScroll.offsetAt(playback.ms);
     if (this.#glide) {
-      const g = this.#glide;
-      g.to = to;
-      const t = Math.min(1, (now - g.start) / GLIDE_MS);
-      const eased = 1 - (1 - t) ** 3;
-      value = g.from + (g.to - g.from) * eased;
+      const t = Math.min(1, (performance.now() - this.#glide.start) / GLIDE_MS);
+      offset = this.#glide.from + (offset - this.#glide.from) * (1 - (1 - t) ** 3);
       if (t >= 1) this.#glide = null;
     }
-    if (layout.mode === 'panorama' || axis === 'left') this.scrollLeft = value;
-    else if (layout.mode === 'wrapped') this.scrollTop = value;
+    this.#scrolled = offset;
+  }
+
+  /** Notices the reader scrolling: wheel, touch, scroll bar or keys. */
+  #listenToReader(): void {
+    this.addEventListener('scroll', () => this.#onScroll());
+    this.addEventListener('wheel', (e) => this.#onWheel(e), { passive: false });
+    this.addEventListener('keydown', (e) => {
+      if (SCROLL_KEYS.has(e.key)) this.#beginManual(false);
+    });
+    this.addEventListener('touchstart', () => this.#beginManual(true), { passive: true });
+    for (const type of ['touchend', 'touchcancel'] as const) {
+      this.addEventListener(type, (e) => {
+        if (e.touches.length === 0) this.#liftManual();
+      });
+    }
+    this.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const box = this.getBoundingClientRect();
+      const onScrollBar =
+        e.clientX - box.left - this.clientLeft >= this.clientWidth || e.clientY - box.top - this.clientTop >= this.clientHeight;
+      if (!onScrollBar) return;
+      this.#beginManual(true);
+      // Not every browser sends pointerup after a drag of the scroll bar.
+      const lift = (event: PointerEvent): void => {
+        if (event.type === 'pointermove' && event.buttons !== 0) return;
+        for (const type of ['pointerup', 'pointercancel', 'pointermove'] as const) removeEventListener(type, lift, true);
+        this.#liftManual();
+      };
+      for (const type of ['pointerup', 'pointercancel', 'pointermove'] as const) addEventListener(type, lift, true);
+    });
+  }
+
+  /** A mouse wheel turns only up and down, so in Panorama it moves the music sideways. */
+  #onWheel(event: WheelEvent): void {
+    if (event.ctrlKey || !this.#autoScroll) return;
+    if (this.#layout?.mode === 'panorama' && !event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+      const unit = event.deltaMode === 1 ? WHEEL_LINE : event.deltaMode === 2 ? this.clientWidth : 1;
+      const before = this.scrollLeft;
+      this.scrollLeft += event.deltaY * unit;
+      // At either end the wheel is left to the page around the viewer.
+      if (this.scrollLeft === before) return;
+      event.preventDefault();
+    }
+    this.#beginManual(false);
+  }
+
+  #onScroll(): void {
+    if (!this.#autoScroll || !this.#playback || Math.abs(this.#scrolled - this.#offset) < 1) return;
+    this.#beginManual(false);
+    this.#manual!.moved = true;
+    this.#offset = this.#scrolled;
+    // The playing place goes along, so the host sees the bar change.
+    this.#playback.jumpTo({ ms: this.#autoScroll.startFrom(this.#offset) });
+    this.#moveCursor();
+  }
+
+  /** The reader takes over: the song stands still until the view does. */
+  #beginManual(pressed: boolean): void {
+    if (!this.#autoScroll) return;
+    this.#glide = null;
+    this.#playback?.hold();
+    this.#manual ??= { moved: false, pressed: false, timer: undefined };
+    this.#manual.pressed ||= pressed;
+    this.#settleManual();
+  }
+
+  /** The finger or the scroll bar is let go. A flick may still be moving the view. */
+  #liftManual(): void {
+    if (!this.#manual) return;
+    this.#manual.pressed = false;
+    if (this.#manual.moved) this.#settleManual();
+    else this.#endManual();
+  }
+
+  #settleManual(): void {
+    const manual = this.#manual;
+    if (!manual) return;
+    clearTimeout(manual.timer);
+    if (!manual.pressed) manual.timer = setTimeout(() => this.#endManual(), SETTLE_MS);
+  }
+
+  /** Auto-scroll goes on from here. */
+  #endManual(): void {
+    if (!this.#manual) return;
+    clearTimeout(this.#manual.timer);
+    this.#manual = null;
+    this.#playback?.release();
   }
 
   async #paint(): Promise<void> {
@@ -319,7 +454,7 @@ export class NotareViewerElement extends HTMLElement {
     this.#canvas.height = Math.ceil(height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     if (list) paintDisplayList(ctx, list, { staffSpace: s, color: colors.ink });
-    this.#follow(false);
+    this.#moveCursor();
   }
 }
 

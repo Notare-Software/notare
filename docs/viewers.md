@@ -36,6 +36,7 @@ lays the song out again and keeps the current place.
 | Layout | `layout`: `auto`, `panorama`, `wrapped` | `layout` | `mode: LayoutMode.…` | `auto` |
 | Staff size multiplier | `zoom` | `zoom` | `zoom` | Automatic |
 | Pixels per staff space | `staff-space` | `staffSpace` | `staffSpace` | Automatic |
+| Line at the playing beat | `show-cursor` (present) | `showCursor` | Not yet: always shown | Off |
 | Theme | `theme`: `system`, `light`, `dark`, `sepia` | `theme` | `theme: NotareTheme.…` | `system` |
 
 With an instrument as the `target`, its empty bars are joined into multi-bar
@@ -64,11 +65,31 @@ pick, for building menus around the viewer.
 | `sectionChange` | The arrangement entry: `id`, `sectionId`, `name`, `index` |
 | `ended` | Playing reached the end |
 
-Scrolling follows the written tempo, including tempo changes and `rit.` and
-`accel.` lines. Panorama keeps the playing beat one third in from the left.
-Wrapped moves the current line into the top third, so the next line is in
-view. A jump glides to its target instead of snapping, and a thin cursor marks
-the beat.
+On the web, the view scrolls at one steady pace instead of following each beat:
+
+- The focal point is halfway across the view in Panorama, and halfway down in
+  Wrapped. The view stands still until the music reaches it.
+- From there it moves evenly, so that the end of the song would reach the focal
+  point as the song ends. It stops earlier, once the last bar is in view.
+- A jump glides to its target and works the pace out again from there. The beat
+  can be a little before or after the focal point where the bars are
+  unevenly wide or the tempo changes.
+
+The reader can always scroll by hand, with a finger, a mouse wheel, the scroll
+bar or the keys, to keep up with players who are faster or slower than written.
+The song stands still while they do. It goes on by itself from the music they
+leave at the focal point, or from the very start when they scroll back to the
+start. While paused, scrolling moves the place that `play()` starts from. In
+Panorama a mouse wheel moves the music sideways.
+
+`show-cursor` draws a thin line at the playing beat. It is off by default and
+helps when testing.
+
+Giving the web viewer another score starts that one at its beginning, paused.
+
+The Flutter viewer still follows the beat: one third in from the left in
+Panorama, and with the current line in the top third in Wrapped. It always
+shows the cursor. Bringing it in line is in the [backlog](backlog.md).
 
 ## Web Component
 
@@ -87,7 +108,8 @@ the beat.
 ```
 
 The package serves its WebAssembly core and fonts from its own `dist/`
-folder. Call `initCore(url)` first to load the `.wasm` file from somewhere else.
+folder. Call `initCore(url)` first to load the `.wasm` file from somewhere else,
+and `loadFonts(url)` for the folder with the fonts.
 
 ## Angular
 
@@ -104,6 +126,24 @@ import { NotareViewerComponent } from '@notare/viewer-angular';
 })
 export class SongPage {}
 ```
+
+The Angular CLI does not copy the WebAssembly core and the fonts into an app by
+itself. Add them to `assets` in the app's `angular.json`:
+
+```json
+{ "glob": "*.wasm", "input": "node_modules/@notare/viewer-core/dist/wasm" },
+{ "glob": "*", "input": "node_modules/@notare/viewer-core/dist/fonts", "output": "fonts" }
+```
+
+and leave the viewers out of the dev server's prebundling, in the options of
+`serve`:
+
+```json
+"prebundle": { "exclude": ["@notare/viewer-angular", "@notare/viewer-core"] }
+```
+
+[`apps/test-angular`](../apps/test-angular) is a complete example; see
+[Development](development.md#angular-test-app) for running it.
 
 ## Flutter
 

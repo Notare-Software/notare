@@ -1,8 +1,9 @@
 // Copies the WebAssembly core and the bundled fonts into packages/viewer-core/dist.
 import { cpSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const pkg = join(root, 'packages/viewer-core');
 
 mkdirSync(join(pkg, 'dist/wasm'), { recursive: true });

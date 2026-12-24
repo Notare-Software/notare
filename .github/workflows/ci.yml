@@ -74,6 +74,11 @@ jobs:
               - 'scripts/test-viewer-web.mjs'
               - 'packages/viewer-core/**'
               - 'packages/viewer-angular/**'
+              - 'apps/test-angular/**'
+              - 'samples/**'
+              - 'design/icons/web/**'
+              - 'scripts/prepare-test-angular.mjs'
+              - 'scripts/test-angular-app.mjs'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -187,11 +192,61 @@ jobs:
         run: pnpm goldens:compare target/goldens/web
       - name: Drive <notare-viewer> in Chromium
         run: pnpm test:browser
+      - name: Install the packed viewers in the Angular test app
+        run: pnpm app:angular:prepare --frozen-lockfile
+      - name: Play every sample in the Angular test app
+        run: pnpm test:angular-app
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: goldens-web
           path: target/goldens
+
+  # Sets the Angular test app up on Windows, as docs/development.md describes.
+  web-windows:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Read the wasm-bindgen version from Cargo.lock
+        id: wasm-bindgen
+        shell: bash
+        run: echo "version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wasm-bindgen.outputs.version }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm app:angular:prepare --frozen-lockfile
+      - name: Set it up again over the earlier install
+        run: pnpm app:angular:prepare --frozen-lockfile
+      - run: pnpm -C apps/test-angular build
+      - name: Start its dev server
+        shell: pwsh
+        run: |
+          $server = Start-Process node -ArgumentList 'node_modules/@angular/cli/bin/ng.js', 'serve' -WorkingDirectory apps/test-angular -PassThru -NoNewWindow
+          $peak = 0
+          $ready = $false
+          foreach ($second in 1..60) {
+            Start-Sleep 1
+            $memory = (Get-Process node, esbuild -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB
+            $peak = [Math]::Max($peak, $memory)
+            if (-not $ready) {
+              try { $ready = (Invoke-WebRequest http://localhost:4200/main.js -TimeoutSec 5).StatusCode -eq 200 } catch { }
+            } elseif ($second -ge 20) { break }
+          }
+          $processor = (Get-Process -Id $server.Id).CPU
+          Stop-Process -Id $server.Id
+          "Ready: $ready. Peak memory of all Node.js processes: $([int]$peak) MB. Processor time: $([int]$processor) s after $second s."
+          if (-not $ready) { exit 1 }
 
   flutter:
     needs: changes
@@ -283,7 +338,7 @@ jobs:
   # `desktop-macos` is left out on purpose, so it never blocks a merge.
   ci-ok:
     if: always()
-    needs: [changes, rust, desktop, web, flutter, schema, dco]
+    needs: [changes, rust, desktop, web, web-windows, flutter, schema, dco]
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed or were skipped

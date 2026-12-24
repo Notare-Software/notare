@@ -1,9 +1,10 @@
 // Validates every fixture score against the JSON Schema for its schemaVersion.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const ajv = new Ajv2020({ allErrors: true, strict: true });
 const validators = new Map();
 

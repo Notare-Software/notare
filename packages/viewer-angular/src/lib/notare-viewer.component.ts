@@ -60,6 +60,8 @@ export class NotareViewerComponent {
   readonly zoom = input<number | null>(null);
   /** Pixels per staff space, overriding the automatic size and zoom. */
   readonly staffSpace = input<number | null>(null);
+  /** `true` shows a thin line at the playing beat. */
+  readonly showCursor = input(false);
   /** `system`, `light`, `dark` or `sepia`. */
   readonly theme = input<Theme>('system');
 
@@ -98,6 +100,7 @@ export class NotareViewerComponent {
       setAttribute(el, 'layout', this.layout() === 'auto' ? null : this.layout());
       setAttribute(el, 'zoom', this.zoom() === null ? null : String(this.zoom()));
       setAttribute(el, 'staff-space', this.staffSpace() === null ? null : String(this.staffSpace()));
+      setAttribute(el, 'show-cursor', this.showCursor() ? '' : null);
       setAttribute(el, 'theme', this.theme());
     });
 
