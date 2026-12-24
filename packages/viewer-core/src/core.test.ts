@@ -36,6 +36,8 @@ describe('the WebAssembly core', () => {
     expect(await layoutScore(bytes.buffer)).toEqual(await layoutScore(text));
     const info = await scoreInfo(text);
     expect(info.key).toBe('G');
+    expect(info.start).toMatchObject({ beats: 4, beatType: 4, pickupBeats: 0 });
+    expect(info.start?.beatMs).toBeCloseTo(60_000 / 132, 6);
     expect((await scoreInfo(bytes, -2)).key).toBe('F');
     expect(info.views.map((v) => v.id)).toEqual(['v-rhythm', 'v-horns']);
     expect(info.meta.bars).toBeGreaterThan(10);

@@ -39,11 +39,14 @@ the generated files.
 
 ## Angular test app
 
-`apps/test-angular` shows the songs in `samples/` with `@notare/viewer-angular`:
-pick one from the menu, then Play, Pause and Rewind it to try auto-scroll. The
-theme follows the device until you pick Light or Dark. Turn
-the device or resize the window to change between Panorama and Wrapped. It is
-for testing and is not published.
+`apps/test-angular` shows the songs in `samples/` with
+`@notare/viewer-angular`: pick one from the menu, then Play, Pause and Rewind
+it to try auto-scroll. The theme follows the device until you pick Light or
+Dark. **Cursor** shows a line at the playing beat, and **Count-off** counts one
+bar before a song that starts from its beginning. A pickup comes in on its own
+beat, so 4/4 with a one-beat pickup is counted "1, 2, 3". A song without a
+tempo offers no Count-off. Turn the device or resize the window to change
+between Panorama and Wrapped. It is for testing and is not published.
 
 ```sh
 pnpm install
@@ -51,9 +54,9 @@ pnpm app:angular            # http://localhost:4200
 ```
 
 The first run builds the WebAssembly core, which needs Rust and
-`wasm-bindgen-cli`. Later runs keep it: after changing the Rust code, run
-`pnpm build:wasm` first. When neither a viewer nor a song has changed,
-`ng serve` in `apps/test-angular` (or `pnpm start` there) is enough.
+`wasm-bindgen-cli`. Later runs build it again only when the Rust code has
+changed. When neither a viewer nor a song has changed, `ng serve` in
+`apps/test-angular` (or `pnpm start` there) is enough.
 
 To open it on a phone in the same network, run
 `pnpm -C apps/test-angular start --host 0.0.0.0` and go to this computer's

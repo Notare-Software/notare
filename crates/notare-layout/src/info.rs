@@ -13,10 +13,47 @@ pub struct ScoreInfo {
     /// The concert key of the first arrangement entry after `transpose`, as a
     /// major key's tonic such as `"Bb"`.
     pub key: String,
+    /// The meter and tempo the song starts with; `None` when no tempo is
+    /// written there.
+    pub start: Option<SongStart>,
     /// The views, in score order.
     pub views: Vec<NamedItem>,
     /// The instruments, in score order.
     pub instruments: Vec<NamedItem>,
+}
+
+/// How the first arrangement entry starts, for example to count the players in.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongStart {
+    /// Beats in a bar: the upper number of the time signature.
+    pub beats: u32,
+    /// The note value of a beat: the lower number of the time signature.
+    pub beat_type: u32,
+    /// Milliseconds per beat at the written tempo.
+    pub beat_ms: f64,
+    /// Length of the pick-up bar in beats; 0 without one.
+    pub pickup_beats: f64,
+}
+
+/// `None` when the song has no tempo of its own at its start.
+fn song_start(order: &[notare_engine::PerformedEntry<'_>]) -> Option<SongStart> {
+    let section = order.first()?.section;
+    let tempo = section
+        .tempo_changes
+        .iter()
+        .find(|c| c.at.is_zero())
+        .map(|c| &c.tempo)
+        .or(section.tempo.as_ref())
+        .filter(|t| t.bpm > 0.0 && t.beat_unit.to_f64() > 0.0)?;
+    let time = &section.time;
+    let beat = 1.0 / f64::from(time.beat_type);
+    Some(SongStart {
+        beats: time.beats,
+        beat_type: time.beat_type,
+        beat_ms: notare_engine::tempo::ms_per_whole(tempo) * beat,
+        pickup_beats: section.pickup.map_or(0.0, |p| p.to_f64() / beat),
+    })
 }
 
 /// An id and its display name.
@@ -52,6 +89,7 @@ pub fn score_info(score: &Score, transpose: i32) -> ScoreInfo {
     ScoreInfo {
         meta: notare_engine::meta(score),
         key: key_name(fifths).to_owned(),
+        start: song_start(&order),
         views: score
             .views
             .iter()

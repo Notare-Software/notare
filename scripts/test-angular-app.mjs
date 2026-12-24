@@ -35,8 +35,10 @@ const samples = readdirSync(join(root, 'samples')).filter((f) => f.endsWith('.no
 // With scroll bars, which headless Chromium leaves out.
 const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
 let failed = false;
-async function check(name, viewport, fn) {
+async function check(name, viewport, fn, { countOff = false } = {}) {
   const tab = await browser.newPage({ viewport });
+  // Counting a bar before each song would only make the other checks slower.
+  if (!countOff) await tab.addInitScript(() => localStorage.setItem('notare-test-count-off', 'off'));
   const problems = [];
   tab.on('pageerror', (error) => problems.push(error.message));
   tab.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
@@ -265,6 +267,113 @@ try {
     await tab.waitForTimeout(300);
     assert.deepEqual(await colors(), [darkApp, darkPage]);
   });
+  const cursor = (tab) =>
+    tab.evaluate(() => getComputedStyle(document.querySelector('notare-viewer').shadowRoot.querySelector('.cursor')).display);
+  await check('the cursor is hidden until its button is pressed', landscape, async (tab) => {
+    await open(tab);
+    await tab.waitForTimeout(300);
+    const button = tab.getByRole('button', { name: 'Cursor' });
+    assert.equal(await cursor(tab), 'none');
+    assert.equal(await button.getAttribute('aria-pressed'), 'false');
+    await button.click();
+    await tab.waitForTimeout(100);
+    assert.equal(await cursor(tab), 'block');
+    await tab.reload();
+    await tab.getByRole('button', { name: 'Play' }).click();
+    await tab.waitForTimeout(500);
+    assert.equal(await cursor(tab), 'block', 'remembered');
+    await button.click();
+    await tab.waitForTimeout(100);
+    assert.equal(await cursor(tab), 'none');
+  });
+
+  /** The numbers shown from Play until the song moves, and how long that took. */
+  const countIn = async (tab, id) => {
+    await tab.goto(`${base}/songs/${id}`);
+    await tab.waitForFunction(() => document.querySelector('notare-viewer')?.layout);
+    await tab.waitForTimeout(300);
+    return tab.evaluate(async () => {
+      const v = document.querySelector('notare-viewer');
+      const begin = performance.now();
+      [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Play')).click();
+      const numbers = [];
+      while (!v.playing && performance.now() - begin < 10_000) {
+        await new Promise(requestAnimationFrame);
+        const shown = document.querySelector('.count')?.textContent;
+        if (shown && shown !== numbers.at(-1)) numbers.push(shown);
+      }
+      const took = performance.now() - begin;
+      await new Promise(requestAnimationFrame);
+      return { numbers: numbers.join(' '), took, left: document.querySelector('.count') !== null };
+    });
+  };
+  await Promise.all(
+    [
+      ['hark-the-herald-angels-sing', '1 2 3 4', (4 * 60_000) / 108],
+      ['joy-to-the-world', '1 2', (2 * 60_000) / 92],
+      ['away-in-a-manger', '1 2', (2 * 60_000) / 88], // 3/4, and the pickup is beat 3
+      ['what-child-is-this', '1 2 3 4 5', (5 * 60_000) / 150], // 6/8, and the pickup is beat 6
+    ].map(([id, numbers, ms]) =>
+      check(`${id}: counts ${numbers} at the song's tempo`, landscape, async (tab) => {
+        const count = await countIn(tab, id);
+        assert.equal(count.numbers, numbers);
+        assert.ok(Math.abs(count.took - ms) < 150, `${count.took} ms, not ${ms}`);
+        assert.equal(count.left, false);
+      }, { countOff: true }),
+    ),
+  );
+  await check('the count-off only comes before the start, and can be stopped or skipped', landscape, async (tab) => {
+    const number = tab.locator('.count');
+    const button = (name) => tab.getByRole('button', { name, exact: true });
+    await open(tab);
+    await number.waitFor();
+    assert.equal((await state(tab)).ms, 0, 'the song waits');
+    await button('Pause').click();
+    await number.waitFor({ state: 'detached', timeout: 500 });
+    await tab.waitForTimeout(2500);
+    assert.equal((await state(tab)).playing, false, 'stopped for good');
+
+    await button('Play').click();
+    await number.waitFor();
+    await button('Count-off').click();
+    await tab.waitForTimeout(300);
+    assert.equal(await number.count(), 0);
+    assert.ok((await state(tab)).playing, 'turning it off starts the song');
+
+    await button('Count-off').click();
+    await button('Pause').click();
+    await button('Play').click();
+    await tab.waitForTimeout(200);
+    assert.equal(await number.count(), 0);
+    assert.ok((await state(tab)).playing, 'no count in the middle of the song');
+
+    await button('Pause').click();
+    await button('Rewind').click();
+    await tab.waitForTimeout(600);
+    await button('Play').click();
+    await number.waitFor();
+    await tab.mouse.move(400, 200);
+    for (let i = 0; i < 5; i++) await tab.mouse.wheel(0, 120);
+    await tab.waitForTimeout(500);
+    assert.equal(await number.count(), 0);
+    const s = await state(tab);
+    assert.ok(s.playing && s.ms > 1000, 'scrolling away plays from there');
+
+    await tab.evaluate(() => { const v = document.querySelector('notare-viewer'); v.jumpTo({ ms: v.layout.timeline.totalMs - 200 }); });
+    await button('Play').waitFor({ timeout: 3000 });
+    await button('Play').click();
+    await number.waitFor();
+    assert.equal((await state(tab)).ms, 0, 'counted again after the end');
+  }, { countOff: true });
+  await check('a song without a tempo offers no count-off', landscape, async (tab) => {
+    const score = JSON.parse(readFileSync(join(root, 'fixtures/morning-song.notare.json'), 'utf8'));
+    delete score.sections[score.arrangement[0].sectionId].tempo;
+    await tab.route('**/songs/*.notare', (route) => route.fulfill({ body: JSON.stringify(score) }));
+    await open(tab);
+    await tab.waitForTimeout(300);
+    assert.ok((await state(tab)).playing);
+    assert.equal(await tab.getByRole('button', { name: 'Count-off' }).count(), 0);
+  }, { countOff: true });
   await check('the button goes back to Play at the end', landscape, async (tab) => {
     await tab.goto(`${base}/songs/${samples[0]}`);
     await tab.waitForFunction(() => document.querySelector('notare-viewer')?.layout);

@@ -1,5 +1,5 @@
 export { coreInfo, initCore, layoutPanoramaList, layoutScore, scoreInfo } from './core.js';
-export type { LayoutOptions, ScoreInfo, ScoreSource } from './core.js';
+export type { LayoutOptions, ScoreInfo, ScoreSource, SongStart } from './core.js';
 export { BOLD_STYLES, DISPLAY_LIST_VERSION } from './display-list.js';
 export type {
   DisplayItem,
