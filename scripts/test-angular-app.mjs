@@ -5,11 +5,12 @@
 //   node scripts/test-angular-app.mjs http://localhost:4200
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { sampleIds } from './samples.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const app = join(root, 'apps/test-angular');
@@ -31,7 +32,7 @@ if (!base) {
   base = `http://127.0.0.1:${server.address().port}`;
 }
 
-const samples = readdirSync(join(root, 'samples')).filter((f) => f.endsWith('.notare')).map((f) => f.slice(0, -'.notare'.length));
+const samples = sampleIds();
 // With scroll bars, which headless Chromium leaves out.
 const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
 let failed = false;
@@ -73,7 +74,7 @@ const state = (tab) =>
 /** Opens a song from the menu, and plays, pauses and rewinds it. */
 async function playThrough(tab, id, mode) {
   await tab.goto(base);
-  await tab.locator(`a[href$="/songs/${id}"]`).click();
+  await tab.locator(`a[href$="/songs/${encodeURI(id)}"]`).click();
   await tab.waitForFunction(() => document.querySelector('notare-viewer')?.layout);
   const start = await state(tab);
   assert.equal(start.mode, mode);
@@ -114,8 +115,31 @@ try {
   await check('the menu lists every sample', portrait, async (tab) => {
     await tab.goto(base);
     await tab.locator('li a').first().waitFor();
-    const hrefs = await tab.locator('li a').evaluateAll((links) => links.map((a) => a.getAttribute('href').split('/').pop()));
+    const hrefs = await tab.locator('li a').evaluateAll((links) => links.map((a) => decodeURIComponent(a.getAttribute('href').split('/songs/')[1])));
     assert.deepEqual(hrefs.sort(), samples.sort());
+  });
+  await check('songs in sub folders are under the name of their folder', portrait, async (tab) => {
+    const song = (id, title) => ({ id, title, composer: '' });
+    const songs = [song('top', 'Top'), song('personal/My song #1', 'Mine'), song('personal/choir/anthem', 'Anthem')];
+    const paths = [];
+    await tab.route('**/songs/songs.json', (route) => route.fulfill({ json: songs }));
+    await tab.route('**/songs/**/*.notare', (route) => {
+      paths.push(decodeURIComponent(new URL(route.request().url()).pathname));
+      return route.fulfill({ path: join(root, 'fixtures/morning-song.notare.json') });
+    });
+    await tab.goto(base);
+    await tab.locator('li a').first().waitFor();
+    assert.deepEqual(await tab.locator('h2, li .title').allTextContents(), ['Top', 'personal', 'Mine', 'personal/choir', 'Anthem']);
+    for (const { id, title } of songs.slice(1)) {
+      await tab.goto(base);
+      await tab.getByRole('link', { name: title }).click();
+      for (const again of [false, true]) {
+        if (again) await tab.reload();
+        await tab.waitForFunction(() => document.querySelector('notare-viewer')?.layout);
+        assert.equal(await tab.locator('h1').textContent(), title);
+        assert.equal(paths.pop(), `/songs/${id}.notare`);
+      }
+    }
   });
   for (const id of samples) {
     await Promise.all([
@@ -368,7 +392,7 @@ try {
   await check('a song without a tempo offers no count-off', landscape, async (tab) => {
     const score = JSON.parse(readFileSync(join(root, 'fixtures/morning-song.notare.json'), 'utf8'));
     delete score.sections[score.arrangement[0].sectionId].tempo;
-    await tab.route('**/songs/*.notare', (route) => route.fulfill({ body: JSON.stringify(score) }));
+    await tab.route('**/songs/**/*.notare', (route) => route.fulfill({ body: JSON.stringify(score) }));
     await open(tab);
     await tab.waitForTimeout(300);
     assert.ok((await state(tab)).playing);

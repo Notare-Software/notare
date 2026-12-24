@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, resource } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { loadSongs } from './songs';
+import { byFolder, loadSongs } from './songs';
 import { ThemePickerComponent } from './theme-picker.component';
 
-/** The list of songs. */
+/** The list of songs, with those in sub folders under the name of their folder. */
 @Component({
   selector: 'app-song-menu',
   imports: [RouterLink, ThemePickerComponent],
@@ -17,16 +17,21 @@ import { ThemePickerComponent } from './theme-picker.component';
       @if (songs.error()) {
         <p class="error" role="alert">The songs could not be loaded.</p>
       } @else {
-        <ul>
-          @for (song of songs.value(); track song.id) {
-            <li>
-              <a [routerLink]="['/songs', song.id]">
-                <span class="title">{{ song.title }}</span>
-                <span class="composer">{{ song.composer }}</span>
-              </a>
-            </li>
+        @for (folder of folders(); track folder.name) {
+          @if (folder.name) {
+            <h2>{{ folder.name }}</h2>
           }
-        </ul>
+          <ul>
+            @for (song of folder.songs; track song.id) {
+              <li>
+                <a [routerLink]="['/songs'].concat(song.id.split('/'))">
+                  <span class="title">{{ song.title }}</span>
+                  <span class="composer">{{ song.composer }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        }
       }
     </main>
   `,
@@ -34,6 +39,7 @@ import { ThemePickerComponent } from './theme-picker.component';
     main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
     header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
     h1 { margin: 0; font-size: 24px; line-height: 32px; }
+    h2 { margin: 24px 0 8px; font-size: 16px; line-height: 24px; }
     ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--notare-radius-floating); background: var(--raised); overflow: hidden; }
     li + li { border-top: 1px solid var(--border); }
     a { display: block; padding: 12px 16px; color: inherit; text-decoration: none; }
@@ -46,4 +52,5 @@ import { ThemePickerComponent } from './theme-picker.component';
 })
 export class SongMenuComponent {
   protected readonly songs = resource({ loader: loadSongs });
+  protected readonly folders = computed(() => byFolder(this.songs.hasValue() ? this.songs.value() : []));
 }

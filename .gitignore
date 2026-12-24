@@ -28,5 +28,8 @@ Thumbs.db
 # wasm-bindgen output
 packages/viewer-core/src/wasm/
 
+# Your own songs for apps/test-angular
+/samples/personal/
+
 # Golden renders and diffs
 /target/goldens/

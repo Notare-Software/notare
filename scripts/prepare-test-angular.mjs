@@ -1,11 +1,13 @@
 // Prepares apps/test-angular: builds @notare/viewer-core and
 // @notare/viewer-angular, packs them as they would be published, installs them
-// in the app, and copies the songs in samples/ with a list for its menu. The
-// WebAssembly core is built only when it is missing or older than the Rust code.
+// in the app, and copies the songs in samples/ and its sub folders with a list
+// for its menu. The WebAssembly core is built only when it is missing or older
+// than the Rust code.
 import { execSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sampleIds, samplesDir } from './samples.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const app = join(root, 'apps/test-angular');
@@ -37,12 +39,13 @@ const songsDir = join(app, 'public/songs');
 remove(songsDir);
 mkdirSync(songsDir, { recursive: true });
 const songs = [];
-for (const file of readdirSync(join(root, 'samples')).filter((f) => f.endsWith('.notare')).sort()) {
-  const from = join(root, 'samples', file);
+for (const id of sampleIds()) {
+  const from = join(samplesDir, `${id}.notare`);
+  const to = join(songsDir, `${id}.notare`);
   const { meta } = await scoreInfo(readFileSync(from));
-  const id = file.slice(0, -'.notare'.length);
-  songs.push({ id, title: meta.title ?? id, composer: meta.composer ?? '' });
-  copyFileSync(from, join(songsDir, file));
+  songs.push({ id, title: meta.title ?? basename(id), composer: meta.composer ?? '' });
+  mkdirSync(dirname(to), { recursive: true });
+  copyFileSync(from, to);
 }
 writeFileSync(join(songsDir, 'songs.json'), `${JSON.stringify(songs, null, 2)}\n`);
 copyFileSync(join(root, 'design/icons/web/favicon.svg'), join(app, 'public/favicon.svg'));

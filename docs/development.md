@@ -66,7 +66,9 @@ The app does not link to the source of the viewers. `pnpm app:angular:prepare`,
 which `pnpm app:angular` runs first, builds both packages, packs them as they
 would be published and installs those, so the app also finds mistakes in the packaging.
 After changing a viewer, stop the app and run `pnpm app:angular` again. The same
-step copies the songs, so a file added to `samples/` appears in the menu. The
+step copies the songs, so a file added to `samples/` appears in the menu. Songs
+in a sub folder are listed under its name. Git ignores `samples/personal/`: keep
+songs there that should stay on your computer, such as music under copyright. The
 app has its own `pnpm-lock.yaml`; after changing its `package.json`, run
 `pnpm app:angular:prepare --no-frozen-lockfile` and commit the lockfile.
 
