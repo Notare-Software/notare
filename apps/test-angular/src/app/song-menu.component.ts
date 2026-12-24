@@ -1,15 +1,19 @@
 import { ChangeDetectionStrategy, Component, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { loadSongs } from './songs';
+import { ThemePickerComponent } from './theme-picker.component';
 
 /** The list of songs. */
 @Component({
   selector: 'app-song-menu',
-  imports: [RouterLink],
+  imports: [RouterLink, ThemePickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main>
-      <h1>Songs</h1>
+      <header>
+        <h1>Songs</h1>
+        <app-theme-picker />
+      </header>
       @if (songs.error()) {
         <p class="error" role="alert">The songs could not be loaded.</p>
       } @else {
@@ -28,7 +32,8 @@ import { loadSongs } from './songs';
   `,
   styles: `
     main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
-    h1 { margin: 0 0 16px; font-size: 24px; line-height: 32px; }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 24px; line-height: 32px; }
     ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--notare-radius-floating); background: var(--raised); overflow: hidden; }
     li + li { border-top: 1px solid var(--border); }
     a { display: block; padding: 12px 16px; color: inherit; text-decoration: none; }

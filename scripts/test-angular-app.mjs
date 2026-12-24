@@ -235,6 +235,36 @@ try {
       await resumes(tab);
     });
   }
+  await check('the theme can be picked, and is remembered', landscape, async (tab) => {
+    await tab.emulateMedia({ colorScheme: 'light' });
+    const colors = () =>
+      tab.evaluate(() => {
+        const background = (element) => element && getComputedStyle(element).backgroundColor;
+        return [background(document.body), background(document.querySelector('notare-viewer'))];
+      });
+    const [lightApp, darkApp, lightPage, darkPage] = ['rgb(246, 245, 242)', 'rgb(26, 26, 32)', 'rgb(255, 255, 255)', 'rgb(30, 30, 36)'];
+    await open(tab);
+    await tab.waitForTimeout(500);
+    assert.deepEqual(await colors(), [lightApp, lightPage]);
+    const before = await state(tab);
+    await tab.getByLabel('Theme').selectOption('Dark');
+    await tab.waitForTimeout(300);
+    assert.deepEqual(await colors(), [darkApp, darkPage]);
+    const after = await state(tab);
+    assert.ok(after.playing && after.ms > before.ms, 'the song plays on');
+    await tab.reload();
+    await tab.waitForFunction(() => document.querySelector('notare-viewer')?.layout);
+    await tab.waitForTimeout(300);
+    assert.deepEqual(await colors(), [darkApp, darkPage]);
+    assert.equal(await tab.getByLabel('Theme').inputValue(), 'dark');
+    await tab.emulateMedia({ colorScheme: 'dark' });
+    await tab.getByLabel('Theme').selectOption('Light');
+    await tab.waitForTimeout(300);
+    assert.deepEqual(await colors(), [lightApp, lightPage]);
+    await tab.getByLabel('Theme').selectOption('System');
+    await tab.waitForTimeout(300);
+    assert.deepEqual(await colors(), [darkApp, darkPage]);
+  });
   await check('the button goes back to Play at the end', landscape, async (tab) => {
     await tab.goto(`${base}/songs/${samples[0]}`);
     await tab.waitForFunction(() => document.querySelector('notare-viewer')?.layout);

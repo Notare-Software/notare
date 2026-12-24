@@ -1,17 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, resource, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, resource, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NotareViewerComponent, type Position } from '@notare/viewer-angular';
 import { loadScore, loadSongs } from './songs';
+import { ThemeService } from './theme';
+import { ThemePickerComponent } from './theme-picker.component';
 
 /** One song in the viewer, with Play, Pause and Rewind to try auto-scroll. */
 @Component({
   selector: 'app-song',
-  imports: [NotareViewerComponent, RouterLink],
+  imports: [NotareViewerComponent, RouterLink, ThemePickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header>
       <a routerLink="/">‹ Songs</a>
       <h1>{{ title() }}</h1>
+      <app-theme-picker />
     </header>
     @if (failed()) {
       <p class="error" role="alert">This song could not be opened.</p>
@@ -19,6 +22,7 @@ import { loadScore, loadSongs } from './songs';
       <notare-ng-viewer
         [score]="score.value() ?? null"
         [showCursor]="true"
+        [theme]="theme()"
         (position)="onPosition($event)"
         (ended)="playing.set(false)"
         (layoutError)="layoutFailed.set(true)"
@@ -43,7 +47,7 @@ import { loadScore, loadSongs } from './songs';
     header, footer { flex: none; display: flex; align-items: center; background: var(--raised); }
     header { gap: 16px; padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--border); }
     header a { flex: none; padding: 4px 0; color: var(--accent); text-decoration: none; }
-    h1 { margin: 0; font-size: 16px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    h1 { flex: 1; margin: 0; font-size: 16px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     notare-ng-viewer { flex: 1; min-height: 0; }
     footer { justify-content: center; gap: 12px; padding: 8px 16px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
     button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 108px; height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: var(--notare-radius-panel); background: transparent; color: inherit; font: inherit; cursor: pointer; }
@@ -58,6 +62,7 @@ export class SongComponent {
   /** The song's id, from the address. */
   readonly id = input.required<string>();
 
+  protected readonly theme = inject(ThemeService).theme;
   private readonly viewer = viewChild(NotareViewerComponent);
   private readonly songs = resource({ loader: loadSongs });
   protected readonly score = resource({ params: () => this.id(), loader: ({ params }) => loadScore(params) });

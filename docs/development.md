@@ -40,7 +40,8 @@ the generated files.
 ## Angular test app
 
 `apps/test-angular` shows the songs in `samples/` with `@notare/viewer-angular`:
-pick one from the menu, then Play, Pause and Rewind it to try auto-scroll. Turn
+pick one from the menu, then Play, Pause and Rewind it to try auto-scroll. The
+theme follows the device until you pick Light or Dark. Turn
 the device or resize the window to change between Panorama and Wrapped. It is
 for testing and is not published.
 
