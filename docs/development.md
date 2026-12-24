@@ -66,6 +66,11 @@ step copies the songs, so a file added to `samples/` appears in the menu. The
 app has its own `pnpm-lock.yaml`; after changing its `package.json`, run
 `pnpm app:angular:prepare --no-frozen-lockfile` and commit the lockfile.
 
+If the app stops starting, for example after the computer crashed during a
+build, delete `apps/test-angular/node_modules` and `apps/test-angular/.angular`
+and run `pnpm app:angular` again. Angular's build cache is turned off in this
+app, so it no longer writes the second folder.
+
 `pnpm test:angular-app` builds the app and plays every song, sideways and
 downwards.
 
