@@ -226,6 +226,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm app:angular:prepare --frozen-lockfile
+      - name: Set it up again over the earlier install
+        run: pnpm app:angular:prepare --frozen-lockfile
       - run: pnpm -C apps/test-angular build
 
   flutter:

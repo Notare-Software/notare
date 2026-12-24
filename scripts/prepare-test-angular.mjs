@@ -4,7 +4,7 @@
 // WebAssembly core is built only when it is missing; run `pnpm build:wasm` after
 // changing the Rust code.
 import { execSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,7 +45,25 @@ for (const file of readdirSync(join(root, 'samples')).filter((f) => f.endsWith('
 writeFileSync(join(songsDir, 'songs.json'), `${JSON.stringify(songs, null, 2)}\n`);
 copyFileSync(join(root, 'design/icons/web/favicon.svg'), join(app, 'public/favicon.svg'));
 
-// Without this, pnpm keeps the copy of a package it installed before.
-remove(join(app, 'node_modules'));
-run(['pnpm install', ...process.argv.slice(2)].join(' '), app);
+// Windows can lock a new file for a moment, for example to scan it. pnpm goes
+// on where it stopped, so try again.
+const install = ['pnpm install', ...process.argv.slice(2)].join(' ');
+for (let triesLeft = process.platform === 'win32' ? 2 : 0; ; triesLeft--) {
+  try {
+    run(install, app);
+    break;
+  } catch (error) {
+    if (triesLeft === 0) throw error;
+    console.log('pnpm install failed. Trying again in 3 seconds.');
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+}
+// pnpm keeps the copy of a package it installed before, so put the new files in.
+for (const name of ['viewer-core', 'viewer-angular']) {
+  const installed = realpathSync(join(app, 'node_modules/@notare', name));
+  for (const entry of readdirSync(installed)) {
+    if (entry !== 'node_modules') remove(join(installed, entry));
+  }
+  cpSync(join(app, 'packages', name), installed, { recursive: true });
+}
 console.log(`apps/test-angular is ready with ${songs.length} songs.`);
