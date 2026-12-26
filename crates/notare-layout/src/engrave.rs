@@ -155,6 +155,10 @@ pub(crate) struct Seq {
     /// The notes left to ring, in the same way.
     pub ringing: Vec<(notare_model::Pitch, Option<notare_model::Placement>)>,
     pub pitches: Vec<Tied>,
+    /// The heights of its dots.
+    pub dots: Vec<f32>,
+    /// Other voices share the staff in its bar.
+    pub shares_staff: bool,
 }
 
 /// A note that a tie can start or end at.
@@ -569,6 +573,8 @@ fn silent(place: &Place<'_, '_>) -> Seq {
         tied: Vec::new(),
         ringing: Vec::new(),
         pitches: Vec::new(),
+        dots: Vec::new(),
+        shares_staff: false,
     }
 }
 
@@ -684,6 +690,8 @@ fn draw_voices(
                         }
                     })
                     .collect(),
+                dots: ev.seat.dot_rows.iter().map(|&row| out.y_of(row)).collect(),
+                shares_staff: multi,
             });
         }
         // A cue has those of the staff it comes from.
