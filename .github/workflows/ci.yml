@@ -78,6 +78,7 @@ jobs:
               - 'samples/**'
               - 'design/icons/web/**'
               - 'scripts/prepare-test-angular.mjs'
+              - 'scripts/samples.mjs'
               - 'scripts/test-angular-app.mjs'
               - 'package.json'
               - 'pnpm-lock.yaml'
