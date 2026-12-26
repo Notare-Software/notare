@@ -372,3 +372,46 @@ fn noteheads_never_overlap() {
     }
     assert_eq!(shared, 1);
 }
+
+/// Which way each tie of a layout curves, up or down, from left to right.
+fn ties_up(score: &notare_model::Score) -> Vec<bool> {
+    let list = layout_panorama(score, &Options::default());
+    let mut ties: Vec<(f32, bool)> = Vec::new();
+    for item in &list.items {
+        if let Item::Path { ops, .. } = item
+            && let [PathOp::MoveTo { x, y }, PathOp::CubicTo { y1, .. }, ..] = ops[..]
+        {
+            ties.push((x, y1 < y));
+        }
+    }
+    ties.sort_by(|a, b| a.0.total_cmp(&b.0));
+    ties.into_iter().map(|t| t.1).collect()
+}
+
+#[test]
+fn ties_of_two_voices_curve_away_from_each_other() {
+    let text = include_str!("../../../fixtures/close-notes.notare.json");
+    let mut score = notare_model::load_str(text).unwrap().score;
+    // Four in each voice: the upper one's up, the lower one's down.
+    let ties = ties_up(&score);
+    assert_eq!(ties.len(), 8);
+    assert_eq!(ties.iter().filter(|up| **up).count(), 4);
+    // Alone on the staff, they go away from the stems: below A and C with
+    // their stems up, above C and B with none or down.
+    let voices = |score: &mut notare_model::Score, keep: usize| {
+        let section = score.sections.values_mut().next().unwrap();
+        let staff = section.staves.values_mut().next().unwrap();
+        let voice = staff.voices.swap_remove(keep);
+        staff.voices = vec![voice];
+    };
+    let mut both = score.clone();
+    voices(&mut score, 0);
+    assert_eq!(ties_up(&score)[..2], [false, false]);
+    // A side that is set wins.
+    let section = both.sections.values_mut().next().unwrap();
+    let staff = section.staves.values_mut().next().unwrap();
+    for note in staff.voices[0].iter_mut().flat_map(|e| &mut e.notes) {
+        note.tie_side = Some(notare_model::Placement::Below);
+    }
+    assert!(ties_up(&both).iter().all(|up| !up));
+}
