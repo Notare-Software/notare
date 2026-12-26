@@ -32,7 +32,7 @@
     "@notare/viewer-core": "workspace:^",
     "ng-packagr": "~22.3.0",
     "rxjs": "^7.8.2",
-    "typescript": "~6.0.3"
+    "typescript": "~7.1.2"
   },
   "sideEffects": false
 }
