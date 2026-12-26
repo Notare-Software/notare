@@ -34,7 +34,7 @@ impl Engraver<'_, '_> {
         s: usize,
         seqs: &[Vec<Seq>; 4],
     ) {
-        for voice in seqs {
+        for (v, voice) in seqs.iter().enumerate() {
             for (i, a) in voice.iter().enumerate() {
                 let next = voice.get(i + 1);
                 let rings = a.ringing.iter().map(|r| (r, true));
@@ -43,23 +43,34 @@ impl Engraver<'_, '_> {
                         continue;
                     };
                     let y = from.y;
+                    let joins = |b: &&Seq| !rings && b.pitches.iter().any(|p| p.pitch == *pitch);
+                    let next = next.filter(joins);
+                    let shared = a.shares_staff || next.is_some_and(|b| b.shares_staff);
                     let below = match side {
                         Some(notare_model::Placement::Above) => false,
                         Some(notare_model::Placement::Below) => true,
+                        // Voices on one staff keep theirs outside, on the
+                        // side of their stems.
+                        None if shared => !v.is_multiple_of(2),
                         None => {
                             a.geom.stem_up && a.geom.stem_end.is_some()
                                 || a.geom.stem_end.is_none() && y > outs[a.geom.line][s].middle()
                         }
                     };
-                    let dy = if below { 0.6 } else { -0.6 };
+                    let dy: f32 = if below { 0.6 } else { -0.6 };
                     let h = if below { 0.9 } else { -0.9 };
-                    let x1 = tie_edges(a, &from, below).1 + 0.15;
-                    let joins = |b: &&Seq| !rings && b.pitches.iter().any(|p| p.pitch == *pitch);
+                    // After a dot in the space it goes through.
+                    let dotted = a
+                        .dots
+                        .iter()
+                        .any(|d| (0.2..1.2).contains(&((d - y) * dy.signum())));
+                    let edge = tie_edges(a, &from, below).1;
+                    let x1 = if dotted { edge.max(a.geom.right) } else { edge } + 0.15;
                     let end = |b: &Seq| {
                         let to = b.pitches.iter().find(|p| p.pitch == *pitch);
                         to.map_or(b.geom.x, |to| tie_edges(b, to, below).0) - 0.15
                     };
-                    match next.filter(joins) {
+                    match next {
                         Some(b) if b.geom.line == a.geom.line => {
                             let x2 = end(b);
                             outs[a.geom.line][s].arc(x1, y + dy, x2.max(x1 + 0.8), y + dy, h, 0.18);

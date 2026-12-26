@@ -137,8 +137,11 @@ moment on one staff together.
 - **Tremolo strokes** cross the stem outside its beams and flags. A tremolo
   between two notes is drawn as strokes between their stems, and both notes
   show the whole value.
-- **A tie** goes on the side away from the stem, unless its side is set. Let
-  ring draws a short tie that leads to no note.
+- **A tie** goes on the side away from the stem, unless its side is set. Where
+  voices share the staff it goes on the stem side instead, above for the upper
+  voice and below for the lower one, so that their ties never cross. It starts
+  after the note's dot when the dot is on its side. Let ring draws a short tie
+  that leads to no note.
 
 ## Multi-bar rests
 
