@@ -25,7 +25,7 @@ notare-theme.workspace = true
 vello = "0.7"
 serde.workspace = true
 serde_json.workspace = true
-dirs = "6"
+dirs = "7"
 rfd = "0.18"
 
 [target.'cfg(windows)'.build-dependencies]

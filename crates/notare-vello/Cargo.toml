@@ -13,10 +13,10 @@ publish = false
 notare-layout.workspace = true
 vello = "0.7"
 vello_cpu = "0.5"
-pollster = "0.4"
+pollster = "1.0"
 png = "0.18"
 thiserror.workspace = true
-skrifa = "0.40"
+skrifa = "0.50"
 
 [lints]
 workspace = true
