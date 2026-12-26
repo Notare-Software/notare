@@ -4,7 +4,7 @@ use notare_model::LineKind;
 use std::collections::HashMap;
 
 use crate::draw::Engraver;
-use crate::engrave::{EvGeom, GeomMap, LinePlan, Seq};
+use crate::engrave::{EvGeom, GeomMap, LinePlan, Seq, Tied};
 use crate::out::{Out, Rect, arc_points};
 
 /// A drawn slur segment: points along its outer edge, for placing tuplets.
@@ -12,6 +12,18 @@ pub(crate) struct SlurCurve {
     pub(crate) line: usize,
     pub(crate) above: bool,
     pub(crate) points: Vec<(f32, f32)>,
+}
+
+/// The edges a tie of `note` keeps clear of: those of its notehead, and of the
+/// other note of a 2nd on the side the tie is on.
+fn tie_edges(seq: &Seq, note: &Tied, below: bool) -> (f32, f32) {
+    let side = if below { 1.0 } else { -1.0 };
+    seq.pitches
+        .iter()
+        .filter(|p| (0.0..0.6).contains(&((p.y - note.y) * side)))
+        .fold((note.left, note.right), |(l, r), p| {
+            (l.min(p.left), r.max(p.right))
+        })
 }
 
 impl Engraver<'_, '_> {
@@ -27,9 +39,10 @@ impl Engraver<'_, '_> {
                 let next = voice.get(i + 1);
                 let rings = a.ringing.iter().map(|r| (r, true));
                 for ((pitch, side), rings) in a.tied.iter().map(|t| (t, false)).chain(rings) {
-                    let Some(&(_, y)) = a.pitches.iter().find(|p| p.0 == *pitch) else {
+                    let Some(&from) = a.pitches.iter().find(|p| p.pitch == *pitch) else {
                         continue;
                     };
+                    let y = from.y;
                     let below = match side {
                         Some(notare_model::Placement::Above) => false,
                         Some(notare_model::Placement::Below) => true,
@@ -40,11 +53,15 @@ impl Engraver<'_, '_> {
                     };
                     let dy = if below { 0.6 } else { -0.6 };
                     let h = if below { 0.9 } else { -0.9 };
-                    let x1 = a.geom.x + a.geom.head_w + 0.15;
-                    let joins = |b: &&Seq| !rings && b.pitches.iter().any(|p| p.0 == *pitch);
+                    let x1 = tie_edges(a, &from, below).1 + 0.15;
+                    let joins = |b: &&Seq| !rings && b.pitches.iter().any(|p| p.pitch == *pitch);
+                    let end = |b: &Seq| {
+                        let to = b.pitches.iter().find(|p| p.pitch == *pitch);
+                        to.map_or(b.geom.x, |to| tie_edges(b, to, below).0) - 0.15
+                    };
                     match next.filter(joins) {
                         Some(b) if b.geom.line == a.geom.line => {
-                            let x2 = b.geom.x - 0.15;
+                            let x2 = end(b);
                             outs[a.geom.line][s].arc(x1, y + dy, x2.max(x1 + 0.8), y + dy, h, 0.18);
                         }
                         Some(b) => {
@@ -52,14 +69,7 @@ impl Engraver<'_, '_> {
                             outs[a.geom.line][s].arc(x1, y + dy, la.right - 0.3, y + dy, h, 0.18);
                             let lb = &lines[b.geom.line];
                             let start = lb.left + lb.header - 0.6;
-                            outs[b.geom.line][s].arc(
-                                start,
-                                y + dy,
-                                b.geom.x - 0.15,
-                                y + dy,
-                                h,
-                                0.18,
-                            );
+                            outs[b.geom.line][s].arc(start, y + dy, end(b), y + dy, h, 0.18);
                         }
                         None => {
                             outs[a.geom.line][s].arc(x1, y + dy, x1 + 1.8, y + dy, h, 0.18);

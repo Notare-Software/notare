@@ -99,6 +99,34 @@ squeezed.
 - **H7. System row.** Tempo marks, Rehearsal Marks and system text start at
   least 1.0 sp after the one before.
 
+- **H8. Notes side by side.** Where a 2nd puts a notehead out of its usual
+  place, the notes before and after it on the staff stay 0.4 sp clear of its
+  noteheads, accidentals and dots.
+
+## 2nds and shared staves
+
+The code is in `seats.rs`, which works out everything that starts at one
+moment on one staff together.
+
+- **N1. A 2nd in a chord** has a notehead on each side of the stem, the lower
+  note always on the left. In a cluster the notes alternate, from the one the
+  stem starts at. An altered unison (F and F♯) is drawn like a 2nd. A note
+  without a stem follows the side its stem would be on.
+- **N2. A 2nd between two voices** puts the lower voice right of the upper one,
+  0.15 sp from notehead to notehead, or 0.25 sp beside a whole note. The upper
+  voice keeps its place in the column. Where the voices cross, the upper one
+  moves instead, so that no stem runs through a note.
+- **N3. A unison between two voices** shares one notehead when both would draw
+  the same one: both black or both half notes, with the same dots. Any other is
+  drawn side by side as in N2, and so are two whole notes.
+- **N4. Accidentals** go left of all the noteheads of the moment, in both
+  voices. The highest is closest to them; one less than a 7th below another goes
+  in a column further left.
+- **N5. Dots** line up right of all the noteheads. A note on a line has its dot
+  in the space above, or below when the other note of a 2nd has that space. When
+  only the voice on the left is dotted, its dots stay next to it and the other
+  voice moves right of them.
+
 ## Marks on one note
 
 - **Bows, mutes, harmonics and snap pizzicato** go above the staff whatever the

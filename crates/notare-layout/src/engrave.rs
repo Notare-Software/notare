@@ -14,10 +14,10 @@ use crate::MarkRef;
 use crate::bar_rests;
 use crate::metrics::{self as m, GlyphMetrics};
 use crate::out::Out;
-use crate::prepare::{BarPlan, DNote, Ev, GHOST_ROOM, StaffRef, key_width, note_value, time_width};
+use crate::prepare::{BarPlan, DNote, Ev, StaffRef, key_width, note_value, time_width};
 use crate::shape::Shape;
 use crate::tab::{self, Among, Gaps};
-use crate::{marks, tremolo};
+use crate::{marks, seats, tremolo};
 
 pub(crate) const STAFF_LINE: f32 = 0.13;
 pub(crate) const STEM: f32 = 0.12;
@@ -154,7 +154,17 @@ pub(crate) struct Seq {
     pub tied: Vec<(notare_model::Pitch, Option<notare_model::Placement>)>,
     /// The notes left to ring, in the same way.
     pub ringing: Vec<(notare_model::Pitch, Option<notare_model::Placement>)>,
-    pub pitches: Vec<(notare_model::Pitch, f32)>,
+    pub pitches: Vec<Tied>,
+}
+
+/// A note that a tie can start or end at.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Tied {
+    pub pitch: notare_model::Pitch,
+    pub y: f32,
+    /// The edges of its notehead.
+    pub left: f32,
+    pub right: f32,
 }
 
 pub(crate) fn clef_glyph(clef: Clef) -> (GlyphMetrics, i32) {
@@ -597,7 +607,7 @@ fn draw_voices(
         &bar.cells[staff_index]
     };
     let voices = cell.iter().map(|e| e.voice).max().map_or(1, |v| v + 1);
-    let multi = voices > 1 && cell.iter().any(|e| e.voice > 0 && !e.is_rest());
+    let multi = seats::several_voices(cell);
     for v in 0..voices.min(4) {
         let events: Vec<&Ev<'_>> = cell.iter().filter(|e| e.voice == v).collect();
         let groups = beam_groups(&events, bar.time, bar.start());
@@ -613,7 +623,7 @@ fn draw_voices(
                 let x = if ev.whole_bar {
                     content_x + (bar.content * stretch) / 2.0 - 0.75
                 } else {
-                    place.x(ev.at)
+                    place.x(ev.at) + ev.seat.dx
                 };
                 let among = Among {
                     up,
@@ -662,7 +672,17 @@ fn draw_voices(
                 pitches: ev
                     .notes
                     .iter()
-                    .map(|n| (n.pitch, out.y_of(n.pos)))
+                    .enumerate()
+                    .map(|(n, note)| {
+                        let head = ev.seat.heads.get(n).copied();
+                        let (left, right) = head.unwrap_or((0.0, g.head_w));
+                        Tied {
+                            pitch: note.pitch,
+                            y: out.y_of(note.pos),
+                            left: g.x + left,
+                            right: g.x + right,
+                        }
+                    })
                     .collect(),
             });
         }
@@ -677,7 +697,11 @@ fn draw_voices(
 /// Groups the events of one voice in one bar for beaming. Each group is a
 /// list of indexes; single events stand alone. Beats count from the bar's
 /// start, which after a pick-up is not on a section beat.
-fn beam_groups(events: &[&Ev<'_>], time: TimeSignature, start: Fraction) -> Vec<Vec<usize>> {
+pub(crate) fn beam_groups(
+    events: &[&Ev<'_>],
+    time: TimeSignature,
+    start: Fraction,
+) -> Vec<Vec<usize>> {
     let beat_of = |at: Fraction| beat_index(time, at - start) as i64;
     let mut groups: Vec<Vec<usize>> = Vec::new();
     let mut current: Vec<usize> = Vec::new();
@@ -747,7 +771,12 @@ fn stem_of(ev: &Ev<'_>) -> Option<StemDirection> {
     })
 }
 
-fn group_stem_up(events: &[&Ev<'_>], group: &[usize], multi: bool, voice: usize) -> bool {
+pub(crate) fn group_stem_up(
+    events: &[&Ev<'_>],
+    group: &[usize],
+    multi: bool,
+    voice: usize,
+) -> bool {
     if multi {
         return voice.is_multiple_of(2);
     }
@@ -884,16 +913,17 @@ pub(crate) fn draw_rest(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among:
 
 /// Draws one event: noteheads (or a rest), accidentals, ledger lines, dots,
 /// and the stem with its flag when it is not beamed.
-#[expect(clippy::too_many_lines, reason = "from before the limit")]
 fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) -> EvGeom {
     let Among {
         up, beamed, line, ..
     } = among;
+    let seat = &ev.seat;
     // Grace notes first, to the left.
-    let mut gx = x - 1.3 * ev.graces.len() as f32;
+    let graces: f32 = ev.graces.iter().map(grace_width).sum();
+    let mut gx = x + seat.heads_left() - graces;
     for grace in &ev.graces {
         draw_grace(out, grace, gx);
-        gx += 1.3;
+        gx += grace_width(grace);
     }
 
     let (value, dots) = note_value(ev.written);
@@ -907,12 +937,6 @@ fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) ->
     } else {
         heads_width(&ev.notes, value)
     };
-    let ghost = if ev.notes.iter().any(|n| n.ghost) {
-        GHOST_ROOM
-    } else {
-        0.0
-    };
-    let mut left = x - ghost - 1.3 * ev.graces.len() as f32;
     let positions: Vec<i32> = if slash {
         vec![4]
     } else {
@@ -921,12 +945,7 @@ fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) ->
     let lowest = *positions.iter().min().unwrap_or(&4);
     let highest = *positions.iter().max().unwrap_or(&4);
 
-    let event_x = x;
-    // Noteheads; a second in a chord goes to the other side of the stem.
-    let mut prev: Option<i32> = None;
-    let mut flipped_prev = false;
-    let mut acc_column = 0;
-    let mut last_acc_pos: Option<i32> = None;
+    // Noteheads, from the one the stem starts at.
     let order: Vec<usize> = if up {
         (0..positions.len()).collect()
     } else {
@@ -934,31 +953,13 @@ fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) ->
     };
     for &i in &order {
         let pos = positions[i];
-        let second = prev.is_some_and(|p| (p - pos).abs() == 1) && !flipped_prev;
         let head_shape = if slash {
             Notehead::Slash
         } else {
             ev.notes[i].head
         };
         let head = head_glyph(head_shape, value);
-        // Heads of several widths line up at the stem.
-        let own_w = head.map_or(head_w, |g| g.advance);
-        let x = if up && own_w != head_w {
-            x + head_w - own_w
-        } else {
-            x
-        };
-        let hx = if second {
-            if up {
-                x + own_w - STEM
-            } else {
-                x - own_w + STEM
-            }
-        } else {
-            x
-        };
-        flipped_prev = second;
-        prev = Some(pos);
+        let (hx, own_w) = (x + seat.heads[i].0, seat.heads[i].1 - seat.heads[i].0);
         if let Some(head) = head {
             out.glyph(head, hx, out.y_of(pos));
         }
@@ -991,44 +992,22 @@ fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) ->
                 ),
             });
         }
-        if let Some((alter, courtesy)) = note.accidental {
-            let g = match alter {
-                -2 => m::DOUBLE_FLAT,
-                -1 => m::FLAT,
-                0 => m::NATURAL,
-                1 => m::SHARP,
-                _ => m::DOUBLE_SHARP,
-            };
-            if last_acc_pos.is_some_and(|p| (p - pos).abs() < 6) {
-                acc_column += 1;
-            } else {
-                acc_column = 0;
-            }
-            last_acc_pos = Some(pos);
-            let mut ax = event_x - ghost - 0.25 - g.advance - acc_column as f32 * 1.0;
-            let y = out.y_of(pos);
+        if let (Some((g, courtesy, _)), Some(ax)) = (seats::accidental(&note), seat.accidentals[i])
+        {
+            let (mut ax, y) = (x + ax, out.y_of(pos));
             if courtesy {
-                ax -= m::PAREN_RIGHT.advance;
+                let left = ax;
+                ax += m::PAREN_LEFT.advance;
                 out.glyph(m::PAREN_RIGHT, ax + g.advance, y);
-                ax -= m::PAREN_LEFT.advance;
-                out.glyph(m::PAREN_LEFT, ax, y);
-                out.glyph(g, ax + m::PAREN_LEFT.advance, y);
-            } else {
-                out.glyph(g, ax, y);
+                out.glyph(m::PAREN_LEFT, left, y);
             }
-            left = left.min(ax);
+            out.glyph(g, ax, y);
         }
     }
-    // Dots, in the space above a note on a line.
     for d in 0..dots {
-        for &pos in &positions {
-            let on_line = (pos - shape.bottom_pos()) % 2 == 0;
-            let dp = if on_line { pos + 1 } else { pos };
-            out.glyph(
-                m::AUGMENTATION_DOT,
-                x + head_w + ghost + 0.4 + d as f32 * 0.5,
-                out.y_of(dp),
-            );
+        for &row in &seat.dot_rows {
+            let dx = seat.dots_x + d as f32 * 0.5;
+            out.glyph(m::AUGMENTATION_DOT, x + dx, out.y_of(row));
         }
     }
 
@@ -1075,15 +1054,8 @@ fn draw_event(out: &mut Out, ev: &Ev<'_>, x: f32, shape: Shape, among: Among) ->
         stem_up: up,
         stem_end,
         stem_from,
-        left,
-        right: x
-            + head_w
-            + ghost
-            + if dots > 0 {
-                0.4 + dots as f32 * 0.5
-            } else {
-                0.0
-            },
+        left: x + seat.left - graces,
+        right: x + seat.right,
         centered: false,
         is_rest: false,
     }
@@ -1224,21 +1196,40 @@ pub(crate) fn flag_count(value: Fraction) -> u32 {
     n
 }
 
+/// The size of a grace note.
+const GRACE: f32 = 0.6;
+
+/// The width a grace note takes, more when it has a 2nd.
+pub(crate) fn grace_width(grace: &Ev<'_>) -> f32 {
+    let positions: Vec<i32> = grace.notes.iter().map(|n| n.pos).collect();
+    if seats::flipped(&positions, true).contains(&true) {
+        1.3 + m::NOTEHEAD_BLACK.advance * GRACE
+    } else {
+        1.3
+    }
+}
+
 fn draw_grace(out: &mut Out, grace: &Ev<'_>, x: f32) {
-    const S: f32 = 0.6;
-    for note in &grace.notes {
-        let y = out.y_of(note.pos);
-        out.glyph_scaled(m::NOTEHEAD_BLACK, x, y, S);
-        if let Some((alter, _)) = note.accidental {
-            let g = match alter {
-                -1 => m::FLAT,
-                0 => m::NATURAL,
-                1 => m::SHARP,
-                -2 => m::DOUBLE_FLAT,
-                _ => m::DOUBLE_SHARP,
-            };
-            out.glyph_scaled(g, x - g.advance * S - 0.1, y, S);
-        }
+    const S: f32 = GRACE;
+    let positions: Vec<i32> = grace.notes.iter().map(|n| n.pos).collect();
+    let flipped = seats::flipped(&positions, true);
+    for (note, flipped) in grace.notes.iter().zip(flipped) {
+        let aside = if flipped {
+            m::NOTEHEAD_BLACK.advance * S - 0.1
+        } else {
+            0.0
+        };
+        out.glyph_scaled(m::NOTEHEAD_BLACK, x + aside, out.y_of(note.pos), S);
+    }
+    let accidentals: Vec<_> = grace
+        .notes
+        .iter()
+        .rev()
+        .filter_map(|n| Some((n.pos, seats::accidental(n)?.0)))
+        .collect();
+    let sizes: Vec<_> = accidentals.iter().map(|a| (a.0, a.1.advance * S)).collect();
+    for ((pos, g), ax) in accidentals.iter().zip(seats::stack(&sizes, x - 0.1)) {
+        out.glyph_scaled(*g, ax, out.y_of(*pos), S);
     }
     if let Some(top) = grace.notes.iter().map(|n| n.pos).max() {
         let sx = x + m::NOTEHEAD_BLACK.advance * S - 0.04;
@@ -1607,6 +1598,7 @@ mod tests {
             tremolo_to_next: None,
             cue: None,
             under_cue: None,
+            seat: seats::Seat::default(),
         }
     }
 

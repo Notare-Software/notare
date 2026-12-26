@@ -20,7 +20,9 @@ use notare_model::{
 use crate::Options;
 use crate::bar_rests::{self, BarRest};
 use crate::cues::{self, CueBar, InCue};
+use crate::engrave::grace_width;
 use crate::instruments::{self, InstrumentName};
+use crate::seats::{self, Seat};
 use crate::tab::{self, Fret};
 use crate::text::text_width;
 
@@ -193,6 +195,8 @@ pub(crate) struct Ev<'a> {
     pub cue: Option<InCue>,
     /// For a rest beside cue notes: whether it stands under them.
     pub under_cue: Option<bool>,
+    /// Where its noteheads, accidentals and dots sit.
+    pub seat: Seat,
 }
 
 impl Ev<'_> {
@@ -211,6 +215,7 @@ impl Ev<'_> {
             tremolo_to_next: None,
             cue: None,
             under_cue: None,
+            seat: Seat::default(),
         }
     }
 
@@ -859,6 +864,7 @@ impl Builder<'_> {
             tremolo_to_next: None,
             cue: None,
             under_cue: None,
+            seat: Seat::default(),
         }
     }
 }
@@ -939,6 +945,15 @@ fn space_bar(
     let start = bar.start();
     let end = bar.end();
 
+    let time = bar.time;
+    for (s, staff) in staves.iter().enumerate() {
+        let bottom = staff.shape().bottom_pos();
+        if !staff.is_tab() {
+            seats::assign(&mut bar.cells[s], time, start, bottom);
+        }
+        seats::assign(&mut bar.cues[s].events, time, start, bottom);
+    }
+
     // A double or final bar line is drawn left of the bar's end.
     let barline_w = match bar.end_barline {
         BarlineType::Double => 0.55,
@@ -1002,7 +1017,7 @@ fn space_bar(
                     pad += 0.8;
                 }
             }
-            pad += ev.graces.len() as f32 * 1.3;
+            pad += ev.graces.iter().map(grace_width).sum::<f32>();
             if ev.notes.iter().any(|n| n.ghost) {
                 pad += GHOST_ROOM;
             }
@@ -1025,6 +1040,20 @@ fn space_bar(
             let e = extra.entry(ev.at).or_default();
             *e = e.max(pad);
         }
+    }
+    for (events, size) in bar
+        .cells
+        .iter()
+        .map(|c| (c, 1.0))
+        .chain(bar.cues.iter().map(|c| (&c.events, cues::SIZE)))
+    {
+        side_by_side(
+            events,
+            size,
+            (start, end, barline_w),
+            &mut extra,
+            &mut after,
+        );
     }
     for (at, room) in before {
         *extra.entry(at).or_default() += room;
@@ -1100,7 +1129,7 @@ fn space_bar(
                 );
                 let size = if e.cue.is_some() { cues::SIZE } else { 1.0 };
                 let w = text_width(&l.text, LYRIC_SIZE * size, false);
-                let c = head_width(e) * size / 2.0;
+                let c = (e.seat.dx + head_width(e) / 2.0) * size;
                 Some(Extent {
                     at: e.at,
                     left: c - w / 2.0,
@@ -1123,21 +1152,21 @@ fn space_bar(
             if t.system || t.text_type != notare_model::TextType::Expression {
                 continue;
             }
-            let (at, head) = if let Some(ev) = &t.event {
+            let (at, head, aside) = if let Some(ev) = &t.event {
                 match find(ev) {
-                    Some(e) => (e.at, head_width(e)),
+                    Some(e) => (e.at, head_width(e), e.seat.dx),
                     None => continue,
                 }
             } else if t.staff.as_deref() == Some(staff.staff.id.as_str()) {
                 match t.at {
-                    Some(at) if at >= start && at < end => (at, NOTEHEAD),
+                    Some(at) if at >= start && at < end => (at, NOTEHEAD, 0.0),
                     _ => continue,
                 }
             } else {
                 continue;
             };
             let w = crate::rows::expression_width(&t.text);
-            let dx = t.offset.as_ref().map_or(0.0, |o| o.x as f32);
+            let dx = aside + t.offset.as_ref().map_or(0.0, |o| o.x as f32);
             let left = if crate::rows::is_dynamic(&t.text) {
                 head / 2.0 - w / 2.0
             } else {
@@ -1254,6 +1283,50 @@ fn space_bar(
     bar.content = cols.last().map_or(4.0, |c| c.1);
     bar.cols = cols;
 }
+
+/// Room for the notes of a staff that stand side by side (rule H8): `after`
+/// gets how far the notes before and after them have to be, and `extra` what
+/// they need after the opening bar line. `bar` is where the bar starts and
+/// ends, and how far its closing bar line reaches into it.
+fn side_by_side(
+    events: &[Ev<'_>],
+    size: f32,
+    bar: (Fraction, Fraction, f32),
+    extra: &mut BTreeMap<Fraction, f32>,
+    after: &mut Vec<(Fraction, Fraction, f32)>,
+) {
+    let (start, end, barline_w) = bar;
+    // At each moment: how far its notes reach to both sides, and whether any
+    // stand side by side.
+    let mut reach: BTreeMap<Fraction, (f32, f32, bool)> = BTreeMap::new();
+    for ev in events.iter().filter(|ev| !ev.whole_bar) {
+        let at = reach.entry(ev.at).or_default();
+        if ev.is_rest() {
+            at.1 = at.1.max(NOTEHEAD);
+            continue;
+        }
+        let graces: f32 = ev.graces.iter().map(grace_width).sum();
+        let (left, right) = (ev.seat.left - graces, ev.seat.right);
+        at.0 = at.0.min((ev.seat.dx + left) * size);
+        at.1 = at.1.max((ev.seat.dx + right) * size);
+        at.2 |= ev.seat.displaced;
+    }
+    if let Some((left, _, true)) = reach.get(&start) {
+        let e = extra.entry(start).or_default();
+        *e = e.max(SIDE_CLEARANCE - left - 1.0);
+    }
+    let last = (end, (-barline_w, 0.0, false));
+    let mut next = reach.iter().skip(1).map(|r| (*r.0, *r.1));
+    for (&at, &(_, right, here)) in &reach {
+        let (to, (left, _, there)) = next.next().unwrap_or(last);
+        if here || there {
+            after.push((at, to, right + SIDE_CLEARANCE - left));
+        }
+    }
+}
+
+/// Between notes side by side and the notes next to them.
+const SIDE_CLEARANCE: f32 = 0.4;
 
 fn bar_x(cols: &[(Fraction, f32)], at: Fraction) -> f32 {
     cols.iter()
