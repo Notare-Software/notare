@@ -22,7 +22,7 @@ notare-vello.workspace = true
 iced = { workspace = true, features = ["wgpu", "tiny-skia", "canvas", "image", "svg", "smol", "advanced"] }
 iced_aw = { version = "0.14", default-features = false, features = ["menu"] }
 notare-theme.workspace = true
-vello = "0.7"
+vello = "0.12"
 serde.workspace = true
 serde_json.workspace = true
 dirs = "6"
