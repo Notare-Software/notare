@@ -328,3 +328,47 @@ fn tab_shows_no_clef_changes() {
     );
     assert_eq!(clefs.count(), 1);
 }
+
+/// Noteheads that touch in height are side by side, whichever voice they are
+/// in, unless two voices share one.
+#[test]
+fn noteheads_never_overlap() {
+    let text = include_str!("../../../fixtures/close-notes.notare.json");
+    let score = notare_model::load_str(text).unwrap().score;
+    let list = layout_panorama(&score, &Options::default());
+    let widths = [
+        metrics::NOTEHEAD_BLACK,
+        metrics::NOTEHEAD_HALF,
+        metrics::NOTEHEAD_WHOLE,
+    ]
+    .map(|g| (g.codepoint, g.advance));
+    let mut heads: Vec<(f32, f32, f32)> = Vec::new();
+    for item in &list.items {
+        if let Item::Glyph {
+            codepoint,
+            x,
+            y,
+            scale,
+            ..
+        } = item
+            && let Some((_, w)) = widths.iter().find(|w| w.0 == *codepoint)
+            && *scale == 1.0
+            && *y > 0.0
+        {
+            heads.push((*x, x + w, *y));
+        }
+    }
+    assert!(heads.len() > 60, "{}", heads.len());
+    let mut shared = 0;
+    for (i, a) in heads.iter().enumerate() {
+        for b in &heads[i + 1..] {
+            if a == b {
+                shared += 1;
+            } else if (a.2 - b.2).abs() < 0.9 {
+                // The two sides of a stem overlap by its width.
+                assert!(a.1 <= b.0 + 0.13 || b.1 <= a.0 + 0.13, "{a:?} {b:?}");
+            }
+        }
+    }
+    assert_eq!(shared, 1);
+}

@@ -1,0 +1,1422 @@
+{
+  "format": "notare",
+  "schemaVersion": 1,
+  "generator": "Notare fixtures",
+  "info": {
+    "title": "Close Notes",
+    "subtitle": "2nds and unisons in chords and between voices"
+  },
+  "instruments": [
+    {
+      "id": "i-vln",
+      "type": "strings.violin",
+      "name": "Violin",
+      "staves": [
+        {
+          "id": "s-vln",
+          "staffType": "standard",
+          "clef": "treble"
+        }
+      ],
+      "showChordSymbols": false
+    }
+  ],
+  "sections": {
+    "sec-a": {
+      "name": "Close Notes",
+      "key": {
+        "fifths": 0
+      },
+      "time": {
+        "beats": 4,
+        "beatType": 4
+      },
+      "tempo": {
+        "beatUnit": [
+          1,
+          4
+        ],
+        "bpm": 80
+      },
+      "staves": {
+        "s-vln": {
+          "voices": [
+            [
+              {
+                "id": "e1",
+                "at": [
+                  0,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e2",
+                "at": [
+                  2,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e3",
+                "at": [
+                  4,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e4",
+                "at": [
+                  6,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e5",
+                "at": [
+                  8,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 1,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 1,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e6",
+                "at": [
+                  10,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": -1,
+                      "octave": 5
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 1,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e7",
+                "at": [
+                  12,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e8",
+                "at": [
+                  15,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e9",
+                "at": [
+                  16,
+                  8
+                ],
+                "dur": [
+                  3,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e10",
+                "at": [
+                  22,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 1,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e11",
+                "at": [
+                  24,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e12",
+                "at": [
+                  25,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e13",
+                "at": [
+                  26,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e14",
+                "at": [
+                  27,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e15",
+                "at": [
+                  28,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e16",
+                "at": [
+                  32,
+                  8
+                ],
+                "dur": [
+                  1,
+                  1
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e17",
+                "at": [
+                  40,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e18",
+                "at": [
+                  42,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e19",
+                "at": [
+                  44,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e24",
+                "at": [
+                  48,
+                  8
+                ],
+                "dur": [
+                  3,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e25",
+                "at": [
+                  54,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e28",
+                "at": [
+                  56,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e29",
+                "at": [
+                  59,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e30",
+                "at": [
+                  60,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 1,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e35",
+                "at": [
+                  64,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e36",
+                "at": [
+                  68,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e37",
+                "at": [
+                  70,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e40",
+                "at": [
+                  72,
+                  8
+                ],
+                "dur": [
+                  1,
+                  1
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e42",
+                "at": [
+                  80,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e43",
+                "at": [
+                  84,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e44",
+                "at": [
+                  85,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e45",
+                "at": [
+                  86,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e46",
+                "at": [
+                  87,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e52",
+                "at": [
+                  88,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e53",
+                "at": [
+                  92,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": -1,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 1,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e56",
+                "at": [
+                  48,
+                  4
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ],
+                "grace": "appoggiatura"
+              },
+              {
+                "id": "e57",
+                "at": [
+                  96,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "D",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e58",
+                "at": [
+                  100,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "id": "e20",
+                "at": [
+                  40,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e21",
+                "at": [
+                  42,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e22",
+                "at": [
+                  44,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e23",
+                "at": [
+                  46,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e26",
+                "at": [
+                  48,
+                  8
+                ],
+                "dur": [
+                  3,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e27",
+                "at": [
+                  54,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e31",
+                "at": [
+                  56,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e32",
+                "at": [
+                  58,
+                  8
+                ],
+                "dur": [
+                  1,
+                  4
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e33",
+                "at": [
+                  60,
+                  8
+                ],
+                "dur": [
+                  3,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 1,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e34",
+                "at": [
+                  63,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e38",
+                "at": [
+                  64,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e39",
+                "at": [
+                  68,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e41",
+                "at": [
+                  72,
+                  8
+                ],
+                "dur": [
+                  1,
+                  1
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e47",
+                "at": [
+                  80,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  },
+                  {
+                    "pitch": {
+                      "step": "F",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e48",
+                "at": [
+                  84,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "G",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e49",
+                "at": [
+                  85,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e50",
+                "at": [
+                  86,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "B",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e51",
+                "at": [
+                  87,
+                  8
+                ],
+                "dur": [
+                  1,
+                  8
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e54",
+                "at": [
+                  88,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "E",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e55",
+                "at": [
+                  92,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "A",
+                      "alter": 0,
+                      "octave": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "e59",
+                "at": [
+                  100,
+                  8
+                ],
+                "dur": [
+                  1,
+                  2
+                ],
+                "notes": [
+                  {
+                    "pitch": {
+                      "step": "C",
+                      "alter": 0,
+                      "octave": 5
+                    }
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "arrangement": [
+    {
+      "id": "a1",
+      "sectionId": "sec-a"
+    }
+  ]
+}

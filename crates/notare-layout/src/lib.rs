@@ -29,6 +29,7 @@ mod prepare;
 mod rows;
 #[cfg(test)]
 mod rule_tests;
+mod seats;
 mod shape;
 pub mod smufl;
 mod system;
