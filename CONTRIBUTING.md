@@ -54,7 +54,9 @@ A CI check fails on pull requests that contain commits without a sign-off.
    images with `cargo run -p notare-vello --example render-goldens -- fixtures/goldens`,
    and commit both. The web and Flutter tests check against them (see the
    README for the golden image checks).
-4. Open a pull request. CI runs only the jobs for the parts you touched.
+4. Open a pull request. CI validates only the parts you touched. The builds for
+   each platform and the web, Flutter and GPU image checks are
+   [started by hand](docs/development.md#builds).
 
 ## The file format
 

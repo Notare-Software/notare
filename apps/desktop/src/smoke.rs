@@ -1,5 +1,5 @@
 //! `--smoke-test`: start the editor, take a screenshot once the window has
-//! drawn, check that music was painted, and exit. CI runs it with forced CPU
+//! drawn, check that music was painted, and exit. The Builds workflow runs it with forced CPU
 //! rendering, so the fallback path is started for real on every change.
 
 use iced::Task;

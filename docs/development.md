@@ -124,7 +124,7 @@ The comparison lets each pixel match anywhere within one pixel of its position,
 since renderers anti-alias slightly differently. It fails if more than 2% of
 ink pixels differ, or more than 32 inside any 16 pixel square, which is what a
 missing or moved symbol looks like. Failed comparisons write diff images to
-`target/goldens/diff/`, and CI uploads them as an artifact.
+`target/goldens/diff/`, and the [Builds](#builds) workflow uploads them as an artifact.
 
 Vello needs a GPU or a software Vulkan driver such as Mesa's lavapipe
 (`mesa-vulkan-drivers` on Ubuntu). The CPU backend needs neither:
@@ -137,22 +137,38 @@ machines. After an intended change to the layout or a painter, render into
 
 ## CI
 
-One workflow, `.github/workflows/ci.yml`. A `changes` job uses path filters to
-decide which jobs run:
+`.github/workflows/ci.yml` runs on pull requests and only validates: formatting,
+lints, type checks and tests, all on Linux. It does not run again after a merge.
+A `changes` job checks that every commit is signed off, then uses path filters
+to decide which jobs run:
 
 | Job | Runs when these change |
 | --- | --- |
-| `rust` | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fixtures/`, `schema/`, `fonts/`, `design/tokens.json` |
-| `desktop` (Linux, Windows) and `desktop-macos` | `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files, `fonts/` |
-| `web` | `packages/viewer-core/`, `packages/viewer-angular/`, `apps/test-angular/`, `samples/`, pnpm files, `crates/`, `fixtures/`, `schema/`, `fonts/`, its scripts |
-| `web-windows` | the same as `web`; sets up and builds the Angular test app on Windows |
+| `rust` | `crates/`, Cargo files, `fixtures/`, `schema/`, `fonts/`, `design/tokens.json`. Also lints and tests the editor when `crates/`, `apps/desktop/`, `design/logo/`, `design/icons/`, Cargo files or `fonts/` change |
+| `web` | `packages/viewer-core/`, `packages/viewer-angular/`, pnpm files, `crates/`, `fixtures/`, `schema/`, `fonts/`, its scripts. Also checks the schemas, fixtures and design tokens |
 | `flutter` | `packages/viewer-flutter/`, `pubspec.yaml`, `crates/`, `fixtures/`, `schema/`, `fonts/` |
-| `schema` | `schema/`, `fixtures/`, `fonts/`, `design/tokens.json` (also checks the generated tokens) |
-| `dco` | every pull request |
 
 `ci-ok` passes when every job that ran passed; make it the required check in
-branch protection. It leaves out `desktop-macos`, which is optional because
-GitHub often has no macOS runner free. Look at that job before a release.
+branch protection.
+
+## Builds
+
+`.github/workflows/builds.yml` holds the slow builds and rendering checks. It
+never starts by itself. In the repository's Actions tab choose **Builds**, then
+**Run workflow**, and pick a branch and a target:
+
+| Target | What it does |
+| --- | --- |
+| `desktop-linux`, `desktop-windows`, `desktop-macos` | builds and tests the editor on that system and starts it once |
+| `web` | compares the reference images in Chromium, drives `<notare-viewer>` and plays every sample in the Angular test app |
+| `web-windows` | sets up and builds the Angular test app on Windows |
+| `flutter` | compares the reference images drawn by Flutter |
+| `goldens` | compares the reference images drawn by Vello on a software GPU |
+| `everything` | all of the above |
+
+Run `everything` before a release, and the target that fits after a change to a
+painter, the layout or platform code. GitHub often has no macOS runner free, so
+that job may fail without starting.
 
 ## Rendering backends in the editor
 
@@ -171,7 +187,7 @@ logs its choice (`notare: renderer: ...`) and shows it under About:
   without a GPU.
 
 `cargo run -p notare-desktop -- --smoke-test --cpu-render` starts the editor,
-checks a screenshot of its window for painted music, and exits; CI runs it on
+checks a screenshot of its window for painted music, and exits; the Builds workflow runs it on
 Linux (under `xvfb-run`), macOS and Windows. Preferences live in
 `preferences.json` in the platform's config folder (`~/.config/notare` on
 Linux).

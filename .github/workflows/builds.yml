@@ -1,0 +1,209 @@
+# The slow builds and rendering checks. They never start by themselves: open the
+# Actions tab, choose Builds, then Run workflow, and pick a branch and a target.
+name: Builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to build and check
+        type: choice
+        default: desktop-linux
+        options:
+          - desktop-linux
+          - desktop-windows
+          - desktop-macos
+          - web
+          - web-windows
+          - flutter
+          - goldens
+          - everything
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Builds the editor, tests it and starts it once with CPU rendering.
+  desktop:
+    if: inputs.target == 'everything' || startsWith(inputs.target, 'desktop-')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.target == 'everything' && '["ubuntu", "windows", "macos"]' || inputs.target == 'desktop-windows' && '["windows"]' || inputs.target == 'desktop-macos' && '["macos"]' || '["ubuntu"]') }}
+    runs-on: ${{ matrix.os }}-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked -p notare-desktop --all-targets -- -D warnings
+      - run: cargo test --locked -p notare-desktop
+      - name: Install a display server and window libraries (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libxkbcommon-x11-0
+      - name: Start the editor with forced CPU rendering (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a cargo run --locked -p notare-desktop -- --smoke-test --cpu-render
+      - name: Start the editor with forced CPU rendering
+        if: runner.os != 'Linux'
+        run: cargo run --locked -p notare-desktop -- --smoke-test --cpu-render
+
+  # Draws the reference images in Chromium and plays the samples in the Angular test app.
+  web:
+    if: inputs.target == 'everything' || inputs.target == 'web'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Read the wasm-bindgen version from Cargo.lock
+        id: wasm-bindgen
+        run: echo "version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wasm-bindgen.outputs.version }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:wasm
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Render goldens in Chromium
+        run: pnpm goldens:web
+      - name: Compare with the reference images
+        run: pnpm goldens:compare target/goldens/web
+      - name: Drive <notare-viewer> in Chromium
+        run: pnpm test:browser
+      - name: Install the packed viewers in the Angular test app
+        run: pnpm app:angular:prepare --frozen-lockfile
+      - name: Play every sample in the Angular test app
+        run: pnpm test:angular-app
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: goldens-web
+          path: target/goldens
+
+  # Sets the Angular test app up on Windows, as docs/development.md describes.
+  web-windows:
+    if: inputs.target == 'everything' || inputs.target == 'web-windows'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Read the wasm-bindgen version from Cargo.lock
+        id: wasm-bindgen
+        shell: bash
+        run: echo "version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wasm-bindgen.outputs.version }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm app:angular:prepare --frozen-lockfile
+      - name: Set it up again over the earlier install
+        run: pnpm app:angular:prepare --frozen-lockfile
+      - run: pnpm -C apps/test-angular build
+      - name: Start its dev server
+        shell: pwsh
+        run: |
+          $server = Start-Process node -ArgumentList 'node_modules/@angular/cli/bin/ng.js', 'serve' -WorkingDirectory apps/test-angular -PassThru -NoNewWindow
+          $peak = 0
+          $ready = $false
+          foreach ($second in 1..60) {
+            Start-Sleep 1
+            $memory = (Get-Process node, esbuild -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB
+            $peak = [Math]::Max($peak, $memory)
+            if (-not $ready) {
+              try { $ready = (Invoke-WebRequest http://localhost:4200/main.js -TimeoutSec 5).StatusCode -eq 200 } catch { }
+            } elseif ($second -ge 20) { break }
+          }
+          $processor = (Get-Process -Id $server.Id).CPU
+          Stop-Process -Id $server.Id
+          "Ready: $ready. Peak memory of all Node.js processes: $([int]$peak) MB. Processor time: $([int]$processor) s after $second s."
+          if (-not $ready) { exit 1 }
+
+  # Draws the reference images with Flutter.
+  flutter:
+    if: inputs.target == 'everything' || inputs.target == 'flutter'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the core for the tests
+        run: cargo build --locked -p notare-ffi
+      - name: Bundled fonts match fonts/
+        run: |
+          cmp fonts/bravura/Bravura.otf packages/viewer-flutter/fonts/Bravura.otf
+          cmp fonts/inter/Inter-Regular.ttf packages/viewer-flutter/fonts/Inter-Regular.ttf
+          cmp fonts/inter/Inter-Bold.ttf packages/viewer-flutter/fonts/Inter-Bold.ttf
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - working-directory: packages/viewer-flutter
+        run: flutter test
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Compare with the reference images
+        run: pnpm goldens:compare packages/viewer-flutter/build/goldens/flutter
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: goldens-flutter
+          path: |
+            target/goldens
+            packages/viewer-flutter/build/goldens
+
+  # Draws the reference images with Vello on a software GPU.
+  goldens:
+    if: inputs.target == 'everything' || inputs.target == 'goldens'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install a software Vulkan driver for Vello
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - name: Render goldens with Vello
+        run: cargo run --locked -p notare-vello --example render-goldens -- target/goldens/vello
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Compare with the reference images
+        run: pnpm goldens:compare target/goldens/vello
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: goldens-vello
+          path: target/goldens
